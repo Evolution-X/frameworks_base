@@ -532,6 +532,7 @@ android_library {
         "SettingsLibAdaptiveIcon",
         "SettingsLibCollapsingToolbarBaseActivity",
         "SettingsLibDeviceStateRotationLock",
+        "SettingsLibDisplayUtils",
         "SettingsLibIllustrationPreference",
         "SettingsLibRestrictedLockUtils",
         "SettingsLibSettingsTheme",

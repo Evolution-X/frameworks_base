@@ -27,6 +27,7 @@ import android.view.ViewConfiguration
 import androidx.annotation.VisibleForTesting
 import com.android.systemui.Gefingerpoken
 import com.android.systemui.display.dagger.DisplayAware
+import com.android.systemui.evolution.scene.shade.StatusBarBrightnessGesture
 import com.android.systemui.plugins.DarkIconDispatcher
 import com.android.systemui.res.R
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
@@ -87,6 +88,7 @@ private constructor(
     private val shadeExpansionTargetDisplayInteractor: ShadeExpansionTargetDisplayInteractor,
     private val lazyShadeDisplaysRepository: Lazy<ShadeDisplaysRepository>,
     private val statusBarWindowControllerStore: StatusBarWindowControllerStore,
+    private val statusBarBrightnessGesture: StatusBarBrightnessGesture,
 ) : ViewController<PhoneStatusBarView>(view) {
 
     private lateinit var clock: Clock
@@ -362,6 +364,12 @@ private constructor(
                 return shadeViewController.handleExternalInterceptTouch(event)
             }
 
+            if (statusBarBrightnessGesture.onTouchEvent(event)) {
+                clearCachedEvents()
+                isIntercepting = true
+                return true
+            }
+
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     isIntercepting = false
@@ -416,7 +424,9 @@ private constructor(
             // If scene framework is enabled, route the touch to it and
             // ignore the rest of the gesture.
             if (SceneContainerFlag.isEnabled) {
-                windowRootView.get().dispatchTouchEvent(event)
+                if (!statusBarBrightnessGesture.onTouchEvent(event)) {
+                    windowRootView.get().dispatchTouchEvent(event)
+                }
                 return true
             }
 
@@ -482,6 +492,7 @@ private constructor(
         private val shadeExpansionTargetDisplayInteractor: ShadeExpansionTargetDisplayInteractor,
         private val lazyShadeDisplaysRepository: Lazy<ShadeDisplaysRepository>,
         private val statusBarWindowControllerStore: StatusBarWindowControllerStore,
+        private val statusBarBrightnessGesture: StatusBarBrightnessGesture,
     ) {
         fun create(view: PhoneStatusBarView): PhoneStatusBarViewController {
             return PhoneStatusBarViewController(
@@ -507,6 +518,7 @@ private constructor(
                 shadeExpansionTargetDisplayInteractor,
                 lazyShadeDisplaysRepository,
                 statusBarWindowControllerStore,
+                statusBarBrightnessGesture,
             )
         }
     }
