@@ -2022,6 +2022,27 @@ public class Camera {
          * as a set. Either they are all valid, or none of them are.
          */
         public Point mouth = null;
+
+        /**
+         * @hide
+         */
+        @android.annotation.Hide
+        public int smileDegree = 0;
+        /**
+         * @hide
+         */
+        @android.annotation.Hide
+        public int smileScore = 0;
+        /**
+         * @hide
+         */
+        @android.annotation.Hide
+        public int blinkDetected = 0;
+        /**
+         * @hide
+         */
+        @android.annotation.Hide
+        public int faceRecognised = 0;
     }
 
     /**
