@@ -141,6 +141,9 @@ class FakeHomeStatusBarViewModel(
 
     override val hideStartSideContentForHeadsUp = MutableStateFlow(false)
 
+    override val isStatusBarLogoVisible =
+        MutableStateFlow(VisibilityModel(visibility = View.GONE, shouldAnimateChange = false))
+
     override val systemInfoCombinedVis =
         MutableStateFlow(
             SystemInfoCombinedVisibilityModel(

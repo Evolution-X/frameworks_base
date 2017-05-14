@@ -266,6 +266,8 @@ interface HomeStatusBarViewModel : Activatable {
 
     val isNotificationIconContainerVisible: VisibilityModel
 
+    val isStatusBarLogoVisible: Flow<VisibilityModel>
+
     val hideStartSideContentForHeadsUp: Flow<Boolean>
 
     /**
@@ -822,6 +824,19 @@ constructor(
             traceName = "isNotificationIconContainerVisible",
             initialValue = VisibilityModel(false.toVisibleOrInvisible(), false),
         )
+
+    override val isStatusBarLogoVisible: Flow<VisibilityModel> =
+        combine(
+                homeStatusBarVisibilityInteractor.shouldHomeStatusBarBeVisible,
+                homeStatusBarInteractor.visibilityViaDisableFlags,
+            ) { shouldStatusBarBeVisible, visibilityViaDisableFlags ->
+                val showLogo =
+                    shouldStatusBarBeVisible &&
+                        visibilityViaDisableFlags.areNotificationIconsAllowed
+                VisibilityModel(showLogo.toVisibleOrGone(), visibilityViaDisableFlags.animate)
+            }
+            .distinctUntilChanged()
+            .flowOn(bgDispatcher)
 
     private val isSystemInfoVisible =
         combine(

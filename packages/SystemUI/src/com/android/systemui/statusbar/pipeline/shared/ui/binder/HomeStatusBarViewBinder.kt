@@ -33,6 +33,7 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import com.android.app.animation.Interpolators
 import com.android.systemui.android.batterybar.BatteryBarController
+import com.android.systemui.android.logo.LogoImage
 import com.android.systemui.clock.ClockModernization
 import com.android.systemui.display.dagger.PerDisplaySingleton
 import com.android.systemui.lifecycle.repeatWhenAttached
@@ -115,6 +116,7 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
         legacyNotificationIcons?.hideInitially()
 
         val batteryBar: BatteryBarController = view.requireViewById(R.id.battery_bar)
+        val leftLogo: LogoImage = view.requireViewById(R.id.statusbar_logo)
 
         view.repeatWhenAttached {
             repeatOnLifecycle(Lifecycle.State.CREATED) {
@@ -285,6 +287,20 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                     viewModel.isNotificationIconContainerVisibleFlow.collect {
                         legacyNotificationIcons?.adjustVisibility(it)
                         batteryBar.adjustVisibility(it)
+                    }
+                }
+
+                launch {
+                    viewModel.isStatusBarLogoVisible.collect {
+                        val allowed = it.visibility == View.VISIBLE
+                        leftLogo.setAllowedBySystem(allowed)
+                        if (leftLogo.isLogoEnabled()) {
+                            leftLogo.adjustVisibility(it)
+                        } else {
+                            // Logo disabled or placed on the end side: keep the empty view
+                            // out of the layout; LogoImage owns its visibility in that case.
+                            leftLogo.hide(View.GONE, shouldAnimateChange = false)
+                        }
                     }
                 }
 
