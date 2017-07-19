@@ -166,6 +166,7 @@
 
     <com.android.systemui.tuner.TunerSwitch
         android:icon="@drawable/ic_statusbar_fourg"
+        android:icon="@drawable/ic_settings_lte_to_4g"
         android:key="system:show_fourg_icon"
         android:title="@string/show_fourg_icon_title"
         sysui:defValue="false" />
