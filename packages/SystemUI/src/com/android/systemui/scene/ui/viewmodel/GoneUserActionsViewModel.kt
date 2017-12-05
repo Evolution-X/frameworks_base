@@ -19,6 +19,7 @@ package com.android.systemui.scene.ui.viewmodel
 import android.content.res.Resources
 import com.android.compose.animation.scene.UserAction
 import com.android.compose.animation.scene.UserActionResult
+import com.android.systemui.evolution.scene.shade.QuickPulldownInteractor
 import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
@@ -28,25 +29,29 @@ import com.android.systemui.shade.ui.viewmodel.singleShadeActions
 import com.android.systemui.shade.ui.viewmodel.splitShadeActions
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.flow.combine
 
 class GoneUserActionsViewModel
 @AssistedInject
 constructor(
     private val shadeModeInteractor: ShadeModeInteractor,
     @ShadeDisplayAware private val resources: Resources,
+    private val quickPulldownInteractor: QuickPulldownInteractor,
 ) : UserActionsViewModel() {
 
     override suspend fun hydrateActions(setActions: (Map<UserAction, UserActionResult>) -> Unit) {
         val twoFingerSwipeEnabled =
             resources.getBoolean(R.bool.config_enableTwoFingerSwipeDownShade)
-        shadeModeInteractor.shadeModeFlow.collect { shadeMode ->
+        combine(shadeModeInteractor.shadeModeFlow, quickPulldownInteractor.mode, ::Pair).collect {
+            (shadeMode, quickPulldown) ->
             setActions(
-                when (shadeMode) {
+                (when (shadeMode) {
                     ShadeMode.Single -> singleShadeActions(requireTwoPointersForTopEdgeForQs = true)
                     ShadeMode.Split -> splitShadeActions()
                     ShadeMode.Dual ->
                         dualShadeActions(twoFingerSwipeEnabled = twoFingerSwipeEnabled)
-                }.associate { it }
+                }.toList() + quickPulldownInteractor.actions(shadeMode, quickPulldown))
+                    .associate { it }
             )
         }
     }
