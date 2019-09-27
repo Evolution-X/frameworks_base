@@ -18,6 +18,8 @@ package com.android.systemui.dagger;
 
 import android.app.Service;
 
+import com.android.systemui.CPUInfoService;
+import com.android.systemui.FPSInfoService;
 import com.android.systemui.SystemUIService;
 import com.android.systemui.communal.widgets.GlanceableHubWidgetManagerService;
 import com.android.systemui.doze.DozeService;
@@ -137,4 +139,16 @@ public abstract class DefaultServiceBinder {
     @ClassKey(SysUiSelectionToolbarRenderService2.class)
     public abstract Service bindSysUiSelectionToolbarRenderService2(
             SysUiSelectionToolbarRenderService2 service);
+
+    /** Inject into FPSInfoService */
+    @Binds
+    @IntoMap
+    @ClassKey(FPSInfoService.class)
+    public abstract Service bindFPSInfoService(FPSInfoService service);
+
+    /** Inject into FPSInfoService */
+    @Binds
+    @IntoMap
+    @ClassKey(CPUInfoService.class)
+    public abstract Service bindCPUInfoService(CPUInfoService service);
 }

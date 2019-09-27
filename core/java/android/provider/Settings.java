@@ -13681,6 +13681,20 @@ public final class Settings {
         public static final String PULSE_ON_NEW_TRACKS = "pulse_on_new_tracks";
 
         /**
+         * Control whether the process CPU info meter should be shown.
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String SHOW_CPU_OVERLAY = "show_cpu_overlay";
+
+        /**
+         * Control whether the process FPS info meter should be shown.
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String SHOW_FPS_OVERLAY = "show_fps_overlay";
+
+        /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
          *
