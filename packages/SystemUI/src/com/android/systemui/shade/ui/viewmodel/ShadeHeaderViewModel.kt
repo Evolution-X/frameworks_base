@@ -31,6 +31,7 @@ import com.android.systemui.clock.ui.viewmodel.AmPmStyle
 import com.android.systemui.clock.ui.viewmodel.ClockViewModel
 import com.android.systemui.desktop.domain.interactor.DesktopInteractor
 import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent
+import com.android.systemui.evolution.scene.shade.QsHeaderImageInteractor
 import com.android.systemui.kairos.KairosNetwork
 import com.android.systemui.lifecycle.HydratedActivatable
 import com.android.systemui.plugins.ActivityStarter
@@ -103,6 +104,8 @@ constructor(
     val agentIconViewModel: AgentIconViewModel,
     @ShadeDisplayAware systemBarUtilsState: SystemBarUtilsState,
     @Assisted private val ignoreTestHarness: Boolean,
+    /** QS header image, drawn by the Quick Settings scene. */
+    val qsHeaderImageInteractor: QsHeaderImageInteractor,
 ) : HydratedActivatable() {
 
     val isShadeAreaDark: IsAreaDark by

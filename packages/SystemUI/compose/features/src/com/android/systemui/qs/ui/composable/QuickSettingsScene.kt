@@ -84,6 +84,7 @@ import com.android.systemui.common.ui.compose.windowinsets.CutoutLocation
 import com.android.systemui.common.ui.compose.windowinsets.LocalDisplayCutout
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.dagger.SysUISingleton
+import com.android.systemui.evolution.scene.shade.QsHeaderImageLayer
 import com.android.systemui.lifecycle.ExclusiveActivatable
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.notifications.ui.composable.HeadsUpPlaceholder
@@ -232,6 +233,7 @@ private fun ContentScope.QuickSettingsScene(
         // This is the background for the whole scene, as the elements don't necessarily provide
         // a background that extends to the edges.
         ShadePanelScrim(viewModel.isTransparencyEnabled)
+        QsHeaderImageLayer(headerViewModel.qsHeaderImageInteractor)
 
         val sceneState =
             rememberMutableSceneTransitionLayoutState(

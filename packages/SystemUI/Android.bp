@@ -697,6 +697,7 @@ android_library {
         "wm_shell_protolog-groups",
         "org.lineageos.platform.internal",
         "vendor.lineage.powershare-V1-java",
+        "FadingEdgeLayoutLib",
     ],
     enable_ksp: true,
     // Declares the relative path containing checked-in historical Room schemas,
