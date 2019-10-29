@@ -23,6 +23,8 @@ import android.hardware.biometrics.BiometricSourceType
 import android.security.Flags.secureLockDevice
 import android.security.Flags.secureLockDeviceFlexiglass
 import android.service.dreams.Flags.dreamsV2
+import android.pocket.IPocketCallback;
+import android.pocket.PocketManager;
 import com.android.keyguard.KeyguardUpdateMonitor
 import com.android.systemui.Flags
 import com.android.systemui.biometrics.data.repository.FacePropertyRepository
@@ -126,7 +128,22 @@ constructor(
 
     private val listeners: MutableList<FaceAuthenticationListener> = mutableListOf()
 
+    private var isDeviceInPocket: Boolean = false
+    private var pocketManager: PocketManager? = context.getSystemService(Context.POCKET_SERVICE) as? PocketManager
+    private val pocketCallback = object : IPocketCallback.Stub() {
+        override fun onStateChanged(state: Boolean, reason: Int) {
+            if (reason == PocketManager.REASON_SENSOR) {
+                isDeviceInPocket = state
+            } else {
+                isDeviceInPocket = false
+            }
+        }
+    }
+
     override fun start() {
+        // Register pocket callback to detect pocket state changes
+        pocketManager?.addCallback(pocketCallback)
+
         // Todo(b/310594096): there is a dependency cycle introduced by the repository depending on
         //  KeyguardBypassController, which in turn depends on KeyguardUpdateMonitor through
         //  its other dependencies. Once bypassEnabled state is available through a repository, we
@@ -425,7 +442,7 @@ constructor(
 
     override val canFaceAuthRunFlow: StateFlow<Boolean> = repository.canRunFaceAuth
 
-    override fun canFaceAuthRun(): Boolean = canFaceAuthRunFlow.value
+    override fun canFaceAuthRun(): Boolean = canFaceAuthRunFlow.value && !isDeviceInPocket
 
     override fun isFaceAuthStrong(): Boolean =
         facePropertyRepository.sensorInfo.value?.strength == SensorStrength.STRONG
@@ -499,6 +516,7 @@ constructor(
             return
         }
 
+        if (isDeviceInPocket) return
         faceAuthenticationStatusOverride.value = null
         faceAuthenticationLogger.authRequested(uiEvent)
         repository.requestAuthenticate(uiEvent, fallbackToDetection = fallbackToDetect)
