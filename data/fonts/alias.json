@@ -5,8 +5,11 @@
   { "name": "tahoma", "to": "sans-serif" },
   { "name": "verdana", "to": "sans-serif" },
   { "name": "sans-serif-black", "to": "sans-serif", "weight": "900" },
+  { "name": "sans-serif-bold", "to": "sans-serif", "weight": "700" },
+  { "name": "sans-serif-book", "to": "sans-serif", "weight": "400" },
   { "name": "sans-serif-light", "to": "sans-serif", "weight": "300" },
   { "name": "sans-serif-medium", "to": "sans-serif", "weight": "500" },
+  { "name": "sans-serif-regular", "to": "sans-serif", "weight": "400" },
   { "name": "sans-serif-thin", "to": "sans-serif", "weight": "100" },
 
   // sans-serif-condensed aliases
