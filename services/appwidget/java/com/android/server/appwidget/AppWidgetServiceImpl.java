@@ -3124,6 +3124,8 @@ public class AppWidgetServiceImpl extends IAppWidgetService.Stub
             }
         }
 
+        boolean isExemptLauncher = com.android.internal.util.evolution.PixelPropsUtils
+                .isSystemLauncher(Binder.getCallingUid());
         long bitmapCacheMemoryUsage = widget.views.estimateMemoryUsage();
         long totalMemoryUsage = bitmapCacheMemoryUsage + widget.views.estimateIconMemoryUsage();
         if (CompatChanges.isChangeEnabled(
@@ -3131,25 +3133,35 @@ public class AppWidgetServiceImpl extends IAppWidgetService.Stub
                 widget.provider.id.componentName.getPackageName(),
                 widget.provider.id.profile())) {
             if (totalMemoryUsage > mMaxWidgetBitmapMemory) {
-                widget.views = null;
-                throw new IllegalArgumentException(
-                        "RemoteViews for widget update exceeds"
-                                + " maximum bitmap memory usage (used: "
-                                + totalMemoryUsage
-                                + ", max: "
-                                + mMaxWidgetBitmapMemory
-                                + ")");
+                if (isExemptLauncher) {
+                    Slog.i(TAG, "Bypassing memory usage limit for whitelisted launcher (used: "
+                            + totalMemoryUsage + ", max: " + mMaxWidgetBitmapMemory + ")");
+                } else {
+                    widget.views = null;
+                    throw new IllegalArgumentException(
+                            "RemoteViews for widget update exceeds"
+                                    + " maximum bitmap memory usage (used: "
+                                    + totalMemoryUsage
+                                    + ", max: "
+                                    + mMaxWidgetBitmapMemory
+                                    + ")");
+                }
             }
         } else {
             if (bitmapCacheMemoryUsage > mMaxWidgetBitmapMemory) {
-                widget.views = null;
-                throw new IllegalArgumentException(
-                        "RemoteViews for widget update exceeds"
-                                + " maximum bitmap memory usage (used: "
-                                + bitmapCacheMemoryUsage
-                                + ", max: "
-                                + mMaxWidgetBitmapMemory
-                                + ")");
+                if (isExemptLauncher) {
+                    Slog.i(TAG, "Bypassing memory usage limit for whitelisted launcher (used: "
+                            + bitmapCacheMemoryUsage + ", max: " + mMaxWidgetBitmapMemory + ")");
+                } else {
+                    widget.views = null;
+                    throw new IllegalArgumentException(
+                            "RemoteViews for widget update exceeds"
+                                    + " maximum bitmap memory usage (used: "
+                                    + bitmapCacheMemoryUsage
+                                    + ", max: "
+                                    + mMaxWidgetBitmapMemory
+                                    + ")");
+                }
             } else if (totalMemoryUsage > mMaxWidgetBitmapMemory) {
                 Slog.w(
                         TAG,

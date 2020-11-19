@@ -1087,4 +1087,19 @@ interface IActivityManager {
     @EnforcePermission("MANAGE_ACTIVITY_TASKS")
     void setPrewarmedApps(in @nullable List<String> added, in @nullable List<String> removed,
             int userId, boolean triggerOomAdjUpdate);
+
+    String getSpoofPifConfig();
+
+    String getSpoofGamePropsConfig();
+
+    String getSpoofTrickyStoreTarget();
+
+    String getSpoofTrickyStoreKeyBox();
+
+    String getSpoofTrickyStorePatch();
+
+    Bundle getDuckRkpState();
+    void setDuckRkpEnabled(boolean enabled);
+    void provisionDuckRkp();
+    void setSpoofTrickyStoreKeyBox(String keybox);
 }

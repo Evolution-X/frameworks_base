@@ -22,4 +22,35 @@
 
     <!-- Whether to force enable multi resolution configuration for camera -->
     <java-symbol type="bool" name="config_forceMultiResolution" />
+
+    <java-symbol type="array" name="config_launcherComponents" />
+    <java-symbol type="array" name="config_launcherPackages" />
+
+    <!-- Whitelist of package names to bypass foreground service type validation -->
+    <java-symbol type="array" name="config_fgsTypeValidationBypassPackages"/>
+
+    <!-- Whitelist of package names to bypass alarm manager validation -->
+    <java-symbol type="array" name="config_alarmManagerValidationBypassPackages"/>
+
+    <!-- Whitelist of package names to bypass broadcast receiver validation -->
+    <java-symbol type="array" name="config_broadcastReceiverValidationBypassPackages"/>
+
+    <!-- Define device configs on boot -->
+    <java-symbol type="array" name="global_device_configs_override" />
+    <java-symbol type="array" name="device_configs_override" />
+
+    <!-- TrickyStore keybox alerts -->
+    <java-symbol type="string" name="keybox_alerts_channel_name" />
+    <java-symbol type="string" name="keybox_alerts_channel_description" />
+    <java-symbol type="string" name="keybox_alert_revoked_title" />
+    <java-symbol type="string" name="keybox_alert_suspended_title" />
+    <java-symbol type="string" name="keybox_alert_reason_unknown" />
+    <java-symbol type="string" name="keybox_alert_revoked_text_official" />
+    <java-symbol type="string" name="keybox_alert_revoked_text_user" />
+    <java-symbol type="plurals" name="keybox_alert_expiry_title" />
+    <java-symbol type="string" name="keybox_alert_expiry_text_official" />
+    <java-symbol type="string" name="keybox_alert_expiry_text_user" />
+    <java-symbol type="string" name="keybox_alert_expired_title" />
+    <java-symbol type="string" name="keybox_alert_expired_text_official" />
+    <java-symbol type="string" name="keybox_alert_expired_text_user" />
 </resources>
