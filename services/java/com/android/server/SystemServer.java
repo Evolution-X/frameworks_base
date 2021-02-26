@@ -177,6 +177,7 @@ import com.android.server.customization.clock.ClockManagerService;
 import com.android.server.dataleakprevention.DataLeakPreventionService;
 import com.android.server.devicepolicy.DevicePolicyManagerService;
 import com.android.server.devicestate.DeviceStateManagerService;
+import com.android.server.display.AutoAODService;
 import com.android.server.display.DisplayManagerService;
 import com.android.server.display.FreeformService;
 import com.android.server.display.color.ColorDisplayService;
@@ -2319,12 +2320,13 @@ public final class SystemServer implements Dumpable {
             }
             t.traceEnd();
 
-            migrateBootAnimationStyle();
             // CustomDeviceConfigService must run before services that read boot-time
             // DeviceConfig flags.
             t.traceBegin("StartCustomDeviceConfigService");
             mSystemServiceManager.startService(CustomDeviceConfigService.class);
             t.traceEnd();
+
+            migrateBootAnimationStyle();
 
             t.traceBegin("StartNetworkManagementService");
             try {
@@ -3068,16 +3070,11 @@ public final class SystemServer implements Dumpable {
                 t.traceEnd();
             }
 
-            // CustomDeviceConfigService
-            t.traceBegin("StartCustomDeviceConfigService");
-            mSystemServiceManager.startService(CustomDeviceConfigService.class);
-            t.traceEnd();
             if (context.getResources().getBoolean(R.bool.config_dozeAlwaysOnDisplayAvailable)) {
                 t.traceBegin("AutoAODService");
                 mSystemServiceManager.startService(AutoAODService.class);
                 t.traceEnd();
             }
-
         }
 
         t.traceBegin("StartMediaProjectionManager");
