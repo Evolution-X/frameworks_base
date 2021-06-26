@@ -82,6 +82,7 @@ import android.os.UserHandle;
 import android.provider.Settings;
 import android.service.battery.BatteryServiceDumpProto;
 import android.sysprop.PowerProperties;
+import android.text.TextUtils;
 import android.util.EventLog;
 import android.util.Slog;
 import android.util.TimeUtils;
@@ -102,9 +103,12 @@ import org.lineageos.internal.notification.LedValues;
 import org.lineageos.internal.notification.LightsCapabilities;
 import org.lineageos.internal.notification.LineageBatteryLights;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileDescriptor;
+import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
+import java.io.FileReader;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.util.ArrayDeque;
@@ -321,6 +325,14 @@ public final class BatteryService extends SystemService {
 
     private boolean mBatteryLevelLow;
 
+    private boolean mOemCharger;
+    private boolean mHasOemCharger;
+    private boolean mLastOemCharger;
+
+    private String mOemFastChargerStatusPath;
+    private String mOemFastChargerStatusPath2;
+    private String mOemFastChargerStatusValue;
+
     private long mDischargeStartTime;
     private int mDischargeStartLevel;
 
@@ -514,6 +526,21 @@ public final class BatteryService extends SystemService {
         mLed = new Led(context, getLocalService(LightsManager.class));
         mBatteryStats = BatteryStatsService.getService();
         mActivityManagerInternal = LocalServices.getService(ActivityManagerInternal.class);
+
+        mHasOemCharger = mContext.getResources().getBoolean(
+                com.android.internal.R.bool.config_hasDashCharger) ||
+                mContext.getResources().getBoolean(com.android.internal.R.bool.config_hasWarpCharger) ||
+                mContext.getResources().getBoolean(com.android.internal.R.bool.config_hasVoocCharger) ||
+                mContext.getResources().getBoolean(com.android.internal.R.bool.config_hasTurboPowerCharger);
+
+        mOemFastChargerStatusPath = mContext.getResources().getString(
+                com.android.internal.R.string.config_oemFastChargerStatusPath);
+        mOemFastChargerStatusPath2 = mContext.getResources().getString(
+                com.android.internal.R.string.config_oemFastChargerStatusPath2);
+        mOemFastChargerStatusValue = mContext.getResources().getString(
+                com.android.internal.R.string.config_oemFastChargerStatusValue);
+        if (TextUtils.isEmpty(mOemFastChargerStatusValue))
+            mOemFastChargerStatusValue = "1";
 
         mCriticalBatteryLevel = mContext.getResources().getInteger(
                 com.android.internal.R.integer.config_criticalBatteryWarningLevel);
@@ -888,7 +915,9 @@ public final class BatteryService extends SystemService {
 
         if (force || translatedChargingPolicy != mLastChargingPolicy) {
             mLastChargingPolicy = translatedChargingPolicy;
-            mHandler.post(this::notifyChargingPolicyChanged);
+
+        mOemCharger = mHasOemCharger && isOemCharger();
+
         }
 
         if (force
@@ -903,6 +932,7 @@ public final class BatteryService extends SystemService {
                 || mHealthInfo.maxChargingVoltageMicrovolts != mLastBroadcastMaxChargingVoltage
                 || mInvalidCharger != mLastBroadcastInvalidCharger
                 || mHealthInfo.batteryCycleCount != mLastBroadcastBatteryCycleCount
+                || mOemCharger != mLastOemCharger
                 || mHealthInfo.chargingState != mLastBroadcastChargingState
                 || mHealthInfo.batteryCapacityLevel != mLastBroadcastBatteryCapacityLevel
                 || mHealthInfo.batteryFullChargeUah != mLastBroadcastBatteryFullCharge
@@ -1100,6 +1130,7 @@ public final class BatteryService extends SystemService {
                 mLastBroadcastBatteryFullCharge = mHealthInfo.batteryFullChargeUah;
                 mLastBroadcastBatteryFullChargeDesign =
                         mHealthInfo.batteryFullChargeDesignCapacityUah;
+                mLastOemCharger = mOemCharger;
             }
 
             if (android.os.Flags.batteryStateChangeListener()) {
@@ -1150,6 +1181,7 @@ public final class BatteryService extends SystemService {
         intent.putExtra(
                 BatteryManager.EXTRA_DESIGN_CAPACITY,
                 mHealthInfo.batteryFullChargeDesignCapacityUah);
+        intent.putExtra(BatteryManager.EXTRA_OEM_CHARGER, mOemCharger);
         if (DEBUG) {
             Slog.d(TAG, "Sending ACTION_BATTERY_CHANGED. scale:" + BATTERY_SCALE
                     + ", info:" + mHealthInfo.toString());
@@ -1286,6 +1318,29 @@ public final class BatteryService extends SystemService {
                 : mChargingPolicyChangeListeners) {
             listener.onChargingPolicyChanged(newPolicy);
         }
+    }
+
+    private boolean isOemCharger() {
+        if (TextUtils.isEmpty(mOemFastChargerStatusPath)
+                && TextUtils.isEmpty(mOemFastChargerStatusPath2))
+            return false;
+        try {
+            boolean isFastCharge = false;
+            boolean isFastCharge2 = false;
+            if (!TextUtils.isEmpty(mOemFastChargerStatusPath)) {
+                isFastCharge = FileUtils.readTextFile(new File(mOemFastChargerStatusPath),
+                        mOemFastChargerStatusValue.length(), null).equals(mOemFastChargerStatusValue);
+            }
+            if (!TextUtils.isEmpty(mOemFastChargerStatusPath2)) {
+                isFastCharge2 = FileUtils.readTextFile(new File(mOemFastChargerStatusPath2),
+                        mOemFastChargerStatusValue.length(), null).equals(mOemFastChargerStatusValue);
+            }
+            return isFastCharge || isFastCharge2;
+        } catch (IOException e) {
+            Slog.e(TAG, "Failed to read oem fast charger status path: "
+                + mOemFastChargerStatusPath + " " + mOemFastChargerStatusPath2);
+        }
+        return false;
     }
 
     // TODO: Current code doesn't work since "--unplugged" flag in BSS was purposefully removed.
