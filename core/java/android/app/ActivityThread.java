@@ -9157,11 +9157,6 @@ public final class ActivityThread extends ClientTransactionHandler
                     // Do nothing, system server is dead anyway.
                 }
             }
-            if (UserManager.get(c).isUserUnlocked(userId)) {
-                if (DEBUG_MESSAGES) Slog.e(TAG, "Failed to find provider info for " + auth);
-            } else {
-                if (DEBUG_MESSAGES) Slog.w(TAG, "Failed to find provider info for " + auth + " (user not unlocked)");
-            }
             if (interrupted) {
                 // Restore the interrupted flag for standard Java concurrency hygiene.
                 Thread.currentThread().interrupt();
