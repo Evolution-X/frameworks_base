@@ -47,11 +47,12 @@ import com.android.systemui.qs.tileimpl.QSTileImpl;
 import com.android.systemui.res.R;
 import com.android.systemui.shared.Flags;
 import com.android.systemui.statusbar.phone.ManagedProfileController;
+import com.android.systemui.statusbar.policy.KeyguardStateController;
 
 import javax.inject.Inject;
 
 /** Quick settings tile: Work profile on/off */
-public class WorkModeTile extends QSTileImpl<BooleanState>
+public class WorkModeTile extends SecureQSTile<BooleanState>
         implements ManagedProfileController.Callback {
 
     public static final String TILE_SPEC = "work";
@@ -71,7 +72,8 @@ public class WorkModeTile extends QSTileImpl<BooleanState>
             ActivityStarter activityStarter,
             QSLogger qsLogger,
             ManagedProfileController managedProfileController,
-            DevicePolicyManager devicePolicyManager) {
+            DevicePolicyManager devicePolicyManager,
+            KeyguardStateController keyguardStateController) {
         super(
                 host,
                 uiEventLogger,
@@ -81,7 +83,8 @@ public class WorkModeTile extends QSTileImpl<BooleanState>
                 metricsLogger,
                 statusBarStateController,
                 activityStarter,
-                qsLogger);
+                qsLogger,
+                keyguardStateController);
         mProfileController = managedProfileController;
         mProfileController.observe(getLifecycle(), this);
         mDevicePolicyManager = devicePolicyManager;
@@ -98,7 +101,11 @@ public class WorkModeTile extends QSTileImpl<BooleanState>
     }
 
     @Override
-    public void handleClick(@Nullable Expandable expandable) {
+    public void handleClick(@Nullable Expandable expandable, boolean keyguardShowing) {
+        if (checkKeyguard(expandable, keyguardShowing)) {
+            return;
+        }
+
         mProfileController.setWorkModeEnabled(!mState.value);
     }
 
