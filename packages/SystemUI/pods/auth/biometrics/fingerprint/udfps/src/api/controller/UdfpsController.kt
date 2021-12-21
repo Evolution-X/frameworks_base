@@ -84,6 +84,9 @@ interface UdfpsController : Dumpable {
     /** Invoked every time a minute is elapsed in doze mode. */
     fun dozeTimeTick()
 
+    /** Returns true if a custom UDFPS animation is enabled. */
+    fun isAnimationEnabled(): Boolean = false
+
     /** Callback for fingerUp and fingerDown events. */
     interface Callback {
         /** Called on finger up events (only if finger was previously down). */
