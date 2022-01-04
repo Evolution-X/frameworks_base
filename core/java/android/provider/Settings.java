@@ -6868,6 +6868,29 @@ public final class Settings {
         public static final String NAVBAR_STYLE = "navbar_style";
 
         /**
+         * Defines the screen-off animation to display.
+         * 0 = Fade (stock ColorFade behaviour, default)
+         * 1 = CRT (ElectronBeam)
+         * 2 = Scale (ElectronBeam)
+         * 3 = Iris (ElectronBeam)
+         * 4 = Desaturate (ElectronBeam)
+         * 5 = Shutter (ElectronBeam)
+         * 6 = Blackhole (ElectronBeam)
+         * 7 = Burn (ElectronBeam)
+         * 8 = Particle (ElectronBeam)
+         * 9 = Shatter (ElectronBeam)
+         * 10 = Neon (ElectronBeam)
+         * 11 = Halftone (ElectronBeam)
+         * 12 = Flash (ElectronBeam)
+         * 13 = Thermal (ElectronBeam)
+         * 14 = Peel (ElectronBeam)
+         * 15 = Ripple (ElectronBeam)
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String SCREEN_OFF_ANIMATION = "screen_off_animation";
+
+        /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
          *

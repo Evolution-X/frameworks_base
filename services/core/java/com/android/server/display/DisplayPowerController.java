@@ -444,6 +444,26 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
     private ObjectAnimator mColorFadeOffAnimator;
     private DualRampAnimator<DisplayPowerState> mScreenBrightnessRampAnimator;
 
+    // Screen-off animation style, see Settings.System.SCREEN_OFF_ANIMATION.
+    // Must only be accessed on the handler thread.
+    static final int SCREEN_OFF_FADE = 0;
+    static final int SCREEN_OFF_CRT = 1;
+    static final int SCREEN_OFF_SCALE = 2;
+    static final int SCREEN_OFF_IRIS = 3;
+    static final int SCREEN_OFF_DESATURATE = 4;
+    static final int SCREEN_OFF_SHUTTER = 5;
+    static final int SCREEN_OFF_BLACKHOLE = 6;
+    static final int SCREEN_OFF_BURN = 7;
+    static final int SCREEN_OFF_PARTICLE = 8;
+    static final int SCREEN_OFF_SHATTER = 9;
+    static final int SCREEN_OFF_NEON = 10;
+    static final int SCREEN_OFF_HALFTONE = 11;
+    static final int SCREEN_OFF_FLASH = 12;
+    static final int SCREEN_OFF_THERMAL = 13;
+    static final int SCREEN_OFF_PEEL = 14;
+    static final int SCREEN_OFF_RIPPLE = 15;
+    private int mScreenOffAnimation = SCREEN_OFF_FADE;
+
     // True if this DisplayPowerController has been stopped and should no longer be running.
     private boolean mStopped;
 
@@ -726,6 +746,7 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
         }
 
         handleBrightnessModeChange();
+        handleScreenOffAnimationChange();
         if (mBrightnessTracker != null) {
             mBrightnessTracker.onSwitchUser(newUserId);
         }
@@ -1009,10 +1030,135 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
         }
     }
 
+    private int readScreenOffAnimationSetting() {
+        final int style = Settings.System.getIntForUser(mContext.getContentResolver(),
+                Settings.System.SCREEN_OFF_ANIMATION, SCREEN_OFF_FADE, UserHandle.USER_CURRENT);
+        switch (style) {
+            case SCREEN_OFF_CRT:
+            case SCREEN_OFF_SCALE:
+            case SCREEN_OFF_IRIS:
+            case SCREEN_OFF_DESATURATE:
+            case SCREEN_OFF_SHUTTER:
+            case SCREEN_OFF_BLACKHOLE:
+            case SCREEN_OFF_BURN:
+            case SCREEN_OFF_PARTICLE:
+            case SCREEN_OFF_SHATTER:
+            case SCREEN_OFF_NEON:
+            case SCREEN_OFF_HALFTONE:
+            case SCREEN_OFF_FLASH:
+            case SCREEN_OFF_THERMAL:
+            case SCREEN_OFF_PEEL:
+            case SCREEN_OFF_RIPPLE:
+                return style;
+            default:
+                return SCREEN_OFF_FADE;
+        }
+    }
+
+    @Nullable
+    private ScreenStateAnimator createScreenStateAnimator(int style) {
+        if (!mColorFadeEnabled) {
+            return null;
+        }
+        return style == SCREEN_OFF_FADE
+                ? new ColorFade(mDisplayId, mContext) : new ElectronBeam(mDisplayId);
+    }
+
+    /**
+     * Makes the animator held by {@link #mPowerState} match the user's screen-off style.
+     * The swap is refused by DisplayPowerState while a transition surface is prepared
+     * (animation running, or the black cover shown while the screen is off); in that case
+     * it is retried right before the next screen-off transition.
+     */
+    private void updateScreenStateAnimator() {
+        if (mPowerState == null || !mColorFadeEnabled) {
+            return;
+        }
+        final boolean wantElectronBeam = mScreenOffAnimation != SCREEN_OFF_FADE;
+        final boolean haveElectronBeam =
+                mPowerState.getScreenStateAnimator() instanceof ElectronBeam;
+        if (wantElectronBeam == haveElectronBeam) {
+            return;
+        }
+        if (!mPowerState.setScreenStateAnimator(createScreenStateAnimator(mScreenOffAnimation))
+                && DEBUG) {
+            Slog.d(mTag, "Screen state animator busy, deferring switch");
+        }
+    }
+
+    private void handleScreenOffAnimationChange() {
+        mScreenOffAnimation = readScreenOffAnimationSetting();
+        updateScreenStateAnimator();
+    }
+
+    /**
+     * Picks the ScreenStateAnimator mode for a transition, based on the animator that is
+     * actually installed (it may lag behind the setting while a swap is deferred).
+     *
+     * @param turningOff true for the screen-off transition, false for the black cover used
+     *                   while turning the display on / leaving doze.
+     */
+    private int getScreenAnimationMode(boolean turningOff) {
+        final ScreenStateAnimator animator =
+                mPowerState != null ? mPowerState.getScreenStateAnimator() : null;
+        if (animator instanceof ElectronBeam) {
+            if (!turningOff) {
+                // A plain black cover is all that is needed while turning on.
+                return ScreenStateAnimator.MODE_FADE;
+            }
+            switch (mScreenOffAnimation) {
+                case SCREEN_OFF_CRT:
+                    return ScreenStateAnimator.MODE_COOL_DOWN;
+                case SCREEN_OFF_SCALE:
+                    return ScreenStateAnimator.MODE_SCALE_DOWN;
+                case SCREEN_OFF_IRIS:
+                    return ScreenStateAnimator.MODE_IRIS;
+                case SCREEN_OFF_DESATURATE:
+                    return ScreenStateAnimator.MODE_DESATURATE;
+                case SCREEN_OFF_SHUTTER:
+                    return ScreenStateAnimator.MODE_SHUTTER;
+                case SCREEN_OFF_BLACKHOLE:
+                    return ScreenStateAnimator.MODE_BLACKHOLE;
+                case SCREEN_OFF_BURN:
+                    return ScreenStateAnimator.MODE_BURN;
+                case SCREEN_OFF_PARTICLE:
+                    return ScreenStateAnimator.MODE_PARTICLE;
+                case SCREEN_OFF_SHATTER:
+                    return ScreenStateAnimator.MODE_SHATTER;
+                case SCREEN_OFF_NEON:
+                    return ScreenStateAnimator.MODE_NEON;
+                case SCREEN_OFF_HALFTONE:
+                    return ScreenStateAnimator.MODE_HALFTONE;
+                case SCREEN_OFF_FLASH:
+                    return ScreenStateAnimator.MODE_FLASH;
+                case SCREEN_OFF_THERMAL:
+                    return ScreenStateAnimator.MODE_THERMAL;
+                case SCREEN_OFF_PEEL:
+                    return ScreenStateAnimator.MODE_PEEL;
+                case SCREEN_OFF_RIPPLE:
+                    return ScreenStateAnimator.MODE_RIPPLE;
+                default:
+                    return ScreenStateAnimator.MODE_FADE;
+            }
+        }
+        // Stock ColorFade behaviour.
+        if (mColorFadeFadesConfig) {
+            return ScreenStateAnimator.MODE_FADE;
+        }
+        return turningOff ? ScreenStateAnimator.MODE_COOL_DOWN : ScreenStateAnimator.MODE_WARM_UP;
+    }
+
+    private boolean prepareScreenOffAnimation() {
+        // Nothing is prepared at this point (screen is on, level is 1), so a pending
+        // animator switch can be applied safely now.
+        updateScreenStateAnimator();
+        return mPowerState.prepareColorFade(mContext, getScreenAnimationMode(true));
+    }
+
     private void initialize(int displayState) {
+        mScreenOffAnimation = readScreenOffAnimationSetting();
         mPowerState = mInjector.getDisplayPowerState(mBlanker,
-                mColorFadeEnabled ? new ColorFade(mDisplayId, mContext) : null,
-                mDisplayId, displayState);
+                createScreenStateAnimator(mScreenOffAnimation), mDisplayId, displayState);
 
         if (mColorFadeEnabled) {
             mColorFadeOffAnimator = ObjectAnimator.ofFloat(
@@ -1056,6 +1202,9 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
                 /* notifyForDescendants= */ false, mSettingsObserver, UserHandle.USER_ALL);
         mContext.getContentResolver().registerContentObserver(
                 LineageSettings.System.getUriFor(LineageSettings.System.AUTO_BRIGHTNESS_ONE_SHOT),
+                false /*notifyForDescendants*/, mSettingsObserver, UserHandle.USER_ALL);
+        mContext.getContentResolver().registerContentObserver(
+                Settings.System.getUriFor(Settings.System.SCREEN_OFF_ANIMATION),
                 false /*notifyForDescendants*/, mSettingsObserver, UserHandle.USER_ALL);
         handleBrightnessModeChange();
     }
@@ -2270,8 +2419,7 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
                 && target != Display.STATE_OFF)) {
             // ensure ColorFade is present.
             // TODO(b/428688446): ColorFade.MODE_FADE should be enough here.
-            mPowerState.prepareColorFade(mContext,
-                    mColorFadeFadesConfig ? ColorFade.MODE_FADE : ColorFade.MODE_WARM_UP);
+            mPowerState.prepareColorFade(mContext, getScreenAnimationMode(false));
         }
 
         if (mDisplayBlanksAfterDozeConfig
@@ -2280,8 +2428,7 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
             // Skip the screen off animation and add a black surface to hide the
             // contents of the screen.
             // TODO(b/428688446): ColorFade.MODE_FADE should be enough here.
-            mPowerState.prepareColorFade(mContext,
-                    mColorFadeFadesConfig ? ColorFade.MODE_FADE : ColorFade.MODE_WARM_UP);
+            mPowerState.prepareColorFade(mContext, getScreenAnimationMode(false));
             if (mColorFadeOffAnimator != null) {
                 mColorFadeOffAnimator.end();
             }
@@ -2385,9 +2532,7 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
                 mPendingScreenOff = false;
                 mPowerState.dismissColorFadeResources();
             } else if (performScreenOffTransition
-                    && mPowerState.prepareColorFade(mContext,
-                    mColorFadeFadesConfig
-                            ? ColorFade.MODE_FADE : ColorFade.MODE_COOL_DOWN)
+                    && prepareScreenOffAnimation()
                     && mPowerState.getScreenState() != Display.STATE_OFF) {
                 // Perform the screen off animation.
                 mColorFadeOffAnimator.start();
@@ -2681,6 +2826,7 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
         pw.println("  mPendingScreenOnUnblocker=" + mPendingScreenOnUnblocker);
         pw.println("  mPendingScreenOffUnblocker=" + mPendingScreenOffUnblocker);
         pw.println("  mPendingScreenOff=" + mPendingScreenOff);
+        pw.println("  mScreenOffAnimation=" + mScreenOffAnimation);
         pw.println("  mReportedToPolicy="
                 + reportedToPolicyToString(mReportedScreenStateToPolicy));
         pw.println("  mIsRbcActive=" + mIsRbcActive);
@@ -3151,6 +3297,9 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
                 Slog.i(mTag, "Update for charging experience. Enable: "
                         + mIsWearChargingExperienceEnabled);
                 sendUpdatePowerState();
+            } else if (uri.equals(
+                    Settings.System.getUriFor(Settings.System.SCREEN_OFF_ANIMATION))) {
+                handleScreenOffAnimationChange();
             } else {
                 handleSettingsChange();
             }
@@ -3263,9 +3412,10 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
             return SystemClock::uptimeMillis;
         }
 
-        DisplayPowerState getDisplayPowerState(DisplayBlanker blanker, ColorFade colorFade,
-                int displayId, int displayState) {
-            return new DisplayPowerState(blanker, colorFade, displayId, displayState);
+        DisplayPowerState getDisplayPowerState(DisplayBlanker blanker,
+                @Nullable ScreenStateAnimator screenStateAnimator, int displayId,
+                int displayState) {
+            return new DisplayPowerState(blanker, screenStateAnimator, displayId, displayState);
         }
 
         DualRampAnimator<DisplayPowerState> getDualRampAnimator(DisplayPowerState dps,
