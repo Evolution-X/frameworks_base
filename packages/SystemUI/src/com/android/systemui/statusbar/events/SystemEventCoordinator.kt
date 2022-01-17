@@ -200,9 +200,7 @@ constructor(
                             // For location-only, we show an animation if the flag is enabled. The
                             // 10-minute debounce is handled in filterOutExemptItems.
                             val shouldAnimateLocation =
-                                hasOnlyLocationItems &&
-                                    privacyController.locationAvailable &&
-                                    locationIndicatorsAnimation()
+                                hasOnlyLocationItems && privacyController.locationAvailable
 
                             isChipAnimationEnabled() &&
                                 (shouldAnimateCameraMic || shouldAnimateLocation)

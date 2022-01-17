@@ -20,7 +20,8 @@ import android.annotation.UiThread
 import android.graphics.Point
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
-import android.location.flags.Flags.locationIndicatorsEnabled
+import android.os.UserHandle
+import android.provider.Settings
 import android.util.Log
 import android.view.Display
 import android.view.View
@@ -177,7 +178,7 @@ constructor(
     private lateinit var br: View
 
     private val isLocationAvailable: Boolean
-        get() = privacyConfig?.locationAvailable ?: locationIndicatorsEnabled()
+        get() = privacyConfig?.locationAvailable ?: locationIndicatorsEnabled
 
     // Only can be modified on @UiThread
     override var currentViewState: ViewState = ViewState()
@@ -231,6 +232,12 @@ constructor(
                 updateStatusBarState()
             }
         }
+
+    private val locationIndicatorsEnabled
+        get() = if (!this::tl.isInitialized) false else 
+            Settings.Secure.getIntForUser(tl.context.contentResolver,
+            Settings.Secure.ENABLE_LOCATION_PRIVACY_INDICATOR, 1,
+            UserHandle.USER_CURRENT) == 1
 
     init {
         contentInsetsProvider.addCallback(insetsChangedListener)

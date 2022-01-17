@@ -15,6 +15,8 @@
 package com.android.systemui.privacy
 
 import android.content.Context
+import android.os.UserHandle
+import android.provider.Settings
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
@@ -45,6 +47,11 @@ constructor(
     @VisibleForTesting val iconsContainer: LinearLayout
     override val launchableContentView
         get() = iconsContainer
+
+    private val locationIndicatorsEnabled
+        get() = Settings.Secure.getIntForUser(context.contentResolver,
+            Settings.Secure.ENABLE_LOCATION_PRIVACY_INDICATOR, 1,
+            UserHandle.USER_CURRENT) == 1
 
     override var privacyList = emptyList<PrivacyItem>()
         set(value) {

@@ -13609,6 +13609,27 @@ public final class Settings {
         public static final String PI_SNAPCHAT_SPOOF = "pi_snapchat_spoof";
 
         /**
+         * Whether to show privacy indicator for location
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String ENABLE_LOCATION_PRIVACY_INDICATOR = "enable_location_privacy_indicator";
+
+        /**
+         * Whether to show privacy indicator for camera
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String ENABLE_CAMERA_PRIVACY_INDICATOR = "enable_camera_privacy_indicator";
+
+        /**
+         * Whether to show privacy indicator for media projection
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String ENABLE_PROJECTION_PRIVACY_INDICATOR = "enable_projection_privacy_indicator";
+
+        /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
          *
