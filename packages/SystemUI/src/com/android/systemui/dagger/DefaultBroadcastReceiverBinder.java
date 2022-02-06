@@ -25,6 +25,7 @@ import com.android.systemui.feedback.FeedbackReceiver;
 import com.android.systemui.media.dialog.MediaOutputDialogReceiver;
 import com.android.systemui.people.widget.PeopleSpaceWidgetPinnedReceiver;
 import com.android.systemui.people.widget.PeopleSpaceWidgetProvider;
+import com.android.systemui.screenshot.LensScreenshotReceiver;
 import com.android.systemui.screenshot.SmartActionsReceiver;
 import com.android.systemui.user.UserDialogReceiver;
 
@@ -38,6 +39,15 @@ import dagger.multibindings.IntoMap;
  */
 @Module
 public abstract class DefaultBroadcastReceiverBinder {
+    /**
+     *
+     */
+    @Binds
+    @IntoMap
+    @ClassKey(LensScreenshotReceiver.class)
+    public abstract BroadcastReceiver bindLensScreenshotReceiver(
+            LensScreenshotReceiver broadcastReceiver);
+
     /**
      *
      */

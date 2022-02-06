@@ -129,6 +129,10 @@ constructor(
             actionsCallback.provideActionButton(actions.deleteButton(applicationScope))
         } else {
         }
+
+        if (LensScreenshotReceiver.isGSAEnabled(context)) {
+            actionsCallback.provideActionButton(actions.lensButton())
+        }
     }
 
     override fun onScrollChipReady(onClick: ScrollClickCallback) {
