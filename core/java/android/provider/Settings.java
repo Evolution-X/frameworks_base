@@ -6859,6 +6859,13 @@ public final class Settings {
          */
 
         /**
+         * Navbar style
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String NAVBAR_STYLE = "navbar_style";
+
+        /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
          *
