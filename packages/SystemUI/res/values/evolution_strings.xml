@@ -31,5 +31,6 @@
 
     <!-- WiFi Standard icon -->
     <string name="wifi_standard_icon_title">WiFi standard</string>
+    <string name="status_bar_data_saver">Data saver</string>
     <string name="status_bar_nfc">NFC</string>
 </resources>
