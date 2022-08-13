@@ -298,4 +298,8 @@
 
     <!-- The color of the scrim behind lockscreen which dims the wallpaper. -->
     <color name="lockscreen_behind_scrim_color">@android:color/black</color>
+    <!-- Statusbar clock chip colors -->
+    <color name="rippleDark">#1F000000</color>
+    <color name="neumorph_outline_start">#FFFFFFFF</color>
+    <color name="neumorph_outline_end">#00FFFFFF</color>
 </resources>

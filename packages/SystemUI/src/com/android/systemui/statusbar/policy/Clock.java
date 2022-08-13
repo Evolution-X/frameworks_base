@@ -28,6 +28,10 @@ import android.graphics.Rect;
 import android.icu.lang.UCharacter;
 import android.icu.text.DateTimePatternGenerator;
 import android.os.Bundle;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
 import android.os.Handler;
 import android.os.Parcelable;
 import android.os.SystemClock;
@@ -127,6 +131,11 @@ public class Clock extends TextView implements
     private String mClockDateFormat = null;
 
     private boolean mIsStatusBar;
+    private boolean useStaticColor = false;
+    private int lastDynamicColor = -1;
+
+    private boolean mMaskTextMode = false;
+    private final PorterDuffXfermode mDstOutXfermode = new PorterDuffXfermode(PorterDuff.Mode.DST_OUT);
 
     // Tracks config changes that will make the clock change dimensions
     private final InterestingConfigChanges mInterestingConfigChanges;
@@ -355,14 +364,61 @@ public class Clock extends TextView implements
     @Override
     public void onDarkChanged(ArrayList<Rect> areas, float darkIntensity, int tint) {
         mNonAdaptedColor = DarkIconDispatcher.getTint(areas, this, tint);
-        setTextColor(mNonAdaptedColor);
+        lastDynamicColor = mNonAdaptedColor;
+        if (useStaticColor) return;
+        setTextColor(lastDynamicColor);
     }
 
     // Update text color based when shade scrim changes color.
     public void onColorsChanged(boolean lightTheme) {
         final Context context = new ContextThemeWrapper(mContext,
                 lightTheme ? R.style.Theme_SystemUI_LightWallpaper : R.style.Theme_SystemUI);
-        setTextColor(Utils.getColorAttrDefaultColor(context, R.attr.wallpaperTextColor));
+        lastDynamicColor = Utils.getColorAttrDefaultColor(context, R.attr.wallpaperTextColor);
+        if (useStaticColor) return;
+        setTextColor(lastDynamicColor);
+    }
+
+    public void setStaticColor(boolean enable) {
+        useStaticColor = enable;
+        if (!useStaticColor && lastDynamicColor != -1) {
+            setTextColor(lastDynamicColor);
+        }
+    }
+
+    public void setMaskTextMode(boolean enabled) {
+        if (mMaskTextMode == enabled) return;
+        mMaskTextMode = enabled;
+        if (enabled) {
+            setLayerType(LAYER_TYPE_SOFTWARE, null);
+        } else {
+            getPaint().setXfermode(null);
+            setLayerType(LAYER_TYPE_NONE, null);
+        }
+        invalidate();
+    }
+
+    public boolean isMaskTextMode() {
+        return mMaskTextMode;
+    }
+
+    @Override
+    protected void onDraw(Canvas canvas) {
+        if (!mMaskTextMode) {
+            super.onDraw(canvas);
+            return;
+        }
+
+        final int savedColor = getPaint().getColor();
+        final int savedAlpha = getPaint().getAlpha();
+
+        getPaint().setColor(Color.WHITE);
+        getPaint().setXfermode(mDstOutXfermode);
+
+        super.onDraw(canvas);
+
+        getPaint().setXfermode(null);
+        getPaint().setColor(savedColor);
+        getPaint().setAlpha(savedAlpha);
     }
 
     public void onDensityOrFontScaleChanged() {

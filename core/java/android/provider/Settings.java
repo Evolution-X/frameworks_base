@@ -7315,6 +7315,52 @@ public final class Settings {
         public static final String STATUSBAR_EXTRA_PADDING_END = "statusbar_extra_padding_end";
 
         /**
+         * Statusbar clock background
+         * 0 - hide accented chip  (default)
+         * 1 - show accented chip
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String STATUSBAR_CLOCK_CHIP = "statusbar_clock_chip";
+
+        /**
+         * Clock chip gradient color mode
+         * 0 - auto, follow the accent palette (default)
+         * 1 - custom, use the picked start/end colors
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String STATUSBAR_CLOCK_CHIP_GRADIENT_COLOR_MODE = "statusbar_clock_chip_gradient_color_mode";
+
+        /**
+         * Clock chip custom gradient – start
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String STATUSBAR_CLOCK_CHIP_GRADIENT_START_COLOR = "statusbar_clock_chip_gradient_start_color";
+
+        /**
+         * Clock chip custom gradient – end
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String STATUSBAR_CLOCK_CHIP_GRADIENT_END_COLOR = "statusbar_clock_chip_gradient_end_color";
+
+        /**
+         * Clock chip custom gradient – angle
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String STATUSBAR_CLOCK_CHIP_GRADIENT_ANGLE = "statusbar_clock_chip_gradient_angle";
+
+        /**
+         * Clock chip custom gradient – angle
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String STATUSBAR_CLOCK_CHIP_GRADIENT_MASK_TEXT = "statusbar_clock_chip_gradient_mask_text";
+
+        /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
          *
