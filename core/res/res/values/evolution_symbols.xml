@@ -39,21 +39,6 @@
     <java-symbol type="array" name="global_device_configs_override" />
     <java-symbol type="array" name="device_configs_override" />
 
-    <!-- TrickyStore keybox alerts -->
-    <java-symbol type="string" name="keybox_alerts_channel_name" />
-    <java-symbol type="string" name="keybox_alerts_channel_description" />
-    <java-symbol type="string" name="keybox_alert_revoked_title" />
-    <java-symbol type="string" name="keybox_alert_suspended_title" />
-    <java-symbol type="string" name="keybox_alert_reason_unknown" />
-    <java-symbol type="string" name="keybox_alert_revoked_text_official" />
-    <java-symbol type="string" name="keybox_alert_revoked_text_user" />
-    <java-symbol type="plurals" name="keybox_alert_expiry_title" />
-    <java-symbol type="string" name="keybox_alert_expiry_text_official" />
-    <java-symbol type="string" name="keybox_alert_expiry_text_user" />
-    <java-symbol type="string" name="keybox_alert_expired_title" />
-    <java-symbol type="string" name="keybox_alert_expired_text_official" />
-    <java-symbol type="string" name="keybox_alert_expired_text_user" />
-
     <!-- PowerOffAlarmService -->
     <java-symbol type="bool" name="config_powerOffAlarmEnabled" />
     <java-symbol type="string" name="notification_channel_poweroff_alarm" />
@@ -122,4 +107,22 @@
     <java-symbol type="dimen" format="float" name="presentation_clock_text_size" />
     <java-symbol type="dimen" format="float" name="large_clock_text_size" />
     <java-symbol type="dimen" format="float" name="small_clock_text_size" />
+
+    <!-- Cycle through ringer modes -->
+    <java-symbol type="string" name="volume_dialog_ringer_guidance_normal" />
+
+    <!-- TrickyStore keybox alerts -->
+    <java-symbol type="string" name="keybox_alerts_channel_name" />
+    <java-symbol type="string" name="keybox_alerts_channel_description" />
+    <java-symbol type="string" name="keybox_alert_revoked_title" />
+    <java-symbol type="string" name="keybox_alert_suspended_title" />
+    <java-symbol type="string" name="keybox_alert_reason_unknown" />
+    <java-symbol type="string" name="keybox_alert_revoked_text_official" />
+    <java-symbol type="string" name="keybox_alert_revoked_text_user" />
+    <java-symbol type="plurals" name="keybox_alert_expiry_title" />
+    <java-symbol type="string" name="keybox_alert_expiry_text_official" />
+    <java-symbol type="string" name="keybox_alert_expiry_text_user" />
+    <java-symbol type="string" name="keybox_alert_expired_title" />
+    <java-symbol type="string" name="keybox_alert_expired_text_official" />
+    <java-symbol type="string" name="keybox_alert_expired_text_user" />
 </resources>
