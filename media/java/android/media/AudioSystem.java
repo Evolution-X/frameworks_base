@@ -2463,6 +2463,13 @@ public class AudioSystem
                 getDevicesForAttributes(attr, /* uid */ 0, true /* forVolume */)));
     }
 
+    @Hide
+    public static native int setAppVolume(@NonNull String packageName, float volume);
+    @Hide
+    public static native int setAppMute(@NonNull String packageName, boolean mute);
+    @Hide
+    public static native int listAppVolumes(ArrayList<AppVolume> volumes);
+
     /**
      * Conversion from a device set to a bit mask.
      *
