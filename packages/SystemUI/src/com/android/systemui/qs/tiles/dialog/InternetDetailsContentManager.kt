@@ -66,6 +66,7 @@ import com.android.internal.logging.UiEvent
 import com.android.internal.logging.UiEventLogger
 import com.android.internal.telephony.flags.Flags as telephonyFlags
 import com.android.settings.flags.Flags as SettingsFlags
+import com.android.settingslib.Utils
 import com.android.settingslib.satellite.SatelliteDialogUtils.TYPE_IS_WIFI
 import com.android.settingslib.satellite.SatelliteDialogUtils.mayStartSatelliteWarningDialog
 import com.android.settingslib.wifi.WifiEnterpriseRestrictionUtils
@@ -158,6 +159,18 @@ constructor(
     private lateinit var airplaneModeButton: View
     private var doneButton: View? = null
     private var mobileToggleDivider: View? = null
+    // The 5G and hotspot entries, only in the internet dialog layout.
+    private var fivegLayout: View? = null
+    private var fivegIcon: ImageView? = null
+    private var fivegTitleTextView: TextView? = null
+    private var fivegToggle: CompoundButton? = null
+    private var fivegToggleDivider: View? = null
+    private var hotspotLayout: View? = null
+    private var hotspotIcon: ImageView? = null
+    private var hotspotTitleTextView: TextView? = null
+    private var hotspotSummaryTextView: TextView? = null
+    private var hotspotToggle: CompoundButton? = null
+    private val shouldShowFivegToggle by lazy { internetDetailsContentController.isFivegSupported() }
     private lateinit var wifiButtonsContainer: ConstraintLayout
     private var alertDialog: AlertDialog? = null
     private var canChangeWifiState = false
@@ -299,6 +312,7 @@ constructor(
         // Set wifi, mobile and ethernet layouts
         setWifiLayout()
         setMobileLayout()
+        setFivegAndHotspotLayout()
         ethernetLayout =
             contentView.requireViewById<LinearLayout>(R.id.ethernet_layout).apply {
                 setEntryMargins()
@@ -471,6 +485,107 @@ constructor(
         }
     }
 
+    private fun setFivegAndHotspotLayout() {
+        fivegLayout = contentView.findViewById(R.id.fiveg_layout)
+        fivegIcon = contentView.findViewById(R.id.fiveg_icon)
+        fivegTitleTextView = contentView.findViewById(R.id.fiveg_title)
+        fivegToggle = contentView.findViewById(R.id.fiveg_toggle)
+        fivegToggleDivider = contentView.findViewById(R.id.fiveg_toggle_divider)
+        hotspotLayout = contentView.findViewById(R.id.hotspot_layout)
+        hotspotIcon = contentView.findViewById(R.id.hotspot_icon)
+        hotspotTitleTextView = contentView.findViewById(R.id.hotspot_title)
+        hotspotSummaryTextView = contentView.findViewById(R.id.hotspot_summary)
+        hotspotToggle = contentView.findViewById(R.id.hotspot_toggle)
+
+        fivegToggle?.setOnClickListener { view ->
+            internetDetailsContentController.setFivegEnabled((view as CompoundButton).isChecked)
+        }
+        hotspotLayout?.setOnClickListener(internetDetailsContentController::launchHotspotSetting)
+        hotspotToggle?.setOnClickListener { view ->
+            internetDetailsContentController.setHotspotEnabled((view as CompoundButton).isChecked)
+        }
+        updateHotspotUI()
+    }
+
+    private fun updateFivegUI(isNetworkConnected: Boolean) {
+        val layout = fivegLayout ?: return
+        layout.visibility = if (shouldShowFivegToggle) View.VISIBLE else View.GONE
+        if (!shouldShowFivegToggle) return
+        val enabled = internetDetailsContentController.isFivegEnabled()
+        fivegToggle?.let { if (it.isChecked != enabled) it.isChecked = enabled }
+        fivegTitleTextView?.text = context.getText(R.string.enable_fiveg)
+        val configVisibility = if (canConfigMobileData) View.VISIBLE else View.INVISIBLE
+        fivegToggle?.visibility = configVisibility
+        fivegToggleDivider?.visibility = configVisibility
+        fivegToggleDivider?.setBackgroundColor(
+            context.getColor(
+                if (isNetworkConnected) R.color.connected_network_primary_color
+                else R.color.disconnected_network_primary_color
+            )
+        )
+        fivegIcon?.drawable?.setTint(
+            if (isNetworkConnected) context.getColor(R.color.connected_network_primary_color)
+            else Utils.getColorAttrDefaultColor(context, android.R.attr.textColorTertiary)
+        )
+        fivegTitleTextView?.setTextAppearance(
+            if (isNetworkConnected) R.style.TextAppearance_InternetDialog_Active
+            else R.style.TextAppearance_InternetDialog
+        )
+    }
+
+    private fun updateHotspotUI() {
+        val layout = hotspotLayout ?: return
+        if (!internetDetailsContentController.isHotspotAvailable()) {
+            layout.visibility = View.GONE
+            return
+        }
+        layout.visibility = View.VISIBLE
+        hotspotTitleTextView?.text = getHotspotTitle()
+        hotspotSummaryTextView?.text = getHotspotSummary()
+
+        val enabled = internetDetailsContentController.isHotspotEnabled()
+        hotspotIcon?.setImageResource(
+            if (enabled) R.drawable.ic_internet_hotspot else R.drawable.ic_internet_hotspot_disabled
+        )
+        hotspotToggle?.let {
+            if (it.isChecked != enabled && !internetDetailsContentController.isHotspotTransient()) {
+                it.isChecked = enabled
+            }
+        }
+
+        val dataSaver = internetDetailsContentController.isDataSaverEnabled()
+        hotspotTitleTextView?.isEnabled = !dataSaver
+        hotspotSummaryTextView?.isEnabled = !dataSaver
+        hotspotToggle?.isEnabled = !dataSaver
+    }
+
+    private fun getHotspotTitle(): CharSequence =
+        internetDetailsContentController.getWifiManager()?.softApConfiguration?.ssid
+            ?: context.getString(R.string.quick_settings_hotspot_label)
+
+    private fun getHotspotSummary(): String =
+        when {
+            internetDetailsContentController.isDataSaverEnabled() ->
+                context.getString(
+                    R.string.quick_settings_hotspot_secondary_label_data_saver_enabled
+                )
+            internetDetailsContentController.isHotspotTransient() ->
+                context.getString(R.string.quick_settings_hotspot_secondary_label_transient)
+            internetDetailsContentController.isHotspotEnabled() -> {
+                val numDevices = internetDetailsContentController.getHotspotNumDevices()
+                if (numDevices > 0) {
+                    context.resources.getQuantityString(
+                        R.plurals.quick_settings_internet_hotspot_summary_num_devices,
+                        numDevices,
+                        numDevices,
+                    )
+                } else {
+                    context.getString(R.string.switch_bar_on)
+                }
+            }
+            else -> context.getString(R.string.switch_bar_off)
+        }
+
     /**
      * This function ensures the component is in the RESUMED state and sets up the internet details
      * content controller.
@@ -541,6 +656,7 @@ constructor(
 
         updateEthernetUI(internetContent)
         updateMobileUI(internetContent)
+        updateHotspotUI()
         updateWifiUI(internetContent)
         updateButtonsLayout(internetContent)
     }
@@ -789,6 +905,7 @@ constructor(
                 else R.color.disconnected_network_primary_color
             mobileToggleDivider?.setBackgroundColor(context.getColor(primaryColor))
         }
+        updateFivegUI(isNetworkConnected)
 
         // Display the info for the non-DDS if it's actively being used
         val nonDdsVisibility =
@@ -1357,6 +1474,10 @@ constructor(
             }
 
             override fun onCarrierNetworkChange(active: Boolean) {
+                updateContent(shouldUpdateMobileNetwork = true)
+            }
+
+            override fun onHotspotChanged() {
                 updateContent(shouldUpdateMobileNetwork = true)
             }
 
