@@ -973,7 +973,7 @@
 
     <!-- Margin on the start side of the Keyguard status bar. This will either be applied to the
          carrier text or the agent icon, whichever appears closer to the start side. -->
-    <dimen name="keyguard_carrier_text_margin">16dp</dimen>
+    <dimen name="keyguard_carrier_text_margin">@dimen/status_bar_padding_start</dimen>
 
     <!-- Additional translation (downwards) for appearing notifications when going to the full shade
          from Keyguard. -->
