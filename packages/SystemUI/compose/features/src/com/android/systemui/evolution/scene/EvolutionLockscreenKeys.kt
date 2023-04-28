@@ -16,7 +16,11 @@
 
 package com.android.systemui.evolution.scene
 
+import com.android.compose.animation.scene.DefaultElementContentPicker
 import com.android.compose.animation.scene.ElementKey
+import com.android.compose.animation.scene.MovableElementKey
+import com.android.compose.animation.scene.util.ImmutableArraySet.Companion.immutableArraySetOf
+import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenMovableParentKeys
 
 /**
  * Lockscreen element keys owned by Evolution X. They sit next to Google's
@@ -25,6 +29,42 @@ import com.android.compose.animation.scene.ElementKey
  * key without a bound provider renders nothing.
  */
 object EvolutionLockscreenKeys {
+    private val nestedInLockscreen = immutableArraySetOf(LockscreenMovableParentKeys.Lockscreen)
+
+    private val upperRegionContents =
+        immutableArraySetOf(
+            LockscreenMovableParentKeys.UpperRegion.NarrowLayout.LargeClock,
+            LockscreenMovableParentKeys.UpperRegion.NarrowLayout.SmallClock,
+            LockscreenMovableParentKeys.UpperRegion.WideLayout.CenteredClock,
+            LockscreenMovableParentKeys.UpperRegion.WideLayout.TwoColumn.LargeClock,
+            LockscreenMovableParentKeys.UpperRegion.WideLayout.TwoColumn.SmallClock,
+        )
+
+    /**
+     * A key for an Evolution X view that is a single instance (it binds a controller or a widget host)
+     * and moves between the large and small clock layouts of the upper region.
+     */
+    private fun upperRegionMovable(name: String) =
+        MovableElementKey(
+            name,
+            DefaultElementContentPicker(
+                contents = upperRegionContents,
+                nestedInContents = nestedInLockscreen,
+            ),
+        )
+
+    /** Lock screen info widgets below the clock. */
+    val InfoWidgets = upperRegionMovable("EvolutionInfoWidgets")
+
+    /** Lock screen widgets (shortcut buttons) under the info widgets. */
+    val Widgets = upperRegionMovable("EvolutionLockscreenWidgets")
+
+    /** OmniJaws weather below the clock. The view binds itself, so copies are fine. */
+    val Weather = ElementKey("EvolutionWeather")
+
+    /** The AOD style at the top of the lock screen; it shows itself while dozing. */
+    val AodStyle = ElementKey("EvolutionAodStyle")
+
     /** Face unlock icon at the top of the lock screen. */
     val FaceUnlockIcon = ElementKey("EvolutionFaceUnlockIcon")
 }

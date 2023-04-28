@@ -37,6 +37,7 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.scene.ElementContentScope
 import com.android.systemui.Flags
@@ -97,6 +98,12 @@ constructor(
                     EvolutionLockscreenKeys.FaceUnlockIcon,
                     Modifier.align(Alignment.CenterHorizontally),
                 )
+                LockscreenElement(
+                    EvolutionLockscreenKeys.AodStyle,
+                    Modifier.padding(
+                        horizontal = dimensionResource(R.dimen.below_clock_padding_start)
+                    ),
+                )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(top = clockTopPadding),
@@ -132,6 +139,7 @@ constructor(
                 } else if (Flags.flexiglassAospSliceView()) {
                     LockscreenElement(Smartspace.SliceView)
                 }
+                EvolutionBelowClockElements()
             }
         }
     }
@@ -160,6 +168,12 @@ constructor(
                 LockscreenElement(
                     EvolutionLockscreenKeys.FaceUnlockIcon,
                     Modifier.align(Alignment.CenterHorizontally),
+                )
+                LockscreenElement(
+                    EvolutionLockscreenKeys.AodStyle,
+                    Modifier.padding(
+                        horizontal = dimensionResource(R.dimen.below_clock_padding_start)
+                    ),
                 )
                 Column(
                     horizontalAlignment = Alignment.Start,
@@ -221,8 +235,26 @@ constructor(
                     if (shouldDateWeatherBeBelowLargeClock) {
                         LockscreenElement(Smartspace.DWA.LargeClock.Below)
                     }
+                    EvolutionBelowClockElements()
                 }
             }
         }
+    }
+
+    /** OmniJaws weather, info widgets and lock screen widgets, in the legacy order. */
+    @Composable
+    private fun LockscreenScope<ElementContentScope>.EvolutionBelowClockElements() {
+        if (!keyguardSmartspaceViewModel.isSmartspaceEnabled) {
+            LockscreenElement(
+                EvolutionLockscreenKeys.Weather,
+                Modifier.padding(
+                    start =
+                        dimensionResource(clocksR.dimen.clock_padding_start) +
+                            dimensionResource(clocksR.dimen.status_view_margin_horizontal)
+                ),
+            )
+        }
+        LockscreenElement(EvolutionLockscreenKeys.InfoWidgets, Modifier.padding(top = 12.dp))
+        LockscreenElement(EvolutionLockscreenKeys.Widgets, Modifier.padding(top = 8.dp))
     }
 }

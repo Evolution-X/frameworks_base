@@ -17,6 +17,7 @@
 package com.android.systemui.evolution.scene
 
 import com.android.systemui.evolution.scene.lockscreen.FaceUnlockIconElementProvider
+import com.android.systemui.evolution.scene.lockscreen.LockscreenViewsElementProvider
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementProvider
 import dagger.Binds
 import dagger.Module
@@ -29,5 +30,11 @@ interface EvolutionLockscreenElementsModule {
     @IntoSet
     fun faceUnlockIconElementProvider(
         impl: FaceUnlockIconElementProvider
+    ): LockscreenElementProvider
+
+    @Binds
+    @IntoSet
+    fun lockscreenViewsElementProvider(
+        impl: LockscreenViewsElementProvider
     ): LockscreenElementProvider
 }

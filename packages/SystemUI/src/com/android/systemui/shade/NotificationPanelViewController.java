@@ -70,6 +70,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.PowerManager;
 import android.os.Trace;
+import android.os.UserHandle;
 import android.provider.Settings;
 import android.util.IndentingPrintWriter;
 import android.util.Log;
@@ -1276,6 +1277,16 @@ public final class NotificationPanelViewController implements
             return ClockSize.SMALL;
         }
         return ClockSize.LARGE;
+    }
+
+    private boolean shouldForceSmallClock() {
+        return !isOnAod()
+                // True on small landscape screens
+                && mResources.getBoolean(R.bool.force_small_clock_on_lockscreen) ||
+                (Settings.Secure.getIntForUser(
+                    mContentResolver, Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_STYLE, 0, UserHandle.USER_CURRENT) != 0 ||
+                 Settings.System.getIntForUser(
+                    mContentResolver, "lockscreen_widgets_enabled", 0, UserHandle.USER_CURRENT) != 0);
     }
 
     private void updateKeyguardStatusViewAlignment() {
