@@ -4953,6 +4953,11 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
         }
     }
 
+    boolean forceDesktopMode() {
+        return ("VNC".equals(mDisplay.getName()) || mWmService.mForceDesktopModeOnExternalDisplays)
+            && !isDefaultDisplay && !isPrivate();
+    }
+
     /** @see WindowManagerInternal#onToggleImeRequested */
     void onShowImeRequested() {
         if (mImeWindow == null) {
