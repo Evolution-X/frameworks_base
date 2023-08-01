@@ -14071,6 +14071,26 @@ public final class Settings {
         public static final String OTP_NOTIFICATION_REDACTION_LOCK_TIME =
                 "otp_redaction_lock_time";
 
+        /**
+         * Whether to vibrate for the dt2w gesture
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String DOZE_DOUBLE_TAP_GESTURE_VIBRATE = "doze_double_tap_gesture_vibrate";
+
+        /**
+         * Whether to vibrate for the tap gesture
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String DOZE_TAP_GESTURE_VIBRATE = "doze_tap_gesture_vibrate";
+
+        /**
+         * Whether to vibrate for the pickup gesture
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String DOZE_PICK_UP_GESTURE_VIBRATE = "doze_pick_up_gesture_vibrate";
 
 
         /**

@@ -123,6 +123,13 @@ public class AmbientDisplayConfiguration {
                 && pickupGestureEnabled(user);
     }
 
+    /** @hide */
+    @android.annotation.Hide
+    public boolean pickupGestureVibrate(int user) {
+        return boolSettingDefaultOff(Settings.Secure.DOZE_PICK_UP_GESTURE_VIBRATE, user)
+                && pickupGestureEnabled(user);
+    }
+
     @Hide
     public boolean dozePickupSensorAvailable() {
         return mContext.getResources().getBoolean(R.bool.config_dozePulsePickup);
@@ -133,6 +140,13 @@ public class AmbientDisplayConfiguration {
         return boolSetting(Settings.Secure.DOZE_TAP_SCREEN_GESTURE, user,
                 mTapGestureEnabledByDefault ? 1 : 0)
                 && tapSensorAvailable();
+    }
+
+    /** @hide */
+    @android.annotation.Hide
+    public boolean tapGestureVibrate(int user) {
+        return boolSettingDefaultOff(Settings.Secure.DOZE_TAP_GESTURE_VIBRATE, user)
+                && tapGestureEnabled(user);
     }
 
     @Hide
@@ -162,6 +176,13 @@ public class AmbientDisplayConfiguration {
     public boolean tapGestureAmbient(int user) {
         return boolSettingDefaultOff(Settings.Secure.DOZE_TAP_GESTURE_AMBIENT, user)
                 && tapGestureEnabled(user);
+    }
+
+    /** @hide */
+    @android.annotation.Hide
+    public boolean doubleTapGestureVibrate(int user) {
+        return boolSettingDefaultOff(Settings.Secure.DOZE_DOUBLE_TAP_GESTURE_VIBRATE, user)
+                && doubleTapGestureEnabled(user);
     }
 
     @Hide

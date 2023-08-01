@@ -374,5 +374,9 @@ public class SecureSettings {
         Settings.Secure.DESKTOP_EFFECTS_BLUR_LEVEL,
         Settings.Secure.DESKTOP_EFFECTS_CAMERA_FRAMING,
         Settings.Secure.LIGHT_ANIMATION_FAVORITE_MESSAGES_ENABLED,
+        // Evolution X additions
+        Settings.Secure.DOZE_DOUBLE_TAP_GESTURE_VIBRATE,
+        Settings.Secure.DOZE_TAP_GESTURE_VIBRATE,
+        Settings.Secure.DOZE_PICK_UP_GESTURE_VIBRATE,
     };
 }
