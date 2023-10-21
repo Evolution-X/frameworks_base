@@ -65,6 +65,7 @@ class HighBrightnessModeController {
     private final Runnable mRecalcRunnable;
     private final Clock mClock;
     private final Context mContext;
+    private final boolean mAllowHbmWithoutTimeLimit;
     private final SettingsObserver mSettingsObserver;
     private final Injector mInjector;
     private final HighBrightnessModeState mState;
@@ -99,6 +100,8 @@ class HighBrightnessModeController {
                 brightnessMin, hbmData);
         mInjector = injector;
         mContext = context;
+        mAllowHbmWithoutTimeLimit = context.getResources().getBoolean(
+                com.android.internal.R.bool.config_allowHbmWithoutTimeLimit);
         mClock = injector.getClock();
         mHandler = handler;
         mBrightnessMin = brightnessMin;
@@ -187,6 +190,14 @@ class HighBrightnessModeController {
 
         if (!hbmControllerEnabled()) {
             updateHbmMode();
+            return;
+        }
+
+        // A zero timing window means this display has no HBM time quota.
+        // Avoid creating timing sessions/events which cannot consume a
+        // meaningful budget.
+        if (hasUnlimitedHbmTime()) {
+            recalculateTimeAllowance();
             return;
         }
 
@@ -327,11 +338,12 @@ class HighBrightnessModeController {
                     && mState.isInAllowedAmbientRange();
         }
 
-        return mState.isTimeAvailable()
-                && !mState.isHdrLayerPresent()
-                && mState.isAutoBrightnessEnabled()
-                && !mState.isBlockedByLowPowerMode()
-                && mState.isInAllowedAmbientRange();
+        return !mState.isHdrLayerPresent()
+                && ((mState.isAutoBrightnessEnabled() && mState.isTimeAvailable()
+                        && mState.isInAllowedAmbientRange())
+                    || (!mState.isAutoBrightnessEnabled() && mState.getHbmData() != null
+                        && mState.getHbmData().timeWindowMillis == 0))
+                && !mState.isBlockedByLowPowerMode();
     }
 
     /**
@@ -402,10 +414,26 @@ class HighBrightnessModeController {
         return Math.max(0, mState.getHbmData().timeMaxMillis - timeAlreadyUsed);
     }
 
-    /**
-     * Recalculates the allowable HBM time.
-     */
+    private boolean hasUnlimitedHbmTime() {
+        return mAllowHbmWithoutTimeLimit && hbmControllerEnabled()
+                && mState.getHbmData().timeWindowMillis == 0
+                && mState.getHbmData().timeMaxMillis == 0
+                && mState.getHbmData().timeMinMillis == 0;
+    }
+
+    /** Recalculates the allowable HBM time. */
     private void recalculateTimeAllowance() {
+        // Vendor display configs may use 0/0/0 timing to represent
+        // unrestricted HBM. Without this special case, remainingTime is zero
+        // and brightness above the transition point causes a recalculation to
+        // be posted roughly every 1 ms.
+        if (hasUnlimitedHbmTime()) {
+            mState.setTimeAvailable(true);
+            mHandler.removeCallbacks(mRecalcRunnable);
+            updateHbmMode();
+            return;
+        }
+
         final long currentTime = mClock.uptimeMillis();
         final long remainingTime = calculateRemainingTime(currentTime);
         final HighBrightnessModeData hbmData = mState.getHbmData();

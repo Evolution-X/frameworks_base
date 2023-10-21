@@ -8593,5 +8593,9 @@
 
     <!-- Whether the device enables the Wear Activity Prewarming Service -->
     <bool name="config_enableWearActivityPrewarmingService">false</bool>
+    <!-- Legacy vendor displays may define 0/0/0 HBM timing as no time quota.
+         Enable only where the display stack independently enforces safe operation. -->
+    <bool name="config_allowHbmWithoutTimeLimit">false</bool>
+
 </resources>
 

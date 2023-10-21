@@ -6921,5 +6921,8 @@
 
   <!-- Whether the device enables the Wear Activity Prewarming Service -->
   <java-symbol type="bool" name="config_enableWearActivityPrewarmingService" />
+
+  <!-- HBM with no time limit -->
+  <java-symbol type="bool" name="config_allowHbmWithoutTimeLimit" />
 </resources>
 
