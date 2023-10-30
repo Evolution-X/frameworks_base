@@ -287,7 +287,8 @@ public abstract class BroadcastReceiver {
             DebugStore.recordSendFinished(System.identityHashCode(this));
             synchronized (this) {
                 if (mFinished) {
-                    throw new IllegalStateException("Broadcast already finished");
+                    Log.d("BroadcastReceiver: ", "attempt to perform sendFinished on a broadcast that is already finished");
+                    return;
                 }
                 mFinished = true;
 
