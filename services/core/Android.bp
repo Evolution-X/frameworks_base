@@ -399,6 +399,7 @@ java_library_static {
         "statslog-mediarouter",
         "crashrecovery-statslog",
         "android.openxr.flags-aconfig-java",
+        "vendor.aospa.biometrics.face",
     ],
     javac_shard_size: 50,
     javacflags: [

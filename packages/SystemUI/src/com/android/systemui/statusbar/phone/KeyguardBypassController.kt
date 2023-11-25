@@ -133,6 +133,8 @@ constructor(
             notifyListeners()
         }
 
+    var bypassEnabledBiometric: Boolean = false
+
     var bouncerShowing: Boolean = false
     var launchingAffordance: Boolean = false
     var qsExpanded = false
@@ -228,8 +230,8 @@ constructor(
         isStrongBiometric: Boolean,
         userId: Int,
     ): Boolean {
-        if (biometricSourceType == BiometricSourceType.FACE && bypassEnabled) {
-            val can = canBypass()
+        if (bypassEnabledBiometric) {
+            val can = biometricSourceType != BiometricSourceType.FACE || canBypass()
             if (!can) {
                 Log.d(
                     "KeyguardBypassController",
@@ -275,7 +277,7 @@ constructor(
 
     /** If keyguard can be dismissed because of bypass. */
     fun canBypass(): Boolean {
-        if (bypassEnabled) {
+        if (bypassEnabledBiometric) {
             return when {
                 bouncerShowing -> true
                 isAlternateBouncerVisible -> true
@@ -295,7 +297,7 @@ constructor(
     private fun updateBypassEnabled(userId: Int) {
         val dismissByDefault =
             resources.getBoolean(com.android.internal.R.bool.config_faceAuthDismissesKeyguard)
-        bypassEnabled =
+        bypassEnabledBiometric =
             DejankUtils.whitelistIpcs<Boolean> {
                 secureSettings.getBoolForUser(
                     Settings.Secure.FACE_UNLOCK_DISMISSES_KEYGUARD,
@@ -321,6 +323,7 @@ constructor(
             pw.println("  mPendingUnlock: $pendingUnlock")
         }
         pw.println("  bypassEnabled: $bypassEnabled")
+        pw.println("  bypassEnabledBiometric: $bypassEnabledBiometric")
         pw.println("  canBypass: ${canBypass()}")
         pw.println("  bouncerShowing: $bouncerShowing")
         pw.println("  altBouncerShowing: $isAlternateBouncerVisible")
