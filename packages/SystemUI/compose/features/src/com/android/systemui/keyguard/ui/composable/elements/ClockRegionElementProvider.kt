@@ -43,6 +43,7 @@ import com.android.systemui.Flags
 import com.android.systemui.customization.clocks.R as clocksR
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.deviceentry.domain.interactor.DeviceEntryInteractor
+import com.android.systemui.evolution.scene.EvolutionLockscreenKeys
 import com.android.systemui.keyguard.ui.viewmodel.KeyguardClockViewModel
 import com.android.systemui.keyguard.ui.viewmodel.KeyguardSmartspaceViewModel
 import com.android.systemui.plugins.keyguard.VRectF
@@ -92,6 +93,10 @@ constructor(
             val clockTopPadding = dimensionResource(R.dimen.keyguard_clock_top_margin)
 
             Column {
+                LockscreenElement(
+                    EvolutionLockscreenKeys.FaceUnlockIcon,
+                    Modifier.align(Alignment.CenterHorizontally),
+                )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(top = clockTopPadding),
@@ -152,6 +157,10 @@ constructor(
                     Modifier.fillMaxSize()
                         .padding(top = dimensionResource(R.dimen.keyguard_clock_top_margin)),
             ) {
+                LockscreenElement(
+                    EvolutionLockscreenKeys.FaceUnlockIcon,
+                    Modifier.align(Alignment.CenterHorizontally),
+                )
                 Column(
                     horizontalAlignment = Alignment.Start,
                     verticalArrangement = Arrangement.Top,

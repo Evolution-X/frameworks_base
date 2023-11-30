@@ -16,12 +16,18 @@
 
 package com.android.systemui.evolution.scene
 
+import com.android.systemui.evolution.scene.lockscreen.FaceUnlockIconElementProvider
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementProvider
+import dagger.Binds
 import dagger.Module
-import dagger.multibindings.Multibinds
+import dagger.multibindings.IntoSet
 
 /** Binds the Evolution X lockscreen elements into Google's lockscreen element set. */
 @Module
 interface EvolutionLockscreenElementsModule {
-    @Multibinds fun lockscreenElementProviders(): Set<LockscreenElementProvider>
+    @Binds
+    @IntoSet
+    fun faceUnlockIconElementProvider(
+        impl: FaceUnlockIconElementProvider
+    ): LockscreenElementProvider
 }

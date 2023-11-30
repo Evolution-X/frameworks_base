@@ -16,10 +16,15 @@
 
 package com.android.systemui.evolution.scene
 
+import com.android.compose.animation.scene.ElementKey
+
 /**
  * Lockscreen element keys owned by Evolution X. They sit next to Google's
  * [com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementKeys] and are
  * placed into Google's lockscreen regions with `LockscreenElement(EvolutionLockscreenKeys.X)`. A
  * key without a bound provider renders nothing.
  */
-object EvolutionLockscreenKeys {}
+object EvolutionLockscreenKeys {
+    /** Face unlock icon at the top of the lock screen. */
+    val FaceUnlockIcon = ElementKey("EvolutionFaceUnlockIcon")
+}
