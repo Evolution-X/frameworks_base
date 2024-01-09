@@ -36,6 +36,7 @@ interface KeyguardDataQuickAffordanceModule {
         @Provides
         @ElementsIntoSet
         fun quickAffordanceConfigs(
+            assistant: AssistantKeyguardQuickAffordanceConfig,
             camera: CameraQuickAffordanceConfig,
             doNotDisturb: DoNotDisturbQuickAffordanceConfig,
             flashlight: FlashlightQuickAffordanceConfig,
@@ -56,6 +57,7 @@ interface KeyguardDataQuickAffordanceModule {
                     }
                 return setOf(
                     appLaunchBuilder.get(),
+                    assistant,
                     camera,
                     doNotDisturb,
                     flashlight,
@@ -67,6 +69,7 @@ interface KeyguardDataQuickAffordanceModule {
                 ) + appLaunchConfigs
             } else {
                 return setOf(
+                    assistant,
                     camera,
                     doNotDisturb,
                     flashlight,
