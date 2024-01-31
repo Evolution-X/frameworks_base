@@ -133,6 +133,18 @@ interface MobileIconInteractorKairos {
     /** See [MobileIconsInteractor.isRoamingForceHidden]. */
     val isRoamingForceHidden: State<Boolean>
 
+    /** True when VoLTE/VONR available */
+    val isMobileHd: State<Boolean>
+
+    /** See [MobileIconsInteractor.isMobileHdForceHidden]. */
+    val isMobileHdForceHidden: State<Boolean>
+
+    /** True when VoWifi available */
+    val isVoWifi: State<Boolean>
+
+    /** See [MobileIconsInteractor.isVoWifiForceHidden]. */
+    val isVoWifiForceHidden: State<Boolean>
+
     /** See [MobileConnectionRepository.isAllowedDuringAirplaneMode]. */
     val isAllowedDuringAirplaneMode: State<Boolean>
 
@@ -152,6 +164,8 @@ class MobileIconInteractorKairosImpl(
     isDefaultConnectionFailed: State<Boolean>,
     override val isForceHidden: State<Boolean>,
     override val isRoamingForceHidden: State<Boolean>,
+    override val isMobileHdForceHidden: State<Boolean>,
+    override val isVoWifiForceHidden: State<Boolean>,
     private val connectionRepository: MobileConnectionRepositoryKairos,
     private val context: Context,
     private val carrierIdOverrides: MobileIconCarrierIdOverrides =
@@ -403,20 +417,28 @@ class MobileIconInteractorKairosImpl(
     // See b/346904529 for details
     private val satelliteShownLevel: State<Int> = connectionRepository.satelliteLevel
 
+    private val showRoaming: State<Boolean> =
+        combine(isRoaming, isRoamingForceHidden) { roaming, hidden -> roaming && !hidden }
+
     private val cellularIcon: State<SignalIconModel.CellularTypeIconModel.Cellular> =
         combine(
-            cellularShownLevel,
-            numberOfLevels,
-            showExclamationMarkForCellular,
-            carrierNetworkChangeActive,
-        ) { cellularShownLevel, numberOfLevels, showExclamationMarkForCellular, carrierNetworkChange
-            ->
-            SignalIconModel.CellularTypeIconModel.Cellular(
+            combine(
                 cellularShownLevel,
                 numberOfLevels,
                 showExclamationMarkForCellular,
-                carrierNetworkChange,
-            )
+                carrierNetworkChangeActive,
+            ) { level, numLevels, showEx, carrierChange ->
+                SignalIconModel.CellularTypeIconModel.Cellular(
+                    level = level,
+                    numberOfLevels = numLevels,
+                    showExclamationMark = showEx,
+                    carrierNetworkChange = carrierChange,
+                    showRoaming = false,
+                )
+            },
+            showRoaming,
+        ) { icon, roaming ->
+            icon.copy(showRoaming = roaming)
         }
 
     private val satelliteIcon: State<SignalIconModel.Satellite> = satelliteShownLevel.map {
@@ -466,4 +488,12 @@ class MobileIconInteractorKairosImpl(
                     )
                 }
             }
+
+    override val isMobileHd: State<Boolean> =
+        connectionRepository.imsState
+            .map { it.isHdVoiceCapable() }
+
+    override val isVoWifi: State<Boolean> =
+        connectionRepository.imsState
+            .map { it.isVoWifiAvailable() }
 }

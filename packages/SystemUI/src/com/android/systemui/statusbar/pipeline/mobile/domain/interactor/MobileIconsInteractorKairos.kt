@@ -46,6 +46,7 @@ import com.android.systemui.statusbar.pipeline.dagger.MobileSummaryLog
 import com.android.systemui.statusbar.pipeline.mobile.NewSatelliteIcon
 import com.android.systemui.statusbar.pipeline.mobile.StatusBarMobileIconKairos
 import com.android.systemui.statusbar.pipeline.mobile.data.model.SubscriptionModel
+import com.android.systemui.statusbar.pipeline.ims.data.repository.CommonImsRepository
 import com.android.systemui.statusbar.pipeline.mobile.data.repository.MobileConnectionRepositoryKairos
 import com.android.systemui.statusbar.pipeline.mobile.data.repository.MobileConnectionsRepositoryKairos
 import com.android.systemui.statusbar.pipeline.mobile.domain.model.SignalIconModel
@@ -131,6 +132,12 @@ interface MobileIconsInteractorKairos {
     /** True if we're configured to force-hide the roaming icon and false otherwise. */
     val isRoamingForceHidden: State<Boolean>
 
+    /** True if we're configured to force-hide the hd (VoLTE/VoNR) icon and false otherwise. */
+    val isMobileHdForceHidden: State<Boolean>
+
+    /** True if we're configured to force-hide the VoWifi icon and false otherwise. */
+    val isVoWifiForceHidden: State<Boolean>
+
     /**
      * True if the device-level service state (with -1 subscription id) reports emergency calls
      * only. This value is only useful when there are no other subscriptions OR all existing
@@ -149,6 +156,7 @@ constructor(
     private val connectivityInteractor: ConnectivityInteractor,
     userSetupRepo: UserSetupRepository,
     private val context: Context,
+    commonImsRepo: CommonImsRepository,
 ) : MobileIconsInteractorKairos, BaseKairosActivatableWithBuilder() {
 
     override val mobileIsDefault: State<Boolean> =
@@ -479,6 +487,14 @@ constructor(
         }
     }
 
+    override val isMobileHdForceHidden: State<Boolean> = builder.buildState {
+        commonImsRepo.imsIconState.toState().map { !it.showHdIcon }
+    }
+
+    override val isVoWifiForceHidden: State<Boolean> = builder.buildState {
+        commonImsRepo.imsIconState.toState().map { !it.showVowifiIcon }
+    }
+
     override val isDeviceInEmergencyCallsOnlyMode: State<Boolean>
         get() = mobileConnectionsRepo.isDeviceEmergencyCallCapable
 
@@ -496,7 +512,9 @@ constructor(
             defaultMobileIconGroup,
             isDefaultConnectionFailed,
             isForceHidden,
-	    isRoamingForceHidden,
+            isRoamingForceHidden,
+            isMobileHdForceHidden,
+            isVoWifiForceHidden,
             repo,
             context,
             connectivityInteractor = connectivityInteractor,

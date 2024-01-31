@@ -105,6 +105,7 @@ import android.telecom.TelecomManager;
 import android.telephony.CarrierConfigManager;
 import android.telephony.SubscriptionManager;
 import android.telephony.TelephonyManager;
+import android.telephony.ims.ImsManager;
 import android.telephony.satellite.SatelliteManager;
 import android.uilatencystats.UiLatencyStatsManager;
 import android.view.CrossWindowBlurListeners;
@@ -900,6 +901,12 @@ public class FrameworkServicesModule {
     static IVoiceInteractionManagerService provideIVoiceInteractionManagerService() {
         return IVoiceInteractionManagerService.Stub.asInterface(
                 ServiceManager.getService(Context.VOICE_INTERACTION_MANAGER_SERVICE));
+    }
+
+    @Provides
+    @Singleton
+    static ImsManager provideImsManager(Context context) {
+        return context.getSystemService(ImsManager.class);
     }
 }
 
