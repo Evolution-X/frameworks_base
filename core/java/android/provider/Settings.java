@@ -7756,6 +7756,14 @@ public final class Settings {
         public static final String LOCK_GLYMPS_WALLPAPER_TARGET = "lock_glymps_wallpaper_target";
 
         /**
+         * Whether to show rotation suggestion
+         * @hide
+         */
+        @android.annotation.Hide
+        @Readable
+        public static final String ENABLE_ROTATION_BUTTON = "enable_rotation_button";
+
+        /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
          *
