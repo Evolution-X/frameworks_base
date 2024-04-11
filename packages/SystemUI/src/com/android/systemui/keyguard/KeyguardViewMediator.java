@@ -2825,7 +2825,8 @@ public class KeyguardViewMediator implements CoreStartable,
         if (DEBUG) Log.d(TAG, "showKeyguard");
         // ensure we stay awake until we are finished displaying the keyguard
         // TODO(b/539669861): Provide a safe fallback timeout when acquiring mShowKeyguardWakeLock.
-        mShowKeyguardWakeLock.acquire();
+        if (mShowKeyguardWakeLock != null)
+            mShowKeyguardWakeLock.acquire();
         mLastShowRequest++;
         Message msg = mHandler.obtainMessage(SHOW, options);
         // Treat these messages with priority - This call can originate from #doKeyguardTimeout,
@@ -3364,7 +3365,8 @@ public class KeyguardViewMediator implements CoreStartable,
             if (!com.android.systemui.Flags.moveKeyguardGoingAway()) {
                 mKeyguardViewControllerLazy.get().setKeyguardGoingAwayState(false);
             }
-            mShowKeyguardWakeLock.release();
+            if (mShowKeyguardWakeLock != null)
+                mShowKeyguardWakeLock.release();
         }
         mKeyguardDisplayManager.show();
 
