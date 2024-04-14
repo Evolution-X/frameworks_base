@@ -3044,13 +3044,17 @@ class ContextImpl extends Context {
         }
 
         if (!android.app.Flags.improveMessageOnInvalidContextStorageAccess()) {
-            Slog.w(TAG, "Calling a method in the system process without a qualified user: "
-                    + Debug.getCallers(5));
+            if (DEBUG) {
+                Slog.w(TAG, "Calling a method in the system process without a qualified user: "
+                        + Debug.getCallers(5));
+            }
             return;
         }
 
         String caller = getNonContextCaller();
-        Slog.w(TAG, CALLED_FROM_SYSTEM_PROCESS_MESSAGE_PREFIX + caller);
+        if (DEBUG) {
+            Slog.w(TAG, CALLED_FROM_SYSTEM_PROCESS_MESSAGE_PREFIX + caller);
+        }
 
         UserManager um = getSystemService(UserManager.class);
         if (um != null) {
