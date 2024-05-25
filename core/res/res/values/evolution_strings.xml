@@ -28,4 +28,9 @@
     <string name="keybox_alert_expired_title">Keybox expired</string>
     <string name="keybox_alert_expired_text_official">The official keybox has expired, so strong integrity fails. A replacement is usually published soon and installs automatically. To fix it now, import your own keybox.</string>
     <string name="keybox_alert_expired_text_user">Your keybox has expired, so strong integrity fails until you import a new one.</string>
+
+    <!-- PowerOffAlarmService -->
+    <string name="notification_channel_poweroff_alarm">Power off alarm</string>
+    <string name="poweroff_alarm_title">Power off alarm set</string>
+    <string name="poweroff_alarm_body">An alarm was detected and the device will power on 2 minutes before it\'s due</string>
 </resources>
