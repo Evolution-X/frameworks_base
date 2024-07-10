@@ -812,7 +812,7 @@ bool BootAnimation::findBootAnimationFileInternal(const std::vector<std::string>
 
 void BootAnimation::findBootAnimationFile() {
     ATRACE_CALL();
-    const bool playDarkAnim = android::base::GetIntProperty("ro.boot.theme", 0) == 1;
+    const bool playDarkAnim = false;
     const std::string productFile = android::base::GetProperty("ro.product.bootanim.file", "");
 
     std::vector<std::string> bootFiles;
