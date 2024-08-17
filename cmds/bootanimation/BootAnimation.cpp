@@ -35,6 +35,7 @@
 #include <utils/Trace.h>
 #include <signal.h>
 #include <time.h>
+#include <unistd.h>
 
 #include <cutils/properties.h>
 
@@ -74,21 +75,35 @@ namespace android {
 
 using ui::DisplayMode;
 
-static const char OEM_BOOTANIMATION_FILE[] = "/oem/media/bootanimation.zip";
-static const char PRODUCT_BOOTANIMATION_DIR[] = "/product/media/";
-static const char PRODUCT_BOOTANIMATION_DARK_FILE[] = "bootanimation-dark.zip";
-static const char PRODUCT_BOOTANIMATION_FILE[] = "bootanimation.zip";
 static const char SYSTEM_BOOTANIMATION_FILE[] = "/system/media/bootanimation.zip";
-static const char APEX_BOOTANIMATION_FILE[] = "/apex/com.android.bootanimation/etc/bootanimation.zip";
 static const char OEM_SHUTDOWNANIMATION_FILE[] = "/oem/media/shutdownanimation.zip";
 static const char PRODUCT_SHUTDOWNANIMATION_FILE[] = "/product/media/shutdownanimation.zip";
 static const char SYSTEM_SHUTDOWNANIMATION_FILE[] = "/system/media/shutdownanimation.zip";
+
+static const char* const BOOT_ANIMATION_FILES[] = {
+    "/product/media/bootanimation.zip",
+    "/product/media/bootanimation_aokp.zip",
+    "/product/media/bootanimation_cm.zip",
+    "/product/media/bootanimation_ctos.zip",
+    "/product/media/bootanimation_cyberpunk.zip",
+    "/product/media/bootanimation_du.zip",
+    "/product/media/bootanimation_google.zip",
+    "/product/media/bootanimation_pac.zip",
+    "/product/media/bootanimation_prism.zip",
+    "/product/media/bootanimation_prism_dynamic.zip",
+    "/product/media/bootanimation_rr.zip",
+    "/product/media/bootanimation_slim.zip",
+    "/product/media/bootanimation_valorant.zip",
+    "/data/misc/bootanim/bootanimation.zip"
+};
 
 static constexpr const char* PRODUCT_USERSPACE_REBOOT_ANIMATION_FILE = "/product/media/userspace-reboot.zip";
 static constexpr const char* OEM_USERSPACE_REBOOT_ANIMATION_FILE = "/oem/media/userspace-reboot.zip";
 static constexpr const char* SYSTEM_USERSPACE_REBOOT_ANIMATION_FILE = "/system/media/userspace-reboot.zip";
 
 static const char BOOTANIM_DATA_DIR_PATH[] = "/data/misc/bootanim";
+// Styles downloaded from Settings, as bootanimation_<name>.zip.
+static const char BOOTANIM_DOWNLOAD_DIR_PATH[] = "/data/misc/bootanim/styles";
 static const char BOOTANIM_TIME_DIR_NAME[] = "time";
 static const char BOOTANIM_TIME_DIR_PATH[] = "/data/misc/bootanim/time";
 static const char CLOCK_FONT_ASSET[] = "images/clock_font.png";
@@ -799,9 +814,55 @@ bool BootAnimation::preloadAnimation() {
     return false;
 }
 
+// Resolves the requested boot animation. persist.sys.bootanim.name wins
+// ("custom" or a [a-z0-9_]+ key mapping to bootanimation_<key>.zip, looked up in
+// /product/media first and then in the styles Settings has downloaded); the
+// legacy index in persist.sys.bootanimation_style is only used when no
+// name has been set yet.
+static std::string resolveBootAnimationPath() {
+    const std::string name = android::base::GetProperty("persist.sys.bootanim.name", "");
+    if (name == "custom") {
+        return "/data/misc/bootanim/bootanimation.zip";
+    }
+    if (!name.empty()) {
+        if (name != "default" &&
+            name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") ==
+                    std::string::npos) {
+            const std::string file = "bootanimation_" + name + ".zip";
+            const std::string path = "/product/media/" + file;
+            if (access(path.c_str(), R_OK) == 0) return path;
+            // Not built in, so it can only be a downloaded style. Like "custom" it lives on
+            // /data, which findBootAnimationFileInternal() waits for, and the default
+            // animation is the fallback when the file is gone.
+            return std::string(BOOTANIM_DOWNLOAD_DIR_PATH) + "/" + file;
+        }
+        return BOOT_ANIMATION_FILES[0];
+    }
+    // A legacy index was written against an older style order than BOOT_ANIMATION_FILES, so
+    // it can't be mapped here. SystemServer pins it to a name on this boot; show the default
+    // animation until then.
+    return BOOT_ANIMATION_FILES[0];
+}
+
 bool BootAnimation::findBootAnimationFileInternal(const std::vector<std::string> &files) {
     ATRACE_CALL();
     for (const std::string& f : files) {
+        if (f.find("/data/") == 0) {
+            int attempts = 0;
+            const int max_attempts = 100; // 100 * 100ms = 10 seconds max wait
+            const int sleep_interval_us = 100000; // 100ms
+
+            // Only wait while /data is not up yet; a missing file on a mounted /data
+            // must not stall every boot.
+            while (access(f.c_str(), R_OK) != 0 && access("/data/misc", F_OK) != 0 &&
+                   attempts < max_attempts) {
+                if (attempts % 10 == 0) {
+                    ALOGW("Custom bootanim: Waiting for %s... (%d/%d)", f.c_str(), attempts + 1, max_attempts);
+                }
+                usleep(sleep_interval_us);
+                attempts++;
+            }
+        }
         if (access(f.c_str(), R_OK) == 0) {
             mZipFileName = f.c_str();
             return true;
@@ -812,22 +873,14 @@ bool BootAnimation::findBootAnimationFileInternal(const std::vector<std::string>
 
 void BootAnimation::findBootAnimationFile() {
     ATRACE_CALL();
-    const bool playDarkAnim = false;
-    const std::string productFile = android::base::GetProperty("ro.product.bootanim.file", "");
-
-    std::vector<std::string> bootFiles;
-    bootFiles.push_back(APEX_BOOTANIMATION_FILE);
-    if (productFile.empty()) {
-        bootFiles.push_back(std::string(PRODUCT_BOOTANIMATION_DIR) +
-            (playDarkAnim ? PRODUCT_BOOTANIMATION_DARK_FILE : PRODUCT_BOOTANIMATION_FILE));
-    } else {
-        if (playDarkAnim) {
-            bootFiles.push_back(PRODUCT_BOOTANIMATION_DIR + ("dark-" + productFile));
-        }
-        bootFiles.push_back(PRODUCT_BOOTANIMATION_DIR + productFile);
+    const std::string selectedBootAnimation = resolveBootAnimationPath();
+    ALOGD("Bootanimation requested -> %s (exists=%d)",
+          selectedBootAnimation.c_str(), access(selectedBootAnimation.c_str(), R_OK) == 0);
+    std::vector<std::string> bootFiles = {selectedBootAnimation};
+    // Fall back to the default animation instead of the stock Android one.
+    if (selectedBootAnimation != BOOT_ANIMATION_FILES[0]) {
+        bootFiles.push_back(BOOT_ANIMATION_FILES[0]);
     }
-    bootFiles.push_back(OEM_BOOTANIMATION_FILE);
-    bootFiles.push_back(SYSTEM_BOOTANIMATION_FILE);
     static const std::vector<std::string> shutdownFiles = {
         PRODUCT_SHUTDOWNANIMATION_FILE, OEM_SHUTDOWNANIMATION_FILE, SYSTEM_SHUTDOWNANIMATION_FILE, ""
     };
