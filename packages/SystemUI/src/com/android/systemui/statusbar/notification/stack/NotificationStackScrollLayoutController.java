@@ -266,6 +266,7 @@ public class NotificationStackScrollLayoutController implements Dumpable {
                         mIsLargeScreenJob.cancel(null);
                         mIsLargeScreenJob = null;
                     }
+                    mTunerService.removeTunable(mTunable);
                 }
             };
 
@@ -1049,13 +1050,7 @@ public class NotificationStackScrollLayoutController implements Dumpable {
         mVisibilityLocationProviderDelegator.setDelegate(this::isInVisibleLocation);
 
         mTunerService.addTunable(
-                (key, newValue) -> {
-                    switch (key) {
-                        case Settings.Secure.NOTIFICATION_HISTORY_ENABLED:
-                            mHistoryEnabled = null;  // invalidate
-                            break;
-                    }
-                },
+                mTunable,
                 Settings.Secure.NOTIFICATION_HISTORY_ENABLED);
 
         mKeyguardMediaController.setVisibilityChangedListener(visible -> {
@@ -1223,6 +1218,14 @@ public class NotificationStackScrollLayoutController implements Dumpable {
             mJankMonitor.cancel(cuj);
         }
     }
+
+    private TunerService.Tunable mTunable = (key, newValue) -> {
+        switch (key) {
+            case Settings.Secure.NOTIFICATION_HISTORY_ENABLED:
+                mHistoryEnabled = null;  // Invalidate
+                break;
+        }
+    };
 
     public void setApplyHunTranslation(boolean apply) {
         mView.setApplyHunTranslation(apply);
