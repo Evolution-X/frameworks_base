@@ -46,9 +46,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.android.compose.modifiers.height
 import com.android.compose.modifiers.width
+import com.android.systemui.Dependency
 import com.android.systemui.Flags
 import com.android.systemui.bouncer.domain.interactor.AlternateBouncerInteractor
 import com.android.systemui.dagger.SysUISingleton
+import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.deviceentry.shared.model.BiometricMessage
 import com.android.systemui.deviceentry.ui.binder.UdfpsAccessibilityOverlayBinder
 import com.android.systemui.deviceentry.ui.view.UdfpsAccessibilityOverlay
@@ -62,9 +64,11 @@ import com.android.systemui.keyguard.ui.viewmodel.AlternateBouncerViewModel
 import com.android.systemui.keyguard.ui.viewmodel.DeviceEntryOverlayViewModel
 import com.android.systemui.log.TouchHandlingViewLogger
 import com.android.systemui.res.R
+import com.android.systemui.tuner.TunerService
 import dagger.Lazy
 import javax.inject.Inject
 import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -74,6 +78,7 @@ class AlternateBouncerOverlay
 constructor(
     private val alternateBouncerDependencies: AlternateBouncerDependencies,
     alternateBouncerInteractor: Lazy<AlternateBouncerInteractor>,
+    @Application private val applicationScope: CoroutineScope,
 ) : DeviceEntryOverlay {
 
     override val windowState: Flow<OverlayWindowState> =
@@ -99,6 +104,7 @@ constructor(
         onHideOverlayFinished: () -> Unit,
     ) {
         AlternateBouncerContent(
+            applicationScope = applicationScope,
             alternateBouncerViewModel = viewModel as AlternateBouncerViewModel,
             alternateBouncerDependencies = alternateBouncerDependencies,
             modifier = modifier,
@@ -109,6 +115,7 @@ constructor(
 
 @Composable
 fun AlternateBouncerContent(
+    applicationScope: CoroutineScope,
     alternateBouncerViewModel: AlternateBouncerViewModel,
     alternateBouncerDependencies: AlternateBouncerDependencies,
     modifier: Modifier = Modifier,
@@ -139,6 +146,7 @@ fun AlternateBouncerContent(
     udfpsIconLocation?.let { udfpsLocation ->
         Box {
             DeviceEntryIcon(
+                applicationScope = applicationScope,
                 viewModel = alternateBouncerDependencies.udfpsIconViewModel,
                 logger = alternateBouncerDependencies.logger,
                 modifier =
@@ -189,6 +197,7 @@ private fun StatusMessage(
 
 @Composable
 private fun DeviceEntryIcon(
+    applicationScope: CoroutineScope,
     modifier: Modifier = Modifier,
     viewModel: AlternateBouncerUdfpsIconViewModel,
     logger: TouchHandlingViewLogger,
@@ -198,12 +207,13 @@ private fun DeviceEntryIcon(
         modifier = modifier,
         factory = { context ->
             val view =
-                DeviceEntryIconView(context, null, logger = logger).apply {
+                DeviceEntryIconView(context, null, 0, logger, Dependency.get(TunerService::class.java)).apply {
                     id = R.id.alternate_bouncer_udfps_icon_view
                     contentDescription =
                         context.resources.getString(R.string.accessibility_fingerprint_label)
                 }
             AlternateBouncerUdfpsViewBinder.bind(
+                applicationScope = applicationScope,
                 view = view,
                 viewModel = viewModel,
                 coroutineContext = coroutineContext,
