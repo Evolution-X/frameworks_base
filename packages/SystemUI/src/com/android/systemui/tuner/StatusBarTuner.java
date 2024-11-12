@@ -15,9 +15,14 @@
  */
 package com.android.systemui.tuner;
 
+import android.content.Context;
 import android.os.Bundle;
+import android.os.Vibrator;
+import android.telephony.TelephonyManager;
 
 import androidx.annotation.Nullable;
+import androidx.preference.Preference;
+import androidx.preference.PreferenceScreen;
 
 import com.android.internal.logging.MetricsLogger;
 import com.android.internal.logging.nano.MetricsProto.MetricsEvent;
@@ -31,6 +36,49 @@ public class StatusBarTuner extends SettingsBasePreferenceFragment {
     @Override
     public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
         setPreferencesFromResource(R.xml.status_bar_prefs, rootKey);
+        if (!isVoiceCapable(requireContext())) {
+            removeMobilePreferences();
+        }
+        if (!hasVibrator(requireContext())) {
+            Preference pref = findPreference("volume");
+            if (pref != null) {
+                getPreferenceScreen().removePreference(pref);
+            }
+        }
+    }
+
+    private static boolean isVoiceCapable(Context context) {
+        TelephonyManager telephony =
+                (TelephonyManager) context.getSystemService(Context.TELEPHONY_SERVICE);
+        return telephony != null && telephony.isVoiceCapable();
+    }
+
+    private static boolean hasVibrator(Context context) {
+        Vibrator vibrator = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
+        if (vibrator == null || !vibrator.hasVibrator()) {
+            return false;
+        }
+        return true;
+    }
+
+    private void removeMobilePreferences() {
+        String[] mobileKeys = new String[] {
+                "mobile",
+                "system:data_disabled_icon",
+                "call_strength",
+                "roaming",
+                "system:show_fourg_icon",
+                "status_bar_show_hd_calling",
+                "status_bar_show_vowifi"
+        };
+
+        PreferenceScreen screen = getPreferenceScreen();
+        for (String key : mobileKeys) {
+            Preference pref = findPreference(key);
+            if (pref != null) {
+                screen.removePreference(pref);
+            }
+        }
     }
 
     @Override
