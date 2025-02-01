@@ -20,10 +20,12 @@ import android.app.ActivityManager;
 import android.app.ActivityManager.ProcessState;
 import android.app.ActivityManagerInternal;
 import android.content.ContentResolver;
+import android.content.pm.PackageManagerInternal;
 import android.database.IContentObserver;
 import android.net.Uri;
 import android.os.IBinder;
 import android.os.RemoteException;
+import android.provider.Settings;
 import android.text.format.DateUtils;
 import android.util.ArrayMap;
 
@@ -32,6 +34,8 @@ import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.os.BackgroundThread;
 import com.android.server.LocalServices;
 import com.android.server.flags.Flags;
+import com.android.server.pm.pkg.AndroidPackage;
+import com.android.server.pm.pkg.PackageStateInternal;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -171,13 +175,19 @@ public class ContentObserverCollector {
             final List<Uri> value = mCollected.valueAt(i);
 
             // Immediately dispatch notifications to foreground apps that
-            // are important to the user; all other background observers are
-            // delayed to avoid stampeding
-            final boolean noDelay = (key.mFlags & ContentResolver.NOTIFY_NO_DELAY) != 0;
-            @ProcessState final int procState = LocalServices.getService(
-                            ActivityManagerInternal.class)
-                    .getUidProcessState(key.mUid);
-            if (procState <= ActivityManager.PROCESS_STATE_IMPORTANT_FOREGROUND || noDelay) {
+            // are important to the user and settings changes to system apps;
+            // all other background observers are delayed to avoid stampeding
+            boolean immediate = (key.mFlags & ContentResolver.NOTIFY_NO_DELAY) != 0;
+            if (!immediate) {
+                @ProcessState final int procState = LocalServices.getService(
+                                ActivityManagerInternal.class)
+                        .getUidProcessState(key.mUid);
+                immediate = procState <= ActivityManager.PROCESS_STATE_IMPORTANT_FOREGROUND;
+            }
+            if (!immediate) {
+                immediate = isSettingsChangeForSystemApp(key.mUid, value);
+            }
+            if (immediate) {
                 dispatchImmediate(key, value);
             } else if (Flags.coalesceContentObserverNotifs()) {
                 dispatchCoalescedBackground(key, value);
@@ -185,6 +195,23 @@ public class ContentObserverCollector {
                 dispatchLegacyBackground(key, value);
             }
         }
+    }
+
+    private static boolean isSettingsChangeForSystemApp(int uid, List<Uri> uris) {
+        for (Uri uri : uris) {
+            if (Settings.AUTHORITY.equals(uri.getAuthority())) {
+                final PackageManagerInternal pm =
+                        LocalServices.getService(PackageManagerInternal.class);
+                final AndroidPackage pkg = pm.getPackage(uid);
+                if (pkg == null) {
+                    return false;
+                }
+                final PackageStateInternal ps =
+                        pm.getPackageStateInternal(pkg.getPackageName());
+                return ps != null && ps.isSystem();
+            }
+        }
+        return false;
     }
 
     /**
