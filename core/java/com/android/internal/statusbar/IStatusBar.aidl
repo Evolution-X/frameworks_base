@@ -445,4 +445,5 @@ oneway interface IStatusBar
      * @param packageName is not null
      */
     void notePccEgressFromApp(String packageName, int userId);
+    void restartSystemUI();
 }

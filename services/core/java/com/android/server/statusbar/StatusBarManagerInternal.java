@@ -315,4 +315,5 @@ public interface StatusBarManagerInternal {
      * Notify system UI that a package is egressing data from PCC to an outside process
      */
     void notePccAppEgress(@NonNull String packageName, @UserIdInt int userId);
+    void restartSystemUI();
 }

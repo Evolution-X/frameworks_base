@@ -30,10 +30,14 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.os.AsyncTask;
 import android.os.PowerManager;
+import android.os.RemoteException;
+import android.os.ServiceManager;
 import android.os.SystemClock;
 import android.os.SystemProperties;
 import android.os.UserHandle;
 import android.util.Log;
+
+import com.android.internal.statusbar.IStatusBarService;
 
 import java.util.List;
 
@@ -122,6 +126,20 @@ public class Utils {
             needsNav = true;
         }
         return needsNav;
+    }
+
+    public static void restartSystemUI() {
+        final IStatusBarService barService = IStatusBarService.Stub.asInterface(
+                ServiceManager.getService(Context.STATUS_BAR_SERVICE));
+        if (barService == null) {
+            Log.w(TAG, "restartSystemUI: statusbar service not available");
+            return;
+        }
+        try {
+            barService.restartSystemUI();
+        } catch (RemoteException | RuntimeException e) {
+            Log.e(TAG, "restartSystemUI failed", e);
+        }
     }
 
     public static void toggleOverlay(Context context, String overlayName, boolean enable) {
