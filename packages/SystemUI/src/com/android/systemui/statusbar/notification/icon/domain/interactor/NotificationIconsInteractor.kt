@@ -257,6 +257,12 @@ constructor(
                     getFilteredNotifs(iconsInteractor, showLowPriority = showSilentIcons)
                 }
             }
+            .map { notifs ->
+                notifs
+                    .filter { it.statusBarIcon != null }
+                    .distinctBy { it.statusBarIcon!!.toString() }
+                    .toSet()
+            }
             .flowOn(bgContext)
 
     private fun getFilteredNotifs(
