@@ -7147,6 +7147,56 @@ public final class Settings {
         public static final String SMART_5G = "smart_5g";
 
         /**
+         * Lockscreen Media Art
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String LS_MEDIA_ART_ENABLED = "ls_media_art_enabled";
+
+        /**
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String LS_MEDIA_ART_FILTER = "ls_media_art_filter";
+
+        /**
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String LS_MEDIA_ART_FADE_LEVEL = "ls_media_art_fade_level";
+
+        /**
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String LS_MEDIA_ART_BLUR_LEVEL = "ls_media_art_blur_level";
+
+        /**
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String LS_MEDIA_ART_PIXEL_SIZE = "ls_media_art_pixel_size";
+
+        /**
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String LS_MEDIA_ART_AOD_ENABLED = "ls_media_art_aod_enabled";
+
+        /**
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String LS_MEDIA_ART_AOD_DIM_LEVEL = "ls_media_art_aod_dim_level";
+
+        /**
+         * Whether the lockscreen status bar is drawn above the media art.
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String LS_MEDIA_ART_STATUS_BAR_ABOVE = "ls_media_art_status_bar_above";
+
+        /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
          *
@@ -13928,6 +13978,73 @@ public final class Settings {
          */
         @android.annotation.Hide
         public static final String ENABLE_LOCKSCREEN_QUICK_SETTINGS = "enable_lockscreen_quick_settings";
+
+        /**
+         * Pulse lockscreen music visualizer
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String LOCKSCREEN_PULSE_ENABLED = "lockscreen_pulse_enabled";
+
+        /**
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String PULSE_BAR_COUNT = "pulse_bar_count";
+
+        /**
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String PULSE_ROUNDED_BARS = "pulse_rounded_bars";
+
+        /**
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String PULSE_COLOR = "pulse_color";
+
+        /**
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String PULSE_RENDERER = "pulse_renderer";
+
+        /**
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String PULSE_SHOW_ON_AMBIENT = "pulse_show_on_ambient";
+
+        /**
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String PULSE_SHOW_ON_MEDIA_PLAYER = "media_player_pulse_enabled";
+
+        /**
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String PULSE_HEIGHT_MULTIPLIER = "pulse_height_multiplier";
+
+        /**
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String PULSE_CUSTOM_COLOR = "pulse_custom_color";
+
+        /**
+         * @hide
+         */
+	@android.annotation.Hide
+	public static final String PULSE_BASS_HAPTICS = "pulse_bass_haptics";
+
+        /**
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String PULSE_CAPTURE_MODE = "pulse_capture_mode";
 
         /**
          * Keys we no longer back up under the current schema, but want to continue to

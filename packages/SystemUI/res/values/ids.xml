@@ -314,4 +314,7 @@
     <item type="id" name="quick_settings_container" />
     <item type="id" name="quick_settings_panel" />
     <item type="id" name="qs_footer_actions" />
+
+    <!-- Custom overlay on lockscreen/doze -->
+    <item type="id" name="custom_overlay_container" />
 </resources>

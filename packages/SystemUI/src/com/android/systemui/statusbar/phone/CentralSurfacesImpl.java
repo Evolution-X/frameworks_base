@@ -16,6 +16,7 @@
 
 package com.android.systemui.statusbar.phone;
 
+import com.android.systemui.evolution.scene.EvolutionSceneWindowLayers;
 import static android.app.StatusBarManager.SESSION_KEYGUARD;
 import static android.app.StatusBarManager.WINDOW_STATE_SHOWING;
 import static android.app.StatusBarManager.WindowVisibleState;
@@ -74,10 +75,13 @@ import android.view.MotionEvent;
 import android.view.SurfaceControl;
 import android.view.ThreadedRenderer;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.WindowManager;
 import android.view.WindowManagerGlobal;
 import android.view.accessibility.AccessibilityManager;
 import android.widget.DateTimeView;
+import android.widget.FrameLayout;
 import android.window.IRemoteTransition;
 
 import androidx.annotation.NonNull;
@@ -133,6 +137,7 @@ import com.android.systemui.keyguard.KeyguardViewMediator;
 import com.android.systemui.keyguard.ScreenLifecycle;
 import com.android.systemui.keyguard.WakefulnessLifecycle;
 import com.android.systemui.log.SessionTracker;
+import com.android.systemui.media.MediaViewController;
 import com.android.systemui.media.NotificationMediaManager;
 import com.android.systemui.navigationbar.NavigationBarController;
 import com.android.systemui.navigationbar.views.NavigationBarView;
@@ -146,6 +151,7 @@ import com.android.systemui.plugins.PluginManager;
 import com.android.systemui.plugins.qs.QS;
 import com.android.systemui.plugins.statusbar.StatusBarStateController;
 import com.android.systemui.power.domain.interactor.PowerInteractor;
+import com.android.systemui.pulse.PulseViewController;
 import com.android.systemui.qs.composefragment.QSFragmentCompose;
 import com.android.systemui.res.R;
 import com.android.systemui.scene.domain.interactor.WindowRootViewVisibilityInteractor;
@@ -227,6 +233,8 @@ import java.util.function.Consumer;
 
 import javax.inject.Inject;
 import javax.inject.Named;
+
+import kotlin.Unit;
 
 /**
  * A class handling initialization and coordination between some of the key central surfaces in
@@ -415,8 +423,11 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
     private final UserTracker mUserTracker;
     private final TunerService mTunerService;
     private final ActivityStarter mActivityStarter;
+    private final PulseViewController mPulseViewController;
 
     private final DisplayMetrics mDisplayMetrics;
+
+    private MediaViewController mMediaViewController;
 
     // XXX: gesture research
     private final GestureRecorder mGestureRec = DEBUG_GESTURES
@@ -491,6 +502,8 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
         // Trigger an update for the scrim state when we enter or exit glanceable hub, so that we
         // can transition to/from ScrimState.GLANCEABLE_HUB if needed.
         updateScrimController();
+
+        mMediaViewController.onGlanceableHubShowingChanged(idleOnCommunal);
     };
 
     private final SysuiStatusBarStateController mStatusBarStateController;
@@ -629,7 +642,9 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
             QuickAccessWalletController walletController,
             WindowManager windowManager,
             WindowManagerProvider windowManagerProvider,
-            SessionTracker sessionTracker
+            SessionTracker sessionTracker,
+            MediaViewController mediaViewController,
+            PulseViewController pulseViewController
     ) {
         mContext = context;
         mNotificationsController = notificationsController;
@@ -754,6 +769,8 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
         mWindowManager = windowManager;
         mWindowManagerProvider = windowManagerProvider;
         mSessionTracker = sessionTracker;
+        mMediaViewController = mediaViewController;
+        mPulseViewController = pulseViewController;
     }
 
     private void initBubbles(Bubbles bubbles) {
@@ -896,6 +913,98 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
                 (requestTopUi, componentTag) -> mMainExecutor.execute(
                         () -> mTopUiController.setRequestTopUi(requestTopUi, componentTag)
                 )));
+        attachCustomOverlays();
+    }
+
+    private ViewGroup getScrimOverlayContainer() {
+        ViewGroup root = (ViewGroup) getNotificationShadeWindowView();
+        if (SceneContainerFlag.isEnabled()) {
+            // The legacy shade root is hidden with the scene container, so the overlays live in
+            // the scene window instead, behind the scenes (lockscreen, shade, bouncer).
+            ViewGroup sceneRoot = EvolutionSceneWindowLayers.sceneWindowRoot(root);
+            if (sceneRoot != null) {
+                return EvolutionSceneWindowLayers.overlayContainer(sceneRoot);
+            }
+        }
+
+        FrameLayout container = root.findViewById(R.id.custom_overlay_container);
+        if (container != null) {
+            return container;
+        }
+
+        container = new FrameLayout(mContext);
+        container.setId(R.id.custom_overlay_container);
+        container.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+
+        View scrimInFront = root.findViewById(R.id.scrim_in_front);
+        int scrimIndex = Math.max(root.indexOfChild(scrimInFront) - 3, 0);
+        root.addView(container, scrimIndex);
+
+        return container;
+    }
+
+    private void attachCustomOverlays() {
+        ViewGroup overlay = getScrimOverlayContainer();
+        ViewGroup root = (ViewGroup) getNotificationShadeWindowView();
+
+        detachFromParent(mMediaViewController.getMediaArtScrim());
+        detachFromParent(mPulseViewController.getPulseView());
+
+        attachMediaArt();
+        mMediaViewController.setOnStatusBarAboveArtChanged(above -> {
+            mMainExecutor.execute(this::attachMediaArt);
+            return Unit.INSTANCE;
+        });
+        overlay.addView(mPulseViewController.getPulseView(),
+                new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    /**
+     * Places the media art scrim inside the notification shade window. Draw order (back to front):
+     *
+     *   notification_panel (keyguard status bar) < media art < keyguard_root_view (clock)
+     *
+     * Default: the art goes directly above notification_panel, so it covers the status bar
+     * elements (battery, signal, ...) but stays BELOW keyguard_root_view, where the lockscreen
+     * clock lives, so the clock is never hidden.
+     *
+     * "Status bar above art": the art goes directly below notification_panel instead, so the
+     * status bar is drawn on top of it as well.
+     */
+    private void attachMediaArt() {
+        final View art = mMediaViewController.getMediaArtScrim();
+        final ViewGroup root = (ViewGroup) getNotificationShadeWindowView();
+        final FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT);
+        detachFromParent(art);
+        if (SceneContainerFlag.isEnabled()) {
+            // The scenes draw the status bar and the clock, so the art always sits behind them.
+            getScrimOverlayContainer().addView(art, 0, lp);
+            return;
+        }
+        final View panel = root.findViewById(R.id.notification_panel);
+        final View clockRoot = root.findViewById(R.id.keyguard_root_view);
+        if (mMediaViewController.isStatusBarAboveArt() && panel != null) {
+            root.addView(art, Math.max(root.indexOfChild(panel), 0), lp);
+        } else if (clockRoot != null) {
+            // Right below the keyguard root (clock), i.e. above the panel's status bar.
+            root.addView(art, Math.max(root.indexOfChild(clockRoot), 0), lp);
+        } else {
+            getScrimOverlayContainer().addView(art, 0, lp);
+        }
+    }
+
+    private static void detachFromParent(View v) {
+        if (v == null) return;
+        final ViewParent p = v.getParent();
+        if (p instanceof ViewGroup) {
+            ((ViewGroup) p).removeView(v);
+        }
     }
 
     @VisibleForTesting

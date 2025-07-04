@@ -33,12 +33,14 @@ class ScrimUtils private constructor() {
         fun onKeyguardFadingAwayChanged(fadingAway: Boolean) {}
         fun onKeyguardGoingAwayChanged(goingAway: Boolean) {}
         fun onPrimaryBouncerShowingChanged(showing: Boolean) {}
-        fun onDozingChanged() {}
+        fun onPrimaryBouncerExpansionChanged(expansion: Float) {}
+        fun onDozingChanged(dozing: Boolean) {}
         fun onExpandedFractionChanged(expandedFraction: Float) {}
         fun onBarStateChanged(state: Int) {}
         fun onQsVisibilityChanged(visible: Boolean) {}
         fun onStartedWakingUp() {}
         fun onScreenTurnedOff() {}
+        fun onUserChanged() {}
         fun setPulsing(pulsing: Boolean) {}
         fun onNotificationPosted(sbn: StatusBarNotification) {}
         fun onNotificationRemoved(sbn: StatusBarNotification) {}
@@ -100,6 +102,11 @@ class ScrimUtils private constructor() {
         postKeyguardRetry()
     }
 
+    /** @param expansion 1f when the bouncer is fully hidden, 0f when fully showing */
+    fun onPrimaryBouncerExpansionChanged(expansion: Float) {
+        listeners.notifyOnMain { it.onPrimaryBouncerExpansionChanged(expansion) }
+    }
+
     private fun postKeyguardRetry() {
         keyguardRetryRunnable?.let { mainHandler.removeCallbacks(it) }
         keyguardRetryRunnable = Runnable {
@@ -119,7 +126,7 @@ class ScrimUtils private constructor() {
     fun onDozingChanged(dozing: Boolean) {
         if (mIsDozing == null || mIsDozing != dozing) {
             mIsDozing = dozing
-            listeners.notify { it.onDozingChanged() }
+            listeners.notify { it.onDozingChanged(dozing) }
         }
     }
 
@@ -155,6 +162,10 @@ class ScrimUtils private constructor() {
     fun onScreenTurnedOff() {
         mAwake = false
         listeners.notify { it.onScreenTurnedOff() }
+    }
+
+    fun onUserChanged() {
+        listeners.notify { it.onUserChanged() }
     }
 
     fun onNotificationPosted(sbn: StatusBarNotification) {
