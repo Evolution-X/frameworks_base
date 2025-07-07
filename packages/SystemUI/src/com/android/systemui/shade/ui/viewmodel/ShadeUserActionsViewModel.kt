@@ -21,6 +21,8 @@ import com.android.compose.animation.scene.Edge
 import com.android.compose.animation.scene.Swipe
 import com.android.compose.animation.scene.UserAction
 import com.android.compose.animation.scene.UserActionResult
+import com.android.systemui.deviceentry.domain.interactor.DeviceEntryInteractor
+import com.android.systemui.evolution.scene.shade.LockscreenQuickSettingsInteractor
 import com.android.systemui.qs.panels.ui.viewmodel.EditModeViewModel
 import com.android.systemui.scene.domain.interactor.SceneBackInteractor
 import com.android.systemui.scene.shared.model.SceneFamilies
@@ -46,6 +48,8 @@ constructor(
     private val editModeViewModel: EditModeViewModel,
     private val shadeModeInteractor: ShadeModeInteractor,
     private val sceneBackInteractor: SceneBackInteractor,
+    private val deviceEntryInteractor: DeviceEntryInteractor,
+    private val lockscreenQuickSettingsInteractor: LockscreenQuickSettingsInteractor,
 ) : UserActionsViewModel() {
 
     override suspend fun hydrateActions(setActions: (Map<UserAction, UserActionResult>) -> Unit) {
@@ -55,7 +59,11 @@ constructor(
                 sceneBackInteractor.backScene
                     .filter { it != Scenes.Shade }
                     .map { it ?: SceneFamilies.Home },
-            ) { shadeMode, isCustomizerShowing, backScene ->
+                combine(
+                    deviceEntryInteractor.isDeviceEntered,
+                    lockscreenQuickSettingsInteractor.isAllowed,
+                ) { isDeviceEntered, isAllowed -> isDeviceEntered || isAllowed },
+            ) { shadeMode, isCustomizerShowing, backScene, isQsAllowed ->
                 buildMap {
                     if (!isCustomizerShowing) {
                         val backSceneTransitionKey =
@@ -71,7 +79,7 @@ constructor(
 
                     // TODO(b/330200163) Add an else to be able to collapse the shade while
                     // customizing
-                    if (shadeMode is ShadeMode.Single) {
+                    if (shadeMode is ShadeMode.Single && isQsAllowed) {
                         set(Swipe.Down, UserActionResult(Scenes.QuickSettings))
                     }
                 }

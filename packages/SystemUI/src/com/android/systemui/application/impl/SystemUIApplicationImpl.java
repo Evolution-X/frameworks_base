@@ -568,4 +568,8 @@ public class SystemUIApplicationImpl extends SystemUIApplication implements
     public BaseWMComponent getBaseWMComponent() {
         return mInitializer.getBaseWMComponent();
     }
+
+    public SysUIComponent getSysUIComponent() {
+        return mSysUIComponent;
+    }
 }
