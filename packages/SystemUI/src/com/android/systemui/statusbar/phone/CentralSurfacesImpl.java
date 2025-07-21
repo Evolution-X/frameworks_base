@@ -135,6 +135,7 @@ import com.android.systemui.dagger.qualifiers.UiBackground;
 import com.android.systemui.demomode.DemoMode;
 import com.android.systemui.demomode.DemoModeController;
 import com.android.systemui.dump.util.DumpUtilsKt;
+import com.android.systemui.edgelight.EdgeLightViewController;
 import com.android.systemui.emergency.EmergencyGesture;
 import com.android.systemui.emergency.EmergencyGestureModule.EmergencyGestureIntentFactory;
 import com.android.systemui.fragments.ExtensionFragmentListener;
@@ -442,6 +443,7 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
     private final TunerService mTunerService;
     private final ActivityStarter mActivityStarter;
     private final PulseViewController mPulseViewController;
+    private final EdgeLightViewController mEdgeLightViewController;
 
     private WallpaperDepthUtils mWallpaperDepthUtils;
 
@@ -680,7 +682,8 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
             SessionTracker sessionTracker,
             MediaViewController mediaViewController,
             PulseViewController pulseViewController,
-            WallpaperDepthUtils wallpaperDepthUtils
+            WallpaperDepthUtils wallpaperDepthUtils,
+            EdgeLightViewController edgeLightViewController
     ) {
         mContext = context;
         mNotificationsController = notificationsController;
@@ -810,6 +813,7 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
         mMediaViewController = mediaViewController;
         mPulseViewController = pulseViewController;
         mWallpaperDepthUtils = wallpaperDepthUtils;
+        mEdgeLightViewController = edgeLightViewController;
     }
 
     private void initBubbles(Bubbles bubbles) {
