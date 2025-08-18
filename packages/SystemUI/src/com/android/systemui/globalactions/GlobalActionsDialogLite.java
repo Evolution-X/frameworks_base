@@ -1028,7 +1028,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
     }
 
     private boolean shouldDisplayBugReport(@Nullable UserInfo user) {
-        return user != null && isUserBugreportEligible(user);
+        return false;
     }
 
     @Override
@@ -1422,14 +1422,12 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         }
 
         public boolean showDuringKeyguard() {
-            return mResources.getBoolean(
-                    com.android.systemui.res.R.bool
-                            .config_showGlobalActionsDialogBugReportButtonOnKeyguard);
+            return false;
         }
 
         @Override
         public boolean showBeforeProvisioning() {
-            return Build.isDebuggable() && shouldDisplayBugReport(mUserTracker.getUserInfo());
+            return false;
         }
     }
 
