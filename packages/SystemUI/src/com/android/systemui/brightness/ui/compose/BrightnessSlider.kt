@@ -28,6 +28,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -43,6 +44,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -281,6 +283,7 @@ fun BrightnessSlider(
             interactionSource = interactionSource,
             dimensions = dimensions,
             colors = colors,
+            trackCornerSize = sliderTrackCorner(rememberSliderShapeMode()),
         )
 
         if (hasAutoBrightness && showAutoBrightness) {
@@ -303,6 +306,48 @@ fun BrightnessSlider(
             }
         }
     }
+}
+
+private fun sliderTrackCorner(shapeMode: Int): Dp =
+    when (shapeMode) {
+        1 -> 24.dp // Circle
+        2 -> 12.dp // Rounded square
+        3 -> 0.dp // Square
+        else -> SliderTrackRoundedCorner
+    }
+
+@Composable
+private fun rememberSliderShapeMode(): Int {
+    val context = LocalContext.current
+    val contentResolver = context.contentResolver
+
+    fun readShapeMode(): Int =
+        Settings.System.getIntForUser(
+            contentResolver,
+            Settings.System.QS_BRIGHTNESS_SLIDER_SHAPE,
+            0,
+            UserHandle.USER_CURRENT,
+        )
+
+    var shapeMode by remember { mutableIntStateOf(readShapeMode()) }
+
+    DisposableEffect(contentResolver) {
+        val observer =
+            object : ContentObserver(null) {
+                override fun onChange(selfChange: Boolean) {
+                    context.mainExecutor.execute { shapeMode = readShapeMode() }
+                }
+            }
+        contentResolver.registerContentObserver(
+            Settings.System.getUriFor(Settings.System.QS_BRIGHTNESS_SLIDER_SHAPE),
+            false,
+            observer,
+            UserHandle.USER_ALL,
+        )
+        onDispose { contentResolver.unregisterContentObserver(observer) }
+    }
+
+    return shapeMode
 }
 
 private fun Modifier.sliderBackground(
@@ -341,6 +386,14 @@ fun BrightnessSliderContainer(
     val connectedDisplayUnsupported = viewModel.connectedDisplayUnsupported
     var dragging by remember { mutableStateOf(false) }
     var enabled by remember { mutableStateOf(false) }
+
+    val backgroundRoundedCorner: Dp =
+        when (rememberSliderShapeMode()) {
+            1 -> 50.dp // Circle
+            2 -> 24.dp // Rounded square
+            3 -> 0.dp // Square
+            else -> dimensions.backgroundRoundedCorner
+        }
 
     DisposableEffectWithLifecycle(Unit) {
         enabled = true
@@ -403,7 +456,7 @@ fun BrightnessSliderContainer(
                                     dimensions.backgroundFrameWidth,
                                     dimensions.backgroundFrameHeight,
                                 ),
-                                dimensions.backgroundRoundedCorner,
+                                backgroundRoundedCorner,
                                 containerColor,
                             )
                         }
@@ -485,6 +538,7 @@ fun BrightnessSliderContent(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     dimensions: BrightnessSliderDimensions = BrightnessSliderDimensions.Default,
     colors: SliderColors = SystemUISliderColors.Defaults,
+    trackCornerSize: Dp = SliderTrackRoundedCorner,
 ) {
     val resolvedPainterProvider: () -> Painter =
         if (iconPainterProvider != null) {
@@ -606,7 +660,7 @@ fun BrightnessSliderContent(
                                 )
                             }
                         },
-                trackCornerSize = SliderTrackRoundedCorner,
+                trackCornerSize = trackCornerSize,
                 trackInsideCornerSize = 2.dp,
                 drawStopIndicator = null,
                 thumbTrackGapSize = ThumbTrackGapSize,
@@ -668,6 +722,15 @@ private fun drawAutoBrightnessButton(
     } else {
         HapticFeedbackConstants.TOGGLE_ON
     }
+    val animatedCornerRadius by animateDpAsState(
+        targetValue = if (autoMode) SliderTrackRoundedCorner else 26.dp
+    )
+    val autoIconShape = when (rememberSliderShapeMode()) {
+        1 -> CircleShape
+        2 -> RoundedCornerShape(12.dp)
+        3 -> RoundedCornerShape(0.dp)
+        else -> RoundedCornerShape(animatedCornerRadius)
+    }
 
     IconButton(
         onClick = {
@@ -678,7 +741,7 @@ private fun drawAutoBrightnessButton(
         },
         modifier = Modifier
             .size(52.dp)
-            .clip(CircleShape)
+            .clip(autoIconShape)
             .background(backgroundColor)
     ) {
         Icon(
