@@ -8058,6 +8058,13 @@ public final class Settings {
         public static final String FLASHLIGHT_ON_CALL_RATE = "flashlight_on_call_rate";
 
         /**
+         * Haptic feedback on QS tiles
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String QS_TILE_HAPTIC = "qs_tile_haptic";
+
+        /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
          *
