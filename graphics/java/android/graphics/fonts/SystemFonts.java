@@ -65,7 +65,6 @@ public final class SystemFonts {
     @Hide
     public static final String SYSTEM_FONT_DIR = getSystemFontDir();
     private static final String OEM_XML = "/product/etc/fonts_customization.xml";
-
     @Hide
     public static final String OEM_FONT_DIR = "/product/fonts/";
 
@@ -363,8 +362,9 @@ public final class SystemFonts {
             long lastModifiedDate,
             int configVersion
     ) {
-        return getSystemFontConfigInternal(FONTS_XML, SYSTEM_FONT_DIR, OEM_XML, OEM_FONT_DIR,
-                updatableFontMap, lastModifiedDate, configVersion);
+        return getSystemFontConfigInternal(FONTS_XML, SYSTEM_FONT_DIR, OEM_XML,
+                null, OEM_FONT_DIR, updatableFontMap,
+                lastModifiedDate, configVersion);
     }
 
     /**
@@ -379,8 +379,9 @@ public final class SystemFonts {
             long lastModifiedDate,
             int configVersion
     ) {
-        return getSystemFontConfigInternal(fontsXml, SYSTEM_FONT_DIR, OEM_XML, OEM_FONT_DIR,
-                updatableFontMap, lastModifiedDate, configVersion);
+        return getSystemFontConfigInternal(fontsXml, SYSTEM_FONT_DIR, OEM_XML,
+                null, OEM_FONT_DIR, updatableFontMap,
+                lastModifiedDate, configVersion);
     }
 
     /**
@@ -388,20 +389,21 @@ public final class SystemFonts {
      */
     @Hide
     public static @NonNull FontConfig getSystemPreinstalledFontConfig() {
-        return getSystemFontConfigInternal(FONTS_XML, SYSTEM_FONT_DIR, OEM_XML, OEM_FONT_DIR, null,
-                0, 0);
+        return getSystemFontConfigInternal(FONTS_XML, SYSTEM_FONT_DIR, OEM_XML,
+                null, OEM_FONT_DIR, null, 0, 0);
     }
 
     @Hide
     public static @NonNull FontConfig getSystemPreinstalledFontConfigFromLegacyXml() {
-        return getSystemFontConfigInternal(LEGACY_FONTS_XML, SYSTEM_FONT_DIR, OEM_XML, OEM_FONT_DIR,
-                null, 0, 0);
+        return getSystemFontConfigInternal(LEGACY_FONTS_XML, SYSTEM_FONT_DIR, OEM_XML,
+                null, OEM_FONT_DIR, null, 0, 0);
     }
 
     /* package */ static @NonNull FontConfig getSystemFontConfigInternal(
             @NonNull String fontsXml,
             @NonNull String systemFontDir,
             @Nullable String oemXml,
+            @Nullable String emojiXml,
             @Nullable String productFontDir,
             @Nullable Map<String, File> updatableFontMap,
             long lastModifiedDate,
@@ -409,8 +411,15 @@ public final class SystemFonts {
     ) {
         try {
             Log.i(TAG, "Loading font config from " + fontsXml);
-            return FontListParser.parse(fontsXml, systemFontDir, oemXml, productFontDir,
-                                                updatableFontMap, lastModifiedDate, configVersion);
+            final List<String> customizationXmls = new ArrayList<>();
+            if (oemXml != null) {
+                customizationXmls.add(oemXml);
+            }
+            if (emojiXml != null) {
+                customizationXmls.add(emojiXml);
+            }
+            return FontListParser.parse(fontsXml, systemFontDir, customizationXmls,
+                    productFontDir, updatableFontMap, lastModifiedDate, configVersion);
         } catch (IOException e) {
             Log.e(TAG, "Failed to open/read system font configurations.", e);
             return new FontConfig(Collections.emptyList(), Collections.emptyList(),

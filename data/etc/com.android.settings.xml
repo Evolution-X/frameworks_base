@@ -75,5 +75,7 @@
         <permission name="android.permission.MODIFY_AUDIO_ROUTING"/>
         <permission name="android.permission.PERSONAL_CONTEXT_WRITE_SETTINGS"/>
         <permission name="android.permission.GET_REGISTERED_APP_STORE_INFO"/>
+        <permission name="android.permission.KILL_UID"/>
+        <permission name="android.permission.UPDATE_FONTS"/>
     </privapp-permissions>
 </permissions>

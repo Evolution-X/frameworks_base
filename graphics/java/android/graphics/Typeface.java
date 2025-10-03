@@ -28,8 +28,11 @@ import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.TestApi;
 import android.annotation.UiThread;
+import android.app.ActivityThread;
+import android.app.Application;
 import android.compat.annotation.UnsupportedAppUsage;
 import android.content.res.AssetManager;
+import android.content.res.Resources;
 import android.graphics.fonts.Font;
 import android.graphics.fonts.FontFamily;
 import android.graphics.fonts.FontStyle;
@@ -58,6 +61,7 @@ import android.util.SparseArray;
 
 import com.android.internal.annotations.GuardedBy;
 import com.android.internal.annotations.VisibleForTesting;
+import com.android.internal.util.android.FontController;
 import com.android.internal.util.Preconditions;
 import com.android.text.flags.Flags;
 
@@ -79,6 +83,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -240,7 +245,7 @@ public class Typeface {
      */
     @GuardedBy("SYSTEM_FONT_MAP_LOCK")
     @UnsupportedAppUsage(trackingBug = 123769347)
-    static final Map<String, Typeface> sSystemFontMap = new ArrayMap<>();
+    static final Map<String, Typeface> sSystemFontMap = new HashMap<>();
 
     // DirectByteBuffer object to hold sSystemFontMap's backing memory mapping.
     static ByteBuffer sSystemFontMapBuffer = null;
@@ -320,6 +325,37 @@ public class Typeface {
         mPendingTypeface.set(initializedTypeface);
     }
 
+    // Runtime re-point of an initialized placeholder (e.g. DEFAULT): the static final field
+    // can't be reassigned, so swap what the placeholder resolves to instead. If this instance
+    // is not (or is no longer) a placeholder — e.g. setSystemFontMap() took the non-Zygote
+    // fallback branch and force-replaced the static field with a concrete Typeface — there is
+    // nothing to repoint; the caller falls back to updating sSystemFontMap instead.
+    private @NonNull Typeface unwrapPendingTypeface() {
+        Typeface t = this;
+        for (int i = 0; i < 16 && t.mPendingTypeface != null; i++) {
+            Typeface next = t.mPendingTypeface.get();
+            if (next == null || next == t) break;
+            t = next;
+        }
+        return t;
+    }
+
+    private boolean updatePendingTypeface(@NonNull Typeface resolvedTypeface) {
+        if (mPendingTypeface == null) {
+            Log.w(TAG, "updatePendingTypeface: " + this
+                    + " is not a placeholder Typeface, cannot repoint in place.");
+            return false;
+        }
+        // Never point the placeholder at itself (or at another placeholder that leads back to
+        // it): getNativeInstance() would recurse forever and overflow the stack on boot.
+        Typeface target = resolvedTypeface.unwrapPendingTypeface();
+        if (target == this || target.mPendingTypeface != null) {
+            return true;
+        }
+        mPendingTypeface.set(target);
+        return true;
+    }
+
     @Hide
     @IntDef(value = {NORMAL, BOLD, ITALIC, BOLD_ITALIC})
     @Retention(RetentionPolicy.SOURCE)
@@ -349,6 +385,8 @@ public class Typeface {
      */
     @Hide
     public static final String DEFAULT_FAMILY = "sans-serif";
+
+    private static volatile String sFontName = DEFAULT_FAMILY;
 
     static {
         DEFAULT_BOLD = new Typeface(Typeface.BOLD, 700, null);
@@ -1025,18 +1063,32 @@ public class Typeface {
          */
         public @NonNull Typeface build() {
             final int userFallbackSize = mFamilies.size();
+            final int weight = mStyle == null ? 400 : mStyle.getWeight();
+            final int italic =
+                    (mStyle == null || mStyle.getSlant() == FontStyle.FONT_SLANT_UPRIGHT) ?  0 : 1;
+            final Font firstFont = !mFamilies.isEmpty() && mFamilies.get(0).getSize() > 0
+                    ? mFamilies.get(0).getFont(0) : null;
+            final Typeface override =
+                    FontController.getBundledFontOverride(firstFont, weight, italic == 1);
+            if (override != null) {
+                return override;
+            }
+
             final Typeface fallbackTypeface = getSystemDefaultTypeface(mFallbackName);
             final long[] ptrArray = new long[userFallbackSize];
             for (int i = 0; i < userFallbackSize; ++i) {
                 ptrArray[i] = mFamilies.get(i).getNativePtr();
             }
-            final int weight = mStyle == null ? 400 : mStyle.getWeight();
-            final int italic =
-                    (mStyle == null || mStyle.getSlant() == FontStyle.FONT_SLANT_UPRIGHT) ?  0 : 1;
             return new Typeface(nativeCreateFromArray(
                     ptrArray, fallbackTypeface.getNativeInstance(), weight, italic), null);
         }
     }
+
+    private static final String VARIABLE_FAMILY_PREFIX = "variable-";
+
+    // The families the variable-* families point to, or null to use them as defined.
+    private static volatile String sVariableHeadlineFamily;
+    private static volatile String sVariableBodyFamily;
 
     /**
      * Create a typeface object given a family name, and option style information.
@@ -1050,7 +1102,7 @@ public class Typeface {
      * @return The best matching typeface.
      */
     public static Typeface create(String familyName, @Style int style) {
-        return create(getSystemDefaultTypeface(familyName), style);
+        return create(getOverrideTypeface(familyName), style);
     }
 
     /**
@@ -1433,9 +1485,74 @@ public class Typeface {
         mCleaner.run();
     }
 
-    private static Typeface getSystemDefaultTypeface(@NonNull String familyName) {
+    /** @hide */
+    @android.annotation.Hide
+    public static Typeface getOverrideTypeface(@NonNull String familyName) {
+        Typeface tf = FontController.getOverrideTypeface(familyName);
+        return tf == null ? getSystemDefaultTypeface(familyName) : tf;
+    }
+
+    /**
+     * Returns the system typeface registered under the given name, or null if there is none.
+     * Unlike {@link #getSystemDefaultTypeface(String)} this never substitutes
+     * {@link #DEFAULT}, so a caller can tell a missing family from the default font.
+     *
+     * @hide
+     */
+    @android.annotation.Hide
+    @Nullable
+    public static Typeface getSystemTypeface(@Nullable String familyName) {
+        if (familyName == null) {
+            return null;
+        }
+        synchronized (SYSTEM_FONT_MAP_LOCK) {
+            return sSystemFontMap.get(familyName);
+        }
+    }
+
+    /** @hide */
+    @android.annotation.Hide
+    public static Typeface getSystemDefaultTypeface(@NonNull String familyName) {
         Typeface tf = sSystemFontMap.get(familyName);
+        if (familyName != null && familyName.startsWith(VARIABLE_FAMILY_PREFIX)) {
+            final Typeface selected = getSelectedTypeface(familyName, tf);
+            if (selected != null) {
+                return selected;
+            }
+        }
         return tf == null ? Typeface.DEFAULT : tf;
+    }
+
+    /**
+     * Points the Material 3 Expressive {@code variable-*} families at the families of the
+     * selected font, keeping their weights. The display, headline and title families follow
+     * {@code headlineFamily}, and the body and label families follow {@code bodyFamily}.
+     * Passing null for both uses the {@code variable-*} families as defined.
+     *
+     * @hide
+     */
+    @android.annotation.Hide
+    public static void setVariableFontFamilies(@Nullable String headlineFamily,
+            @Nullable String bodyFamily) {
+        sVariableHeadlineFamily = headlineFamily;
+        sVariableBodyFamily = bodyFamily;
+    }
+
+    @Nullable
+    private static Typeface getSelectedTypeface(@NonNull String familyName,
+            @Nullable Typeface variable) {
+        final String role = familyName.substring(VARIABLE_FAMILY_PREFIX.length());
+        final String selectedFamily = role.startsWith("body") || role.startsWith("label")
+                ? sVariableBodyFamily : sVariableHeadlineFamily;
+        if (selectedFamily == null) {
+            return null;
+        }
+        final Typeface selected = sSystemFontMap.get(selectedFamily);
+        if (selected == null) {
+            return null;
+        }
+        final int weight = variable != null ? variable.getWeight() : FontStyle.FONT_WEIGHT_NORMAL;
+        return create(selected, weight, false);
     }
 
     @Hide
@@ -1672,6 +1789,113 @@ public class Typeface {
         // `Typeface.SANS_SERIF == Typeface.create("sans-serif", Typeface.NORMAL)`)
         // pass, replace the instance in the system font map with the pending Typeface.
         systemFontMap.put(familyName, pending);
+    }
+
+    /** @hide */
+    @android.annotation.Hide
+    public static void changeFont() {
+        synchronized (sDynamicCacheLock) {
+            sDynamicTypefaceCache.evictAll();
+        }
+
+        String fontFamily = FontController.getCurrentFontFamily();
+
+        sFontName = fontFamily;
+
+        // Use FontController's fallback resolver to handle family-list
+        // entries (e.g. google-sans-flex) that may not register in
+        // sSystemFontMap by their list name, falling back through known
+        // aliases to Typeface.DEFAULT.
+        Typeface tf = FontController.resolveBaseTypeface().unwrapPendingTypeface();
+
+        Typeface tfBold = create(tf, BOLD);
+        Typeface tfItalic = create(tf, ITALIC);
+        Typeface tfItalicBold = create(tf, BOLD_ITALIC);
+
+        boolean repointed = DEFAULT.updatePendingTypeface(tf);
+        repointed &= DEFAULT_BOLD.updatePendingTypeface(tfBold);
+        repointed &= SANS_SERIF.updatePendingTypeface(tf);
+
+        if (!repointed) {
+            // DEFAULT/DEFAULT_BOLD/SANS_SERIF are concrete (non-placeholder) Typeface
+            // instances in this process — most likely because setSystemFontMap() took
+            // the non-Zygote fallback branch. We cannot mutate them in place; fall back
+            // to updating sSystemFontMap and sDefaultTypeface so subsequent lookups by
+            // name still resolve to the new font.
+            synchronized (SYSTEM_FONT_MAP_LOCK) {
+                sSystemFontMap.put(DEFAULT_FAMILY, tf);
+                sSystemFontMap.put("sans-serif", tf);
+                sSystemFontMap.put("sans-serif-bold", tfBold);
+                sDefaultTypeface = tf;
+            }
+            Log.w(TAG, "changeFont: DEFAULT typefaces are not placeholders in this "
+                    + "process; updated sSystemFontMap instead of repointing statics.");
+        }
+
+        changeDefaultFontForTest(
+                Arrays.asList(
+                        tf, tfBold, tfItalic, tfItalicBold),
+                Arrays.asList(tf, Typeface.SERIF, Typeface.MONOSPACE));
+
+        if (FontController.isDefaultFont(fontFamily)) {
+            retargetStaticDefaults(null, null);
+        } else {
+            retargetStaticDefaults(tf, tfBold);
+        }
+    }
+
+    private static Typeface sOriginalDefault;
+    private static Typeface sOriginalDefaultBold;
+
+    @Nullable
+    private static Typeface resolveConcrete(@Nullable Typeface t) {
+        while (t != null && t.mPendingTypeface != null) {
+            final Typeface next = t.mPendingTypeface.get();
+            if (next == null || next == t) {
+                return null;
+            }
+            t = next;
+        }
+        return t;
+    }
+
+    private void retargetPendingTypeface(@Nullable Typeface target) {
+        if (mPendingTypeface == null) {
+            return;
+        }
+        final Typeface concrete = resolveConcrete(target);
+        // Never point a placeholder at itself or at another placeholder (would loop in
+        // getNativeInstance()).
+        if (concrete == null || concrete == this || concrete.mPendingTypeface != null) {
+            return;
+        }
+        mPendingTypeface.set(concrete);
+    }
+
+    private static void retargetStaticDefaults(@Nullable Typeface regular,
+            @Nullable Typeface bold) {
+        synchronized (SYSTEM_FONT_MAP_LOCK) {
+            if (sOriginalDefault == null) {
+                sOriginalDefault = resolveConcrete(DEFAULT);
+                sOriginalDefaultBold = resolveConcrete(DEFAULT_BOLD);
+            }
+            final Typeface newRegular = regular != null ? regular : sOriginalDefault;
+            final Typeface newBold = bold != null ? bold : sOriginalDefaultBold;
+            if (newRegular == null || newBold == null) {
+                return;
+            }
+            DEFAULT.retargetPendingTypeface(newRegular);
+            if (SANS_SERIF != DEFAULT) {
+                SANS_SERIF.retargetPendingTypeface(newRegular);
+            }
+            DEFAULT_BOLD.retargetPendingTypeface(newBold);
+        }
+    }
+
+    /** @hide */
+    @android.annotation.Hide
+    public static String getFontName() {
+        return sFontName;
     }
 
     @Hide
