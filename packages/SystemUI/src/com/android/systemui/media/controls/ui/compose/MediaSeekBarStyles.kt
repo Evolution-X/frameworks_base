@@ -5,10 +5,17 @@
 
 package com.android.systemui.media.controls.ui.compose
 
+import android.content.ContentResolver
+import android.database.ContentObserver
 import android.graphics.drawable.Drawable
+import android.os.Handler
+import android.os.Looper
+import android.os.UserHandle
+import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -29,6 +36,35 @@ fun rememberMediaSeekBarStyle(): State<MediaSeekBarStyle> {
     val flow = remember(context) { MediaSeekBarStyle.observe(context) }
     return flow.collectAsState(initial = remember(context) { MediaSeekBarStyle.read(context) })
 }
+
+/** Whether the squiggle animation is enabled in Settings, updated when it changes. */
+@Composable
+fun rememberMediaSquiggleEnabled(): State<Boolean> {
+    val resolver = LocalContext.current.contentResolver
+    return produceState(initialValue = isMediaSquiggleEnabled(resolver), resolver) {
+        val observer =
+            object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) {
+                    value = isMediaSquiggleEnabled(resolver)
+                }
+            }
+        resolver.registerContentObserver(
+            Settings.Secure.getUriFor(Settings.Secure.MEDIA_SQUIGGLE_ANIMATION),
+            false,
+            observer,
+            UserHandle.USER_ALL,
+        )
+        awaitDispose { resolver.unregisterContentObserver(observer) }
+    }
+}
+
+private fun isMediaSquiggleEnabled(resolver: ContentResolver): Boolean =
+    Settings.Secure.getIntForUser(
+        resolver,
+        Settings.Secure.MEDIA_SQUIGGLE_ANIMATION,
+        1,
+        UserHandle.USER_CURRENT,
+    ) != 0
 
 /**
  * Seek bar for a media navigation view-model drawn in the chosen [style]. Callers keep their own

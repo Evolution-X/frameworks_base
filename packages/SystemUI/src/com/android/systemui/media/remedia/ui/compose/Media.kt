@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import com.android.systemui.media.controls.shared.MediaSeekBarStyle
 import com.android.systemui.media.controls.ui.compose.StyledNavigationSeekBar
 import com.android.systemui.media.controls.ui.compose.rememberMediaSeekBarStyle
+import com.android.systemui.media.controls.ui.compose.rememberMediaSquiggleEnabled
 import android.util.Log
 import android.view.ViewConfiguration
 import androidx.compose.animation.AnimatedVisibility
@@ -1339,6 +1340,7 @@ private fun ContentScope.Navigation(
                             remember(context) {
                                 ViewConfiguration.get(context).scaledMinimumFlingVelocity * 10
                             }
+                        val isSquiggleEnabled by rememberMediaSquiggleEnabled()
                         var isDrag by remember { mutableStateOf(false) }
                         var isDragStartedOnThumb by remember { mutableStateOf(false) }
                         val currentProgress by rememberUpdatedState(viewModel.progress)
@@ -1375,7 +1377,10 @@ private fun ContentScope.Navigation(
                             track = { sliderState ->
                                 SeekBarTrack(
                                     sliderState = sliderState,
-                                    isSquiggly = viewModel.isSquiggly && !LocalDisableSquiggle.current,
+                                    isSquiggly =
+                                        viewModel.isSquiggly &&
+                                            isSquiggleEnabled &&
+                                            !LocalDisableSquiggle.current,
                                     colors = colors,
                                     isThumbEnabled = isEnabled,
                                     modifier = Modifier.fillMaxWidth(),
