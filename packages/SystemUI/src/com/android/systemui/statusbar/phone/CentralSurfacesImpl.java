@@ -136,6 +136,7 @@ import com.android.systemui.demomode.DemoMode;
 import com.android.systemui.demomode.DemoModeController;
 import com.android.systemui.dump.util.DumpUtilsKt;
 import com.android.systemui.edgelight.EdgeLightViewController;
+import com.android.systemui.charging.ChargingAnimationViewController;
 import com.android.systemui.emergency.EmergencyGesture;
 import com.android.systemui.emergency.EmergencyGestureModule.EmergencyGestureIntentFactory;
 import com.android.systemui.fragments.ExtensionFragmentListener;
@@ -447,6 +448,8 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
 
     private WallpaperDepthUtils mWallpaperDepthUtils;
 
+    private final ChargingAnimationViewController mChargingAnimationViewController;
+
     private final DisplayMetrics mDisplayMetrics;
 
     private MediaViewController mMediaViewController;
@@ -683,7 +686,8 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
             MediaViewController mediaViewController,
             PulseViewController pulseViewController,
             WallpaperDepthUtils wallpaperDepthUtils,
-            EdgeLightViewController edgeLightViewController
+            EdgeLightViewController edgeLightViewController,
+            ChargingAnimationViewController chargingAnimationViewController
     ) {
         mContext = context;
         mNotificationsController = notificationsController;
@@ -814,6 +818,7 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
         mPulseViewController = pulseViewController;
         mWallpaperDepthUtils = wallpaperDepthUtils;
         mEdgeLightViewController = edgeLightViewController;
+        mChargingAnimationViewController = chargingAnimationViewController;
     }
 
     private void initBubbles(Bubbles bubbles) {
@@ -995,14 +1000,18 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
 
         detachFromParent(mMediaViewController.getMediaArtScrim());
         detachFromParent(mPulseViewController.getPulseView());
+        detachFromParent(mChargingAnimationViewController.getChargingView());
 
-        // Place Media Art in the true background (behind the lock screen scrim and clock)
         attachMediaArt();
         mMediaViewController.setOnStatusBarAboveArtChanged(above -> {
             mMainExecutor.execute(this::attachMediaArt);
             return Unit.INSTANCE;
         });
         overlay.addView(mPulseViewController.getPulseView(),
+                new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        overlay.addView(mChargingAnimationViewController.getChargingView(),
                 new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
