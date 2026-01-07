@@ -257,6 +257,7 @@ public class InstallationFragment extends DialogFragment {
                 (dialog, which) -> {
                     mInstallActionListener.onNegativeResponse(installStage.getStageCode());
                 }, mIsRegisteredAppStoreUI);
+        mDialog.setCanceledOnTouchOutside(false);
         return mDialog;
     }
 
