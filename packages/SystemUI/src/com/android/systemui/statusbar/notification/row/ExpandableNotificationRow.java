@@ -1234,7 +1234,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         } else if (isAboveShelf() != wasAboveShelf) {
             mAboveShelfChangedListener.onAboveShelfStateChanged(!wasAboveShelf);
         }
-        updateBackgroundTint();
+        updateIfNeeded();
     }
 
     /**
@@ -1316,7 +1316,9 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
     public void markHeadsUpSeen() {
         super.markHeadsUpSeen();
         mMustStayOnScreen = false;
-        updateBackgroundTint();
+        if (mIsBlurSupported) {
+            updateColors();
+        }
     }
 
     /**
@@ -1583,7 +1585,9 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
             setUserExpanded(true, ExpansionReason.DEFAULT_EXPANDED);
         }
 
-        updateBackgroundTint();
+        if (mIsBlurSupported) {
+            updateColors();
+        }
         setChronometerRunning(mLastChronometerRunning);
         if (isAboveShelf() != wasAboveShelf) {
             mAboveShelfChangedListener.onAboveShelfStateChanged(!wasAboveShelf);
@@ -1958,21 +1962,23 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
 
     @Override
     protected void setBackgroundTintColor(int color) {
-        boolean isColorized = false;
-        if (mEntryAdapter != null) {
-            isColorized = mEntryAdapter.isColorized();
-        }
-        boolean isTransparent = usesTransparentBackground();
-        if (isColorized) {
-            // For colorized notifications, use a color that matches the tint color at 90% alpha
-            // when the row is transparent.
-            color = ColorUtils.setAlphaComponent(
-                    color, (int) (0xFF * (isTransparent ? 0.9f : 1)));
-        } else {
-            // For non-colorized notifications, use the semi-transparent normal color token
-            // when the row is transparent, and the opaque color token otherwise.
-            if (!isTransparent && mBgTint == NO_COLOR) {
-                color = mOpaqueColor;
+        if (usesTransparentBackground()) {
+            boolean isColorized = false;
+            if (mEntryAdapter != null) {
+                isColorized = mEntryAdapter.isColorized();
+            }
+            boolean isTransparent = usesTransparentBackground();
+            if (isColorized) {
+                // For colorized notifications, use a color that matches the tint color at 90% alpha
+                // when the row is transparent.
+                color = ColorUtils.setAlphaComponent(
+                        color, (int) (0xFF * (isTransparent ? 0.9f : 1)));
+            } else {
+                // For non-colorized notifications, use the semi-transparent normal color token
+                // when the row is transparent, and the opaque color token otherwise.
+                if (!isTransparent && mBgTint == NO_COLOR) {
+                    color = mOpaqueColor;
+                }
             }
         }
         super.setBackgroundTintColor(color);
@@ -2137,7 +2143,9 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         if (isAboveShelf() != wasAboveShelf) {
             mAboveShelfChangedListener.onAboveShelfStateChanged(!wasAboveShelf);
         }
-        updateBackgroundTint();
+        if (mIsBlurSupported) {
+            updateColors();
+        }
     }
 
     public void setHeadsUpAnimatingAwayListener(Consumer<Boolean> listener) {
@@ -3511,6 +3519,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
                 mChildrenContainer.setOnKeyguard(onKeyguard);
             }
         }
+        updateIfNeeded();
     }
 
     @Override
@@ -4386,6 +4395,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
             mChildrenContainer.setAlpha(1f);
             mChildrenContainer.setLayerType(LAYER_TYPE_NONE, null);
         }
+        updateIfNeeded();
     }
 
     /**
@@ -4665,7 +4675,9 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
                     mChildrenContainer.getAttachedChildren();
             for (int i = 0; i < notificationChildren.size(); i++) {
                 ExpandableNotificationRow child = notificationChildren.get(i);
-                child.updateBackgroundTint();
+                if (mIsBlurSupported) {
+                    child.updateBackgroundTint();
+                }
                 child.updateBackgroundForGroupState();
             }
         }
@@ -4687,7 +4699,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
             // For Bundles we let the BundleHeader show its background permanently. This is
             // possible because collapsed Bundles don't preview their children unlike summaries.
             // It is important that backgrounds don't overlap during expansion since
-            // notificationRowTransparency() introduced transparency.
+            // Translucency toggle enables transparent backgrounds.
             mShowNoBackground = true;
             mChildrenContainer.updateHeaderForExpansion(mShowNoBackground);
         } else if (mIsSummaryWithChildren) {
@@ -5503,6 +5515,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
 
     @Override
     protected boolean usesTransparentBackground() {
+        if (mOnKeyguard) return mIsLockscreenBlurSupported;
         // If the parent check determines that the background is opaque, it should be opaque.
         if (!super.usesTransparentBackground()) {
             return false;

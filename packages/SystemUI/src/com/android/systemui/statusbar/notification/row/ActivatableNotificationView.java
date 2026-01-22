@@ -133,6 +133,8 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
      */
     private boolean mIsStackLayoutVisible;
     protected boolean mIsBlurSupported;
+    protected boolean mIsLockscreenBlurSupported;
+    protected boolean mUseTransparent;
 
     public ActivatableNotificationView(Context context, AttributeSet attrs) {
         super(context, attrs);
@@ -161,17 +163,20 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
     }
 
     protected void updateColors() {
-        mNormalColor = SurfaceEffectColors.surfaceEffect1(getContext());
-        mOpaqueColor = mContext.getColor(
-                com.android.internal.R.color.materialColorSurfaceContainer);
+        if (usesTransparentBackground()) {
+            mNormalColor = SurfaceEffectColors.surfaceEffect1(getContext());
+            mOpaqueColor = mContext.getColor(
+                    com.android.internal.R.color.materialColorSurfaceContainer);
+        } else {
+            mNormalColor = mContext.getColor(
+                    com.android.internal.R.color.materialColorSurfaceContainerHigh);
+            mOpaqueColor = mContext.getColor(
+                    com.android.internal.R.color.materialColorSurfaceContainer);
+        }
         mTintedRippleColor = mContext.getColor(
                 R.color.notification_ripple_tinted_color);
         mNormalRippleColor = mContext.getColor(
                 R.color.notification_ripple_untinted_color);
-        // Reset background color tint and override tint, as they are from an old theme
-        mBgTint = NO_COLOR;
-        mOverrideTint = NO_COLOR;
-        mOverrideAmount = 0.0f;
     }
 
     /**
@@ -308,8 +313,7 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
     public void setOverrideTintColor(int color, float overrideAmount) {
         mOverrideTint = color;
         mOverrideAmount = overrideAmount;
-        int newColor = calculateBgColor();
-        setBackgroundTintColor(newColor);
+        updateBackgroundTint(false /* animated */);
     }
 
     protected void updateBackgroundTint() {
@@ -358,10 +362,24 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
     }
 
     public void setIsBlurSupported(boolean isBlurSupported) {
-        boolean usedTransparentBackground = usesTransparentBackground();
         mIsBlurSupported = isBlurSupported;
-        if (usedTransparentBackground != usesTransparentBackground()) {
-            updateBackgroundTint();
+        updateIfNeeded();
+    }
+
+    public void setIsLockscreenBlurSupported(boolean isBlurSupported) {
+        mIsLockscreenBlurSupported = isBlurSupported;
+        updateIfNeeded();
+    }
+
+    /** Updates background blur/transparency when transparent state changes. */
+    public void updateIfNeeded() {
+        boolean transparent = usesTransparentBackground();
+        if (mUseTransparent != transparent) {
+            mUseTransparent = transparent;
+            if (mBackgroundNormal != null) {
+                mBackgroundNormal.setIsBlurSupported(transparent);
+            }
+            updateBackgroundColors();
             setShouldBlurBehind();
         }
     }
@@ -769,11 +787,11 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
     }
 
     private int getRippleColor() {
-        if (mBgTint != 0) {
-            return mTintedRippleColor;
-        } else {
-            return mNormalRippleColor;
-        }
+        final boolean hasExplicitTint =
+                mBgTint != NO_COLOR
+                || (mOverrideTint != NO_COLOR && mOverrideAmount > 0f);
+
+        return hasExplicitTint ? mTintedRippleColor : mNormalRippleColor;
     }
 
     /**
