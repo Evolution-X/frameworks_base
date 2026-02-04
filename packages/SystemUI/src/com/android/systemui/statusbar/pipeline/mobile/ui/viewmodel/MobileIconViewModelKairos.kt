@@ -55,6 +55,7 @@ interface MobileIconViewModelKairosCommon {
     val contentDescriptionComponents: KairosState<MobileContentDescriptionComponents?>
     val contentDescription: KairosState<MobileContentDescription?>
     val roaming: KairosState<Boolean>
+    val isRoamingVisible: KairosState<Boolean>
     /** [Context] to use for loading [networkTypeIcon] with mcc-mnc tuple overlays */
     val mobileContext: Context
     /** The RAT icon (LTE, 3G, 5G, etc) to be displayed. Null if we shouldn't show anything */
@@ -142,6 +143,8 @@ class MobileIconViewModelKairos(
     }
 
     override val roaming: KairosState<Boolean> = vmProvider.flatMap { it.roaming }
+
+    override val isRoamingVisible: KairosState<Boolean> = vmProvider.flatMap { it.isRoamingVisible }
 
     override val mobileContext: Context by contextProvider
 
@@ -248,6 +251,7 @@ private class CarrierBasedSatelliteViewModelKairosImpl(
 
     /** These fields are not used for satellite icons currently */
     override val roaming: KairosState<Boolean> = stateOf(false)
+    override val isRoamingVisible: KairosState<Boolean> = stateOf(false)
     override val networkTypeBackground: KairosState<Icon.Resource?> = stateOf(null)
     override val activityInVisible: KairosState<Boolean> = stateOf(false)
     override val activityOutVisible: KairosState<Boolean> = stateOf(false)
@@ -431,6 +435,23 @@ private class CellularIconViewModelKairos(
                     it,
                     iconInteractor.tableLogBuffer,
                     columnName = "roaming",
+                )
+            }
+        }
+
+    override val isRoamingVisible: KairosState<Boolean> =
+        combine(
+            iconInteractor.isRoaming,
+            iconInteractor.isRoamingForceHidden
+        ) { isRoaming, isHidden ->
+            isRoaming && !isHidden
+        }.also {
+            builder.onActivated {
+                logDiffsForTable(
+                    name = nameTag { "CellularIconViewModelKairos(subId=$subscriptionId).isRoamingVisible" },
+                    it,
+                    iconInteractor.tableLogBuffer,
+                    columnName = "roamingVisible",
                 )
             }
         }

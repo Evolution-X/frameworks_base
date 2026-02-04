@@ -25,6 +25,7 @@ import com.android.systemui.kairos.combine
 import com.android.systemui.kairos.flatMap
 import com.android.systemui.kairos.map
 import com.android.systemui.kairos.stateOf
+import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.lifecycle.ExclusiveActivatable
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.statusbar.connectivity.ui.MobileContextProvider
@@ -152,10 +153,19 @@ constructor(
             initialValue = null,
         )
 
-    override val roaming: Boolean by
+    private val roaming: Boolean by
         builder.hydratedComposeStateOf(
             name = "roaming",
             source = iconList.flatMap { icons -> icons.firstOrNull()?.roaming ?: stateOf(false) },
+            initialValue = false,
+        )
+
+    override val isRoamingVisible: Boolean by
+        builder.hydratedComposeStateOf(
+            name = "isRoamingVisible",
+            source = iconList.flatMap { icons ->
+                icons.firstOrNull()?.isRoamingVisible ?: stateOf(false)
+            },
             initialValue = false,
         )
 

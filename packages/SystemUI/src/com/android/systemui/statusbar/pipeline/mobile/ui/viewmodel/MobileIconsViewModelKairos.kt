@@ -202,6 +202,7 @@ constructor(
             override val mobileContext by lazy {
                 mobileContextProvider.getMobileContextForSub(subId, context)
             }
+            override val isRoamingVisible: State<Boolean> = stateOf(false)
             override val networkTypeIcon: State<NetworkType?> = latest(null) { networkTypeIcon }
             override val networkTypeBackground: State<Icon.Resource?> =
                 latest(null) { networkTypeBackground }
