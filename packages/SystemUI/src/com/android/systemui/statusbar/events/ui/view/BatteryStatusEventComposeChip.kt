@@ -43,6 +43,7 @@ import com.android.systemui.statusbar.pipeline.battery.domain.interactor.Battery
 import com.android.systemui.statusbar.pipeline.battery.shared.ui.BatteryColors
 import com.android.systemui.statusbar.pipeline.battery.shared.ui.BatteryGlyph
 import com.android.systemui.statusbar.pipeline.battery.ui.composable.BatteryLayout
+import com.android.systemui.statusbar.pipeline.battery.ui.viewmodel.BatteryViewModel
 import com.android.systemui.statusbar.pipeline.battery.ui.viewmodel.BatteryViewModel.Companion.glyphRepresentation
 import java.text.NumberFormat
 
@@ -151,7 +152,9 @@ private fun BatteryAndPercentChip(
         }
         if (isText || showPercentNextToIcon) {
             Text(
-                text = NumberFormat.getPercentInstance().format(level / 100f),
+                text =
+                    NumberFormat.getPercentInstance().format(level / 100f) +
+                        if (isText) BatteryViewModel.TEXT_MODE_BOLT else "",
                 color = BatteryColors.DarkTheme.Default.fill,
                 style = MaterialTheme.typography.labelLargeEmphasized,
             )
