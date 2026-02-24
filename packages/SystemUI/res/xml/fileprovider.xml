@@ -20,4 +20,5 @@
     <external-path name="screenrecord" path="."/>
     <cache-path name="multi_user" path="multi_user/" />
     <cache-path name="feedback" path="feedback_screenshots/" />
+    <cache-path name="clipboard_cache" path="clipboard_cache/" />
 </paths>
