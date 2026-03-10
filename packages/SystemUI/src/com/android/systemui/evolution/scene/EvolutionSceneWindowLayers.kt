@@ -20,6 +20,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import com.android.systemui.res.R
+import com.android.systemui.util.WallpaperDepthUtils
 
 /**
  * Places the Evolution X full screen layers in the scene window.
@@ -52,6 +53,23 @@ object EvolutionSceneWindowLayers {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             sceneRoot.addView(this, scenesIndex(sceneRoot).coerceAtLeast(0), matchParent())
         }
+    }
+
+    /**
+     * Adds the depth wallpaper subject right after the scenes and before the notification stack,
+     * the same "clock < subject < notifications" order the legacy keyguard root used. Does nothing
+     * until both the scenes and the subject exist, or once the subject is in place.
+     */
+    @JvmStatic
+    fun addDepthWallpaperLayer(sceneRoot: ViewGroup) {
+        val depth = WallpaperDepthUtils.get() ?: return
+        val scenes = scenesIndex(sceneRoot)
+        val layer = depth.depthWallpaperView
+        if (scenes < 0 || layer.parent === sceneRoot) return
+        (layer.parent as? ViewGroup)?.removeView(layer)
+        sceneRoot.clipChildren = false
+        sceneRoot.addView(layer, scenes + 1, matchParent())
+        depth.updateDepthWallpaperVisibility()
     }
 
     private fun scenesIndex(sceneRoot: ViewGroup): Int =

@@ -50,6 +50,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.res.Configuration;
+import android.database.ContentObserver;
 import android.graphics.Point;
 import android.hardware.devicestate.DeviceStateManager;
 import android.hardware.display.DisplayManager;
@@ -185,6 +186,7 @@ import com.android.systemui.statusbar.GestureRecorder;
 import com.android.systemui.statusbar.KeyguardIndicationController;
 import com.android.systemui.statusbar.LightRevealScrim;
 import com.android.systemui.statusbar.LockscreenShadeTransitionController;
+import com.android.systemui.statusbar.NotificationListener;
 import com.android.systemui.statusbar.NotificationLockscreenUserManager;
 import com.android.systemui.statusbar.NotificationPresenter;
 import com.android.systemui.statusbar.NotificationRemoteInputManager;
@@ -217,7 +219,9 @@ import com.android.systemui.statusbar.policy.UserInfoControllerImpl;
 import com.android.systemui.surfaceeffects.core.ripple.RippleShader.RippleShape;
 import com.android.systemui.topui.TopUiController;
 import com.android.systemui.tuner.TunerService;
+import com.android.systemui.util.ScrimUtils;
 import com.android.systemui.util.WallpaperController;
+import com.android.systemui.util.WallpaperDepthUtils;
 import com.android.systemui.util.concurrency.DelayableExecutor;
 import com.android.systemui.util.concurrency.MessageRouter;
 import com.android.systemui.util.kotlin.JavaAdapter;
@@ -439,6 +443,8 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
     private final ActivityStarter mActivityStarter;
     private final PulseViewController mPulseViewController;
 
+    private WallpaperDepthUtils mWallpaperDepthUtils;
+
     private final DisplayMetrics mDisplayMetrics;
 
     private MediaViewController mMediaViewController;
@@ -518,6 +524,9 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
         updateScrimController();
 
         mMediaViewController.onGlanceableHubShowingChanged(idleOnCommunal);
+        if (mWallpaperDepthUtils != null) {
+            mWallpaperDepthUtils.onGlanceableHubShowingChanged(idleOnCommunal);
+        }
     };
 
     private final SysuiStatusBarStateController mStatusBarStateController;
@@ -670,7 +679,8 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
             WindowManagerProvider windowManagerProvider,
             SessionTracker sessionTracker,
             MediaViewController mediaViewController,
-            PulseViewController pulseViewController
+            PulseViewController pulseViewController,
+            WallpaperDepthUtils wallpaperDepthUtils
     ) {
         mContext = context;
         mNotificationsController = notificationsController;
@@ -799,6 +809,7 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
         mSessionTracker = sessionTracker;
         mMediaViewController = mediaViewController;
         mPulseViewController = pulseViewController;
+        mWallpaperDepthUtils = wallpaperDepthUtils;
     }
 
     private void initBubbles(Bubbles bubbles) {
@@ -981,6 +992,7 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
         detachFromParent(mMediaViewController.getMediaArtScrim());
         detachFromParent(mPulseViewController.getPulseView());
 
+        // Place Media Art in the true background (behind the lock screen scrim and clock)
         attachMediaArt();
         mMediaViewController.setOnStatusBarAboveArtChanged(above -> {
             mMainExecutor.execute(this::attachMediaArt);
@@ -1151,6 +1163,30 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
             });
             mScrimController.attachViews(scrimBehind, notificationsScrim, scrimInFront);
         }
+
+        // Setup depth wallpaper view - insert between clock and notifications
+        // Z-order: wallpaper -> clock -> depth image -> notifications
+        ViewGroup root = getNotificationShadeWindowView();
+        View depthWallpaperView = mWallpaperDepthUtils.getDepthWallpaperView();
+        if (SceneContainerFlag.isEnabled()) {
+            ViewGroup sceneRoot = EvolutionSceneWindowLayers.sceneWindowRoot(root);
+            if (sceneRoot != null) {
+                EvolutionSceneWindowLayers.addDepthWallpaperLayer(sceneRoot);
+            }
+        } else if (depthWallpaperView.getParent() == null) {
+            root.setClipChildren(false);
+            root.setClipToPadding(false);
+            // Insert after KeyguardRootView (clock) but before SharedNotificationContainer
+            View keyguardRootView = root.findViewById(R.id.keyguard_root_view);
+            int insertIndex = root.indexOfChild(keyguardRootView) + 1;
+            root.addView(depthWallpaperView, insertIndex);
+        }
+        ScrimUtils.get(mContext).setWallpaperDepthUtils(mWallpaperDepthUtils);
+        mWallpaperDepthUtils.updateDepthWallpaper();
+        mWallpaperDepthUtils.updateDepthWallpaperVisibility();
+        depthWallpaperView.postDelayed(() -> {
+            mWallpaperDepthUtils.updateDepthWallpaperVisibility();
+        }, 500);
 
         if (mLightRevealScrim.isPresent()) {
             LightRevealScrim scrim = mLightRevealScrim.get();
@@ -2548,12 +2584,14 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
             }
 
             mScrimController.onScreenTurnedOn();
+            ScrimUtils.get(mContext).onScreenStateChange();
         }
 
         @Override
         public void onScreenTurnedOff() {
             Trace.beginSection("CentralSurfaces#onScreenTurnedOff");
             mFalsingCollector.onScreenOff();
+            ScrimUtils.get(mContext).onScreenStateChange();
             if (!SceneContainerFlag.isEnabled()) {
                 mScrimController.onScreenTurnedOff();
             }

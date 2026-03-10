@@ -50,6 +50,7 @@ import com.android.systemui.common.ui.compose.windowinsets.ScreenDecorProvider
 import com.android.systemui.common.ui.compose.windowinsets.rememberDisplayCutout
 import com.android.systemui.common.ui.compose.windowinsets.rememberScreenCornerRadius
 import com.android.systemui.compose.modifiers.sysUiResTagContainer
+import com.android.systemui.evolution.scene.EvolutionSceneWindowLayers
 import com.android.systemui.initOnBackPressedDispatcherOwner
 import com.android.systemui.keyboard.shortcut.ui.composable.InteractionsConfig
 import com.android.systemui.keyboard.shortcut.ui.composable.rememberShortcutHelperIndication
@@ -180,6 +181,9 @@ object SceneWindowRootViewBinder {
 
                     val legacyView = view.requireViewById<View>(R.id.legacy_window_root)
                     legacyView.isVisible = false
+
+                    // Depth wallpaper subject between the scenes and the notifications.
+                    EvolutionSceneWindowLayers.addDepthWallpaperLayer(view)
 
                     // This moves the SharedNotificationContainer to the WindowRootView just after
                     // the SceneContainerView. This SharedNotificationContainer should contain NSSL

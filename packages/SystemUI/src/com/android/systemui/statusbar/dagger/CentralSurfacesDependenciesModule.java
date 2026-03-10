@@ -59,11 +59,13 @@ import com.android.systemui.statusbar.notification.collection.render.Notificatio
 import com.android.systemui.statusbar.phone.CentralSurfacesImpl;
 import com.android.systemui.statusbar.phone.ManagedProfileController;
 import com.android.systemui.statusbar.phone.ManagedProfileControllerImpl;
+import com.android.systemui.statusbar.phone.ScrimController;
 import com.android.systemui.statusbar.phone.StatusBarRemoteInputCallback;
 import com.android.systemui.statusbar.phone.ui.StatusBarIconController;
 import com.android.systemui.statusbar.phone.ui.StatusBarIconControllerImpl;
 import com.android.systemui.statusbar.phone.ui.StatusBarIconList;
 import com.android.systemui.statusbar.policy.KeyguardStateController;
+import com.android.systemui.util.WallpaperDepthUtils;
 import com.android.wm.shell.shared.ShellTransitions;
 
 import dagger.Binds;
@@ -271,5 +273,17 @@ public interface CentralSurfacesDependenciesModule {
     static SharedContainerTransitionAnimator provideSharedContainerTransitionAnimator(
             @Main Executor mainExecutor, @Main CoroutineContext mainContext) {
         return new SharedContainerTransitionAnimator(mainExecutor, mainContext);
+    }
+
+        /** Depth Wallpaper */
+        @Provides
+        @SysUISingleton
+        static WallpaperDepthUtils provideWallpaperDepthUtils(
+            Context context,
+            Lazy<ScrimController> scrimControllerLazy) {
+        // ScrimController only exists in legacy mode; with the scene container the depth
+        // wallpaper follows the lockscreen scene instead.
+        return WallpaperDepthUtils.getInstance(context,
+                SceneContainerFlag.isEnabled() ? null : scrimControllerLazy.get());
     }
 }

@@ -16,7 +16,12 @@
 
 package com.android.systemui.evolution.scene
 
+import com.android.systemui.CoreStartable
+import com.android.systemui.evolution.scene.lockscreen.DepthWallpaperSceneStartable
+import dagger.Binds
 import dagger.Module
+import dagger.multibindings.ClassKey
+import dagger.multibindings.IntoMap
 
 /**
  * Entry point for everything Evolution X adds to the scene container (flexiglass).
@@ -25,4 +30,12 @@ import dagger.Module
  * themselves live in their own packages and are bound here, for example as extra
  * [com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementProvider]s.
  */
-@Module(includes = [EvolutionLockscreenElementsModule::class]) interface EvolutionSceneModule
+@Module(includes = [EvolutionLockscreenElementsModule::class])
+interface EvolutionSceneModule {
+
+    /** Depth wallpaper visibility from the lockscreen scene: see [DepthWallpaperSceneStartable]. */
+    @Binds
+    @IntoMap
+    @ClassKey(DepthWallpaperSceneStartable::class)
+    fun depthWallpaperSceneStartable(impl: DepthWallpaperSceneStartable): CoreStartable
+}
