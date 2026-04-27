@@ -3359,7 +3359,7 @@ class ActivityStarter {
             if (mBalVerdict.blocks()) {
                 // Stays on the same root task if the activity launch is not allowed.
                 mTargetRootTask = origRootTask;
-            } else if (mSourceRecord != null && mSourceRecord.mLaunchRootTask != null) {
+            } else if (mSourceRecord != null && mSourceRecord.mLaunchRootTask != null && !mStartActivity.isActivityTypeHomeOrRecents()) {
                 // Inherit the target-root-task from source to ensure trampoline activities will be
                 // launched into the same root task.
                 mTargetRootTask = Task.fromWindowContainerToken(mSourceRecord.mLaunchRootTask);
