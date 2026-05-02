@@ -38,14 +38,15 @@ class KeyguardSmartspaceViewModel
 @Inject
 constructor(
     @Application applicationScope: CoroutineScope,
-    smartspaceController: LockscreenSmartspaceController,
+    private val smartspaceController: LockscreenSmartspaceController,
     keyguardClockViewModel: KeyguardClockViewModel,
     smartspaceInteractor: KeyguardSmartspaceInteractor,
     private val shadeModeInteractor: ShadeModeInteractor,
     keyguardInteractor: KeyguardInteractor,
 ) {
-    /** Whether the smartspace section is available in the build. */
-    val isSmartspaceEnabled: Boolean = smartspaceController.isEnabled
+    /** Whether the smartspace section is currently available. */
+    val isSmartspaceEnabled: Boolean
+        get() = smartspaceController.isEnabled
 
     /** Whether the weather area is available and enabled. */
     val isWeatherEnabled: StateFlow<Boolean> = smartspaceInteractor.isWeatherEnabled
