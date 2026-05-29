@@ -19,6 +19,7 @@ package com.android.server.theming;
 import static android.util.TypedValue.TYPE_INT_COLOR_ARGB8;
 
 import android.annotation.Hide;
+import android.annotation.Nullable;
 import android.content.Context;
 import android.content.om.FabricatedOverlay;
 import android.content.om.OverlayIdentifier;
@@ -59,6 +60,11 @@ public class ThemeOverlayHelper {
     private static final String ANDROID_PACKAGE = "android";
 
     private static final String OVERLAY_NAME_DYNAMIC = "dynamic";
+
+    // Tokens sampled to tell whether the current colors are applied.
+    private static final String[] CHECKED_TOKENS = {
+            "accent1_500", "accent2_500", "accent3_500", "neutral1_500", "neutral2_500",
+            "outline_variant", "primary_container"};
 
     private final OverlayManagerInternal mOverlayManager;
 
@@ -180,6 +186,76 @@ public class ThemeOverlayHelper {
         }
     }
 
+    /**
+     * Checks if the given ColorSchemes, with the monet customizations of the color settings, are
+     * correctly applied to the user's resources.
+     *
+     * @see #isColorSchemeApplied(Context, int, ColorScheme, ColorScheme)
+     */
+    @VisibleForTesting(visibility = VisibleForTesting.Visibility.PACKAGE)
+    public boolean isColorSchemeApplied(Context context, int userId, ColorScheme darkScheme,
+            ColorScheme lightScheme, @Nullable ColorScheme secondaryDarkScheme,
+            @Nullable ColorScheme secondaryLightScheme, @Nullable ThemeColorTweaks colorTweaks) {
+        if (colorTweaks == null || colorTweaks.isEmpty()) {
+            return isColorSchemeApplied(context, userId, darkScheme, lightScheme);
+        }
+
+        // The night-only pure black values would otherwise mismatch the dark scheme in dark mode.
+        final Configuration dayConfig = new Configuration();
+        dayConfig.uiMode = Configuration.UI_MODE_NIGHT_NO;
+        Resources res = context.createContextAsUser(UserHandle.of(userId), 0)
+                .createConfigurationContext(dayConfig).getResources();
+
+        try {
+            for (String token : CHECKED_TOKENS) {
+                DynamicColor color = findColor(token);
+                if (color == null) {
+                    continue;
+                }
+                int darkId = res.getIdentifier("system_" + token + "_dark", "color",
+                        ANDROID_PACKAGE);
+                int lightId = res.getIdentifier("system_" + token + "_light", "color",
+                        ANDROID_PACKAGE);
+                if (darkId == 0 || lightId == 0) {
+                    continue;
+                }
+                if (!checkColorMatch(res, darkId, resolveColor(token, color, darkScheme,
+                        secondaryDarkScheme, colorTweaks, /* isDark */ true))
+                        || !checkColorMatch(res, lightId, resolveColor(token, color,
+                        lightScheme, secondaryLightScheme, colorTweaks, /* isDark */ false))) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (Resources.NotFoundException e) {
+            Slog.w(TAG, "Resource not found while checking if ColorScheme is applied", e);
+            return false;
+        }
+    }
+
+    @Nullable
+    private static DynamicColor findColor(String token) {
+        DynamicColor color = DynamicColors.getAllAccentPalette().get(token);
+        if (color == null) {
+            color = DynamicColors.getAllNeutralPalette().get(token);
+        }
+        if (color == null) {
+            color = DynamicColors.getAllDynamicColorsMapped().get(token);
+        }
+        return color;
+    }
+
+    /**
+     * Returns the color of a token: from the scheme of the second seed when the color settings
+     * route the token to it, then with the token's chroma boost and tone shift.
+     */
+    private static int resolveColor(String token, DynamicColor color, ColorScheme scheme,
+            @Nullable ColorScheme secondaryScheme, ThemeColorTweaks colorTweaks, boolean isDark) {
+        ColorScheme source = secondaryScheme != null && colorTweaks.usesSecondarySeed(token)
+                ? secondaryScheme : scheme;
+        return colorTweaks.apply(token, color.getArgb(source.getMaterialScheme()), isDark);
+    }
+
     private boolean checkColorMatch(Resources res, int resId, int schemeValue) {
         int resValue = res.getColor(resId);
         boolean matches = resValue == schemeValue;
@@ -242,7 +318,9 @@ public class ThemeOverlayHelper {
         try {
             final int userId = snapshot.userId();
             final FabricatedOverlay overlay = createDynamicOverlay(snapshot.lightScheme(),
-                    snapshot.darkScheme(), snapshot.blackTheme(), userId);
+                    snapshot.darkScheme(), snapshot.secondaryLightScheme(),
+                    snapshot.secondaryDarkScheme(), snapshot.blackTheme(), snapshot.colorTweaks(),
+                    userId);
 
             Slog.d(TAG, "Registering and Enabling overlay " + OVERLAY_NAME_DYNAMIC + " for user "
                     + userId);
@@ -345,6 +423,30 @@ public class ThemeOverlayHelper {
     @VisibleForTesting(visibility = VisibleForTesting.Visibility.PACKAGE)
     public FabricatedOverlay createDynamicOverlay(ColorScheme lightColorScheme,
             ColorScheme darkColorScheme, boolean blackTheme, int userId) {
+        return createDynamicOverlay(lightColorScheme, darkColorScheme, null, null, blackTheme,
+                ThemeColorTweaks.NONE, userId);
+    }
+
+    /**
+     * Creates a fabricated overlay for dynamic colors, with the monet customizations of the
+     * color settings.
+     *
+     * @param lightColorScheme          The color scheme for light theme.
+     * @param darkColorScheme           The color scheme for dark theme.
+     * @param secondaryLightColorScheme The light scheme of the second seed, or null.
+     * @param secondaryDarkColorScheme  The dark scheme of the second seed, or null.
+     * @param blackTheme                Whether to add the night-only pure black dark values.
+     * @param colorTweaks               The customizations to apply to each color.
+     * @return A fabricated overlay containing dynamic colors.
+     */
+    @VisibleForTesting(visibility = VisibleForTesting.Visibility.PACKAGE)
+    public FabricatedOverlay createDynamicOverlay(ColorScheme lightColorScheme,
+            ColorScheme darkColorScheme, @Nullable ColorScheme secondaryLightColorScheme,
+            @Nullable ColorScheme secondaryDarkColorScheme, boolean blackTheme,
+            @Nullable ThemeColorTweaks colorTweaks, int userId) {
+        final ColorSchemes schemes = new ColorSchemes(lightColorScheme, darkColorScheme,
+                secondaryLightColorScheme, secondaryDarkColorScheme,
+                colorTweaks == null ? ThemeColorTweaks.NONE : colorTweaks);
         Trace.traceBegin(Trace.TRACE_TAG_SYSTEM_SERVER, "ThemeManager: createDynamicOverlay");
         try {
             FabricatedOverlay overlay = new FabricatedOverlay.Builder(ANDROID_PACKAGE,
@@ -352,19 +454,19 @@ public class ThemeOverlayHelper {
 
             // Neutral palette
             assignColorsToOverlay(overlay, DynamicColors.getAllNeutralPalette(),
-                    lightColorScheme, darkColorScheme, blackTheme, "neutral");
+                    schemes, blackTheme, "neutral");
 
             // Accent palette
             assignColorsToOverlay(overlay, DynamicColors.getAllAccentPalette(),
-                    lightColorScheme, darkColorScheme, blackTheme, "accent");
+                    schemes, blackTheme, "accent");
 
             //Themed Colors
             assignColorsToOverlay(overlay, DynamicColors.getAllDynamicColorsMapped(),
-                    lightColorScheme, darkColorScheme, blackTheme, "dynamic");
+                    schemes, blackTheme, "dynamic");
 
             //Custom Colors
             assignColorsToOverlay(overlay, DynamicColors.getCustomColorsMapped(),
-                    lightColorScheme, darkColorScheme, blackTheme, "custom");
+                    schemes, blackTheme, "custom");
 
             return overlay;
         } finally {
@@ -372,17 +474,26 @@ public class ThemeOverlayHelper {
         }
     }
 
+    /** The schemes and customizations an overlay is generated from. */
+    private record ColorSchemes(ColorScheme light, ColorScheme dark,
+            @Nullable ColorScheme secondaryLight, @Nullable ColorScheme secondaryDark,
+            ThemeColorTweaks tweaks) {
+    }
+
     private void assignColorsToOverlay(FabricatedOverlay overlay,
-            Map<String, DynamicColor> colors, ColorScheme lightColorScheme,
-            ColorScheme darkColorScheme, boolean blackTheme, String category) {
+            Map<String, DynamicColor> colors, ColorSchemes schemes, boolean blackTheme,
+            String category) {
+        final ColorScheme darkColorScheme = schemes.dark();
         final Map<String, int[]> resolvedColors = new HashMap<>(colors.size());
         final Map<String, Integer> blackColors = new HashMap<>();
 
         // 1. Calculate all Monet values
         Trace.traceBegin(Trace.TRACE_TAG_SYSTEM_SERVER, "ThemeManager: calculate_" + category);
         colors.forEach((name, color) -> {
-            int lightArgb = color.getArgb(lightColorScheme.getMaterialScheme());
-            int darkArgb = color.getArgb(darkColorScheme.getMaterialScheme());
+            int lightArgb = resolveColor(name, color, schemes.light(), schemes.secondaryLight(),
+                    schemes.tweaks(), /* isDark */ false);
+            int darkArgb = resolveColor(name, color, schemes.dark(), schemes.secondaryDark(),
+                    schemes.tweaks(), /* isDark */ true);
             resolvedColors.put(name, new int[]{lightArgb, darkArgb});
 
             Integer blackArgb = blackTheme

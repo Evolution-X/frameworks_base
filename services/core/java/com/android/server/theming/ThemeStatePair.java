@@ -29,6 +29,7 @@ import com.android.internal.annotations.VisibleForTesting;
 import com.android.systemui.monet.ColorScheme;
 
 import java.io.PrintWriter;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -79,6 +80,11 @@ public class ThemeStatePair {
     private ColorScheme mDarkScheme;
     @GuardedBy("mLock")
     private ColorScheme mLightScheme;
+    // Schemes of the second seed of the color settings, null when there is none
+    @GuardedBy("mLock")
+    private ColorScheme mSecondaryDarkScheme;
+    @GuardedBy("mLock")
+    private ColorScheme mSecondaryLightScheme;
 
     /**
      * Constructs a new ThemeStatePair object.
@@ -91,7 +97,6 @@ public class ThemeStatePair {
      * @param blackTheme  Whether the user's dark theme initially uses pure black surfaces.
      * @param environment The system-wide theme environment.
      */
-    @SuppressLint("WrongConstant")
     ThemeStatePair(
             int userId,
             boolean isSetup,
@@ -100,21 +105,76 @@ public class ThemeStatePair {
             @ThemeStyle.Type Integer style,
             boolean blackTheme,
             ThemeEnvironment environment) {
+        this(userId, isSetup, seedColors, contrast, style, blackTheme, ThemeColorTweaks.NONE,
+                environment);
+    }
+
+    /**
+     * Constructs a new ThemeStatePair object.
+     *
+     * @param userId      The ID of the user associated with this state pair.
+     * @param isSetup     Indicates whether the user has completed setup.
+     * @param seedColors  The initial seed colors for the user's theme.
+     * @param contrast    The initial contrast value for the user's theme.
+     * @param style       The initial style for the user's theme.
+     * @param blackTheme  Whether the user's dark theme initially uses pure black surfaces.
+     * @param colorTweaks The initial monet customizations of the color settings.
+     * @param environment The system-wide theme environment.
+     */
+    @SuppressLint("WrongConstant")
+    ThemeStatePair(
+            int userId,
+            boolean isSetup,
+            ThemeSeeds seedColors,
+            float contrast,
+            @ThemeStyle.Type Integer style,
+            boolean blackTheme,
+            ThemeColorTweaks colorTweaks,
+            ThemeEnvironment environment) {
 
         this.userId = userId;
         this.mEnvironment = environment;
 
         ThemeState initialState = new ThemeState(userId, isSetup, seedColors, contrast, style,
-                blackTheme, Collections.unmodifiableSet(new HashSet<>()), 0);
+                blackTheme, colorTweaks, Collections.unmodifiableSet(new HashSet<>()), 0);
 
-        List<Integer> seedArgb = toArgbList(seedColors.getAllSeeds());
-        mDarkScheme = new ColorScheme(seedArgb, true, style, contrast,
-                environment.getConfig().specVersion(), environment.getConfig().platform());
-        mLightScheme = new ColorScheme(seedArgb, false, style, contrast,
-                environment.getConfig().specVersion(), environment.getConfig().platform());
+        ColorScheme[] schemes = createSchemes(initialState);
+        mLightScheme = schemes[0];
+        mDarkScheme = schemes[1];
+        mSecondaryLightScheme = schemes[2];
+        mSecondaryDarkScheme = schemes[3];
 
         mPending = initialState;
         mCurrent = initialState;
+    }
+
+    /**
+     * Builds the light, dark, secondary light and secondary dark schemes of a state. The
+     * secondary ones are null unless the color settings set a second seed.
+     */
+    private ColorScheme[] createSchemes(ThemeState state) {
+        final ThemeColorTweaks tweaks = state.colorTweaks();
+        final int style = tweaks.schemeStyle(state.style());
+        final float contrast = tweaks.schemeContrast(state.contrast());
+        final ThemeConfig config = mEnvironment.getConfig();
+
+        List<Integer> seedArgb = new ArrayList<>(toArgbList(state.seeds().getAllSeeds()));
+        if (!seedArgb.isEmpty()) {
+            seedArgb.set(0, tweaks.primarySeed(seedArgb.get(0)));
+        }
+
+        ColorScheme[] schemes = new ColorScheme[4];
+        schemes[0] = new ColorScheme(seedArgb, false, style, contrast, config.specVersion(),
+                config.platform());
+        schemes[1] = new ColorScheme(seedArgb, true, style, contrast, config.specVersion(),
+                config.platform());
+        if (tweaks.secondarySeed() != null) {
+            schemes[2] = new ColorScheme(tweaks.secondarySeed(), false, style, contrast,
+                    config.specVersion(), config.platform());
+            schemes[3] = new ColorScheme(tweaks.secondarySeed(), true, style, contrast,
+                    config.specVersion(), config.platform());
+        }
+        return schemes;
     }
 
     /**
@@ -167,6 +227,17 @@ public class ThemeStatePair {
     void applyBlackTheme(boolean newBlackTheme) {
         synchronized (mLock) {
             mPending = mPending.withBlackTheme(newBlackTheme);
+        }
+    }
+
+    /**
+     * Applies the monet customizations of the color settings to the pending theme state.
+     *
+     * @param newColorTweaks The customizations to apply.
+     */
+    void applyColorTweaks(ThemeColorTweaks newColorTweaks) {
+        synchronized (mLock) {
+            mPending = mPending.withColorTweaks(newColorTweaks);
         }
     }
 
@@ -325,6 +396,35 @@ public class ThemeStatePair {
     }
 
     /**
+     * Returns the current dark color scheme of the second seed, or null if there is none.
+     */
+    @Nullable
+    ColorScheme getSecondaryDarkScheme() {
+        synchronized (mLock) {
+            return mSecondaryDarkScheme;
+        }
+    }
+
+    /**
+     * Returns the current light color scheme of the second seed, or null if there is none.
+     */
+    @Nullable
+    ColorScheme getSecondaryLightScheme() {
+        synchronized (mLock) {
+            return mSecondaryLightScheme;
+        }
+    }
+
+    /**
+     * Returns the monet customizations of the currently applied state.
+     */
+    ThemeColorTweaks getColorTweaks() {
+        synchronized (mLock) {
+            return mCurrent.colorTweaks();
+        }
+    }
+
+    /**
      * Commits the pending state to the current state, generating new ColorSchemes if necessary.
      * Returns a snapshot of the state needed to apply overlays, allowing the actual
      * application to happen outside the lock.
@@ -342,21 +442,14 @@ public class ThemeStatePair {
             if (!shouldUpdateOverlaysLocked() && !forceContentChange) {
                 mCurrent = mPending;
                 return new OverlaySnapshot(userId, mPending.childProfiles(), mLightScheme,
-                        mDarkScheme, mPending.blackTheme(), /*contentChanged*/ false);
+                        mDarkScheme, mSecondaryLightScheme, mSecondaryDarkScheme,
+                        mPending.blackTheme(), mPending.colorTweaks(), /*contentChanged*/ false);
             }
             stateToCommit = mPending;
         }
 
         Trace.traceBegin(Trace.TRACE_TAG_SYSTEM_SERVER, "ThemeManager: Monet Calculation");
-        List<Integer> seedArgb = toArgbList(stateToCommit.seeds().getAllSeeds());
-        ColorScheme newDarkScheme = new ColorScheme(seedArgb, true,
-                stateToCommit.style(), stateToCommit.contrast(),
-                mEnvironment.getConfig().specVersion(),
-                mEnvironment.getConfig().platform());
-        ColorScheme newLightScheme = new ColorScheme(seedArgb, false,
-                stateToCommit.style(), stateToCommit.contrast(),
-                mEnvironment.getConfig().specVersion(),
-                mEnvironment.getConfig().platform());
+        ColorScheme[] schemes = createSchemes(stateToCommit);
         Trace.traceEnd(Trace.TRACE_TAG_SYSTEM_SERVER);
 
         synchronized (mLock) {
@@ -368,13 +461,16 @@ public class ThemeStatePair {
                 return null;
             }
 
-            mDarkScheme = newDarkScheme;
-            mLightScheme = newLightScheme;
+            mLightScheme = schemes[0];
+            mDarkScheme = schemes[1];
+            mSecondaryLightScheme = schemes[2];
+            mSecondaryDarkScheme = schemes[3];
             Slog.d(TAG, "User " + userId + " generating new overlays");
             mCurrent = stateToCommit;
 
             return new OverlaySnapshot(userId, mCurrent.childProfiles(), mLightScheme, mDarkScheme,
-                    mCurrent.blackTheme(), /*contentChanged*/ true);
+                    mSecondaryLightScheme, mSecondaryDarkScheme, mCurrent.blackTheme(),
+                    mCurrent.colorTweaks(), /*contentChanged*/ true);
         }
     }
 
@@ -402,12 +498,14 @@ public class ThemeStatePair {
             return false;
         }
 
-        // Checks if overlay related state attributes (contrast, seedColor, Style and black theme)
-        // are different. Only in this case we must regenerate a new Overlay
+        // Checks if overlay related state attributes (contrast, seedColor, Style, black theme and
+        // the monet customizations) are different. Only in this case we must regenerate a new
+        // Overlay
         if (Objects.equals(mCurrent.seeds(), mPending.seeds())
                 && mCurrent.contrast() == mPending.contrast()
                 && mCurrent.style() == mPending.style()
-                && mCurrent.blackTheme() == mPending.blackTheme()) {
+                && mCurrent.blackTheme() == mPending.blackTheme()
+                && Objects.equals(mCurrent.colorTweaks(), mPending.colorTweaks())) {
             Slog.d(TAG, "User " + userId + " state updated, but new overlay was not necessary");
             return false;
         }
@@ -466,7 +564,14 @@ public class ThemeStatePair {
      * Immutable snapshot of the data required to apply overlays.
      */
     record OverlaySnapshot(int userId, Set<Integer> profiles, ColorScheme lightScheme,
-                           ColorScheme darkScheme, boolean blackTheme, boolean contentChanged) {
+                           ColorScheme darkScheme, @Nullable ColorScheme secondaryLightScheme,
+                           @Nullable ColorScheme secondaryDarkScheme, boolean blackTheme,
+                           ThemeColorTweaks colorTweaks, boolean contentChanged) {
+        OverlaySnapshot(int userId, Set<Integer> profiles, ColorScheme lightScheme,
+                ColorScheme darkScheme, boolean blackTheme, boolean contentChanged) {
+            this(userId, profiles, lightScheme, darkScheme, null, null, blackTheme,
+                    ThemeColorTweaks.NONE, contentChanged);
+        }
     }
 
     @Override

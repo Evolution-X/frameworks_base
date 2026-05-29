@@ -211,6 +211,24 @@ public class ThemeStateManager {
     }
 
     /**
+     * Called when the monet customizations of the color settings change.
+     *
+     * @param userId      The ID of the user updating the theme.
+     * @param colorTweaks The new customizations.
+     */
+    @VisibleForTesting(visibility = VisibleForTesting.Visibility.PACKAGE)
+    public void onColorTweaksChange(int userId, ThemeColorTweaks colorTweaks) {
+        ThemeStatePair statePair = getState(userId);
+
+        if (statePair.areUpdatesDeferredOnLock()) {
+            Slog.d(TAG, "User explicitly changed color customizations, clearing deferral.");
+            statePair.setDeferUpdatesOnLock(false);
+        }
+        statePair.applyColorTweaks(colorTweaks);
+        reevaluateSystemTheme();
+    }
+
+    /**
      * Called when the setup process is completed for a user.
      *
      * @param userId The ID of the user who completed setup.
@@ -270,6 +288,19 @@ public class ThemeStateManager {
     @VisibleForTesting(visibility = VisibleForTesting.Visibility.PACKAGE)
     public void onUserLoad(int userId, boolean isSetup, ThemeSeeds seedColors, float contrast,
             @ThemeStyle.Type Integer style, boolean blackTheme) {
+        onUserLoad(userId, isSetup, seedColors, contrast, style, blackTheme,
+                ThemeColorTweaks.NONE);
+    }
+
+    /**
+     * Called when a user is loaded (e.g. at boot or when created).
+     *
+     * @param colorTweaks The initial monet customizations of the color settings.
+     * @see #onUserLoad(int, boolean, ThemeSeeds, float, Integer, boolean)
+     */
+    @VisibleForTesting(visibility = VisibleForTesting.Visibility.PACKAGE)
+    public void onUserLoad(int userId, boolean isSetup, ThemeSeeds seedColors, float contrast,
+            @ThemeStyle.Type Integer style, boolean blackTheme, ThemeColorTweaks colorTweaks) {
         synchronized (mLock) {
             Integer parentId = mEnvironment.parentOf(userId);
 
@@ -291,7 +322,7 @@ public class ThemeStateManager {
                 // CASE 3: userId is a new user
                 Slog.d(TAG, "New user " + userId + " loaded.");
                 ThemeStatePair newState = new ThemeStatePair(userId, isSetup, seedColors, contrast,
-                        style, blackTheme, mEnvironment);
+                        style, blackTheme, colorTweaks, mEnvironment);
                 int[] profiles = mEnvironment.getProfileIds(userId);
 
                 for (int profileId : profiles) {
@@ -318,8 +349,27 @@ public class ThemeStateManager {
     @VisibleForTesting(visibility = VisibleForTesting.Visibility.PACKAGE)
     public void onUserStart(UserHandle userHandle, boolean isSetup, ThemeSeeds seedColors,
             float contrast, @ThemeStyle.Type Integer style, boolean blackTheme) {
+        onUserStart(userHandle, isSetup, seedColors, contrast, style, blackTheme,
+                ThemeColorTweaks.NONE);
+    }
+
+    /**
+     * Called when a user starts (logs in or unlocks their profile).
+     *
+     * @param colorTweaks The initial monet customizations of the color settings.
+     * @see #onUserStart(UserHandle, boolean, ThemeSeeds, float, Integer, boolean)
+     */
+    @VisibleForTesting(visibility = VisibleForTesting.Visibility.PACKAGE)
+    public void onUserStart(UserHandle userHandle, boolean isSetup, ThemeSeeds seedColors,
+            float contrast, @ThemeStyle.Type Integer style, boolean blackTheme,
+            ThemeColorTweaks colorTweaks) {
         // Ensure state is loaded. This is idempotent.
-        onUserLoad(userHandle.getIdentifier(), isSetup, seedColors, contrast, style, blackTheme);
+        onUserLoad(userHandle.getIdentifier(), isSetup, seedColors, contrast, style, blackTheme,
+                colorTweaks);
+        if (hasState(userHandle.getIdentifier())) {
+            // The state may already exist from an earlier start; keep its customizations current.
+            getState(userHandle.getIdentifier()).applyColorTweaks(colorTweaks);
+        }
         reevaluateSystemTheme();
     }
 
@@ -369,7 +419,9 @@ public class ThemeStateManager {
         for (ThemeStatePair statePair : getPairsSnapshot()) {
             Slog.d(TAG, "Evaluating user state: " + statePair);
             boolean colorsMatch = mThemeOverlayHelper.isColorSchemeApplied(mContext,
-                    statePair.userId, statePair.getDarkScheme(), statePair.getLightScheme());
+                    statePair.userId, statePair.getDarkScheme(), statePair.getLightScheme(),
+                    statePair.getSecondaryDarkScheme(), statePair.getSecondaryLightScheme(),
+                    statePair.getColorTweaks());
             boolean overlayEnabled = mThemeOverlayHelper.isOverlayEnabled(statePair.userId);
 
             if (!colorsMatch || !overlayEnabled || isPaletteOutdated) {
@@ -462,7 +514,10 @@ public class ThemeStateManager {
                         overlaySnapshot.profiles(),
                         overlaySnapshot.darkScheme(),
                         overlaySnapshot.darkScheme(),
+                        overlaySnapshot.secondaryDarkScheme(),
+                        overlaySnapshot.secondaryDarkScheme(),
                         overlaySnapshot.blackTheme(),
+                        overlaySnapshot.colorTweaks(),
                         overlaySnapshot.contentChanged()
                 );
             }
@@ -479,7 +534,9 @@ public class ThemeStateManager {
             boolean shouldRegister = overlaySnapshot.contentChanged()
                     || !mThemeOverlayHelper.isOverlayRegistered(statePair.userId)
                     || !mThemeOverlayHelper.isColorSchemeApplied(mContext, statePair.userId,
-                    statePair.getDarkScheme(), statePair.getLightScheme());
+                    statePair.getDarkScheme(), statePair.getLightScheme(),
+                    statePair.getSecondaryDarkScheme(), statePair.getSecondaryLightScheme(),
+                    statePair.getColorTweaks());
 
             try {
                 mThemeOverlayHelper.applyCurrentStateOverlays(

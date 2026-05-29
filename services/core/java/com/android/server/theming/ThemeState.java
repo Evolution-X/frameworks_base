@@ -45,6 +45,7 @@ import java.util.Set;
  * @param contrast      The user-selected contrast level.
  * @param style         The theme style, e.g., TONAL_SPOT, VIBRANT.
  * @param blackTheme    {@code true} if the dark theme uses pure black surfaces.
+ * @param colorTweaks   The monet customizations of the color settings.
  * @param childProfiles A set of user IDs for associated profiles.
  * @param timeStamp     A timestamp also used to force updates.
  */
@@ -57,16 +58,25 @@ public record ThemeState(
         float contrast,
         int style,
         boolean blackTheme,
+        ThemeColorTweaks colorTweaks,
         Set<Integer> childProfiles,
         long timeStamp
 ) {
     ThemeState(int userId, boolean isSetup, ThemeSeeds seeds, float contrast,
-            @ThemeStyle.Type Integer style, boolean blackTheme, Set<Integer> childProfiles,
-            long timeStamp) {
+            @ThemeStyle.Type Integer style, boolean blackTheme, ThemeColorTweaks colorTweaks,
+            Set<Integer> childProfiles, long timeStamp) {
         this(userId, isSetup, seeds == null ? ThemeSeeds.of() : seeds,
                 contrast, style == null ? 0 : style, blackTheme,
+                colorTweaks == null ? ThemeColorTweaks.NONE : colorTweaks,
                 Collections.unmodifiableSet(new HashSet<>(childProfiles)),
                 timeStamp); // Delegates to canonical
+    }
+
+    ThemeState(int userId, boolean isSetup, ThemeSeeds seeds, float contrast,
+            @ThemeStyle.Type Integer style, boolean blackTheme, Set<Integer> childProfiles,
+            long timeStamp) {
+        this(userId, isSetup, seeds, contrast, style, blackTheme, ThemeColorTweaks.NONE,
+                childProfiles, timeStamp);
     }
 
     ThemeState withSeedColors(ThemeSeeds newSeedColors) {
@@ -81,6 +91,7 @@ public record ThemeState(
                 contrast,
                 style,
                 blackTheme,
+                colorTweaks,
                 childProfiles,
                 timeStamp
         );
@@ -98,6 +109,7 @@ public record ThemeState(
                 contrast,
                 newStyle,
                 blackTheme,
+                colorTweaks,
                 childProfiles,
                 timeStamp
         );
@@ -115,6 +127,7 @@ public record ThemeState(
                 newContrast,
                 style,
                 blackTheme,
+                colorTweaks,
                 childProfiles,
                 timeStamp
         );
@@ -132,6 +145,25 @@ public record ThemeState(
                 contrast,
                 style,
                 newBlackTheme,
+                colorTweaks,
+                childProfiles,
+                timeStamp
+        );
+    }
+
+    ThemeState withColorTweaks(ThemeColorTweaks newColorTweaks) {
+        if (Objects.equals(colorTweaks, newColorTweaks)) {
+            return this;
+        }
+
+        return new ThemeState(
+                userId,
+                isSetup,
+                seeds,
+                contrast,
+                style,
+                blackTheme,
+                newColorTweaks,
                 childProfiles,
                 timeStamp
         );
@@ -152,6 +184,7 @@ public record ThemeState(
                 contrast,
                 style,
                 blackTheme,
+                colorTweaks,
                 newChildProfiles,
                 timeStamp
         );
@@ -169,6 +202,7 @@ public record ThemeState(
                 contrast,
                 style,
                 blackTheme,
+                colorTweaks,
                 childProfiles,
                 timeStamp
         );
@@ -189,6 +223,7 @@ public record ThemeState(
                 contrast,
                 style,
                 blackTheme,
+                colorTweaks,
                 Collections.unmodifiableSet(newChildProfiles),
                 timeStamp
         );
@@ -203,6 +238,7 @@ public record ThemeState(
                 contrast,
                 style,
                 blackTheme,
+                colorTweaks,
                 childProfiles,
                 System.currentTimeMillis()
         );
@@ -213,6 +249,7 @@ public record ThemeState(
         return "{" + "\"userId\":" + userId + "," + "\"isSetup\":" + isSetup + "," + "\"seeds\":"
                 + seeds + "," + "\"contrast\":" + contrast + "," + "\"style\":\""
                 + ThemeStyle.toString(style) + "\"," + "\"blackTheme\":" + blackTheme + ","
+                + "\"colorTweaks\":\"" + colorTweaks + "\","
                 + "\"childProfiles\":" + childProfiles + "," + "\"timeStamp\":" + timeStamp + "}";
     }
 
@@ -227,6 +264,7 @@ public record ThemeState(
         pw.println(prefix + "contrast: " + contrast);
         pw.println(prefix + "style: " + ThemeStyle.toString(style));
         pw.println(prefix + "blackTheme: " + blackTheme);
+        pw.println(prefix + "colorTweaks: " + colorTweaks);
         pw.println(prefix + "childProfiles: " + childProfiles);
         pw.println(prefix + "timeStamp: " + timeStamp);
     }

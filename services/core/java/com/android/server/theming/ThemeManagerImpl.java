@@ -628,7 +628,8 @@ public class ThemeManagerImpl implements ThemeManagerInternal, ThemeEventDispatc
 
         mStateManager.onUserStart(UserHandle.of(userId), isSetup,
                 ThemeSeeds.of(userSettings.seedColors()), contrast, userSettings.themeStyle(),
-                mThemeSettingsManager.isBlackThemeEnabled(userId, resolver));
+                mThemeSettingsManager.isBlackThemeEnabled(userId, resolver),
+                mThemeSettingsManager.getColorTweaks(userId, resolver));
     }
 
     /**
@@ -653,6 +654,8 @@ public class ThemeManagerImpl implements ThemeManagerInternal, ThemeEventDispatc
 
         mStateManager.onSeedColorChange(userId, ThemeSeeds.of(userSettings.seedColors()), true);
         mStateManager.onStyleChange(userId, userSettings.themeStyle());
+        mStateManager.onColorTweaksChange(userId,
+                mThemeSettingsManager.getColorTweaks(userId, resolver));
         notifySettingsChange(userId, oldSettings, userSettings);
     }
 
