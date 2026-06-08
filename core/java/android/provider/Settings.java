@@ -8086,6 +8086,20 @@ public final class Settings {
         public static final String QS_BRIGHTNESS_SLIDER_SHAPE = "qs_brightness_slider_shape";
 
         /**
+         * Whether and where to show the volume slider in the QS panel
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String QS_SHOW_VOLUME_SLIDER = "qs_show_volume_slider";
+
+        /**
+         * Whether to show the ringer mode button next to the QS volume slider
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String QS_SHOW_RINGER_MODE = "qs_show_ringer_mode";
+
+        /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
          *

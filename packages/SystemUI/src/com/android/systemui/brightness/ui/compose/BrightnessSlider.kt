@@ -37,6 +37,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -308,7 +309,7 @@ fun BrightnessSlider(
     }
 }
 
-private fun sliderTrackCorner(shapeMode: Int): Dp =
+internal fun sliderTrackCorner(shapeMode: Int): Dp =
     when (shapeMode) {
         1 -> 24.dp // Circle
         2 -> 12.dp // Rounded square
@@ -317,7 +318,7 @@ private fun sliderTrackCorner(shapeMode: Int): Dp =
     }
 
 @Composable
-private fun rememberSliderShapeMode(): Int {
+internal fun rememberSliderShapeMode(): Int {
     val context = LocalContext.current
     val contentResolver = context.contentResolver
 
@@ -371,9 +372,15 @@ fun BrightnessSliderContainer(
     containerColors: ContainerColors,
     dimensions: BrightnessSliderDimensions = BrightnessSliderDimensions.Default,
     drawSliderBackground: Boolean = true,
+    allowVolumeSlider: Boolean = false,
 ) {
+    val volumeSliderSetting by rememberVolumeSliderMode()
+    val volumeSliderMode = if (allowVolumeSlider) volumeSliderSetting else VolumeSliderMode.OFF
+
     val gamma = viewModel.currentBrightness.value
-    if (gamma == BrightnessSliderViewModel.initialValue.value) { // Ignore initial negative value.
+    // Ignore initial negative value.
+    val brightnessReady = gamma != BrightnessSliderViewModel.initialValue.value
+    if (!brightnessReady && volumeSliderMode == VolumeSliderMode.OFF) {
         return
     }
     val context = LocalContext.current
@@ -387,8 +394,9 @@ fun BrightnessSliderContainer(
     var dragging by remember { mutableStateOf(false) }
     var enabled by remember { mutableStateOf(false) }
 
+    val shapeMode = rememberSliderShapeMode()
     val backgroundRoundedCorner: Dp =
-        when (rememberSliderShapeMode()) {
+        when (shapeMode) {
             1 -> 50.dp // Circle
             2 -> 24.dp // Rounded square
             3 -> 0.dp // Square
@@ -417,13 +425,7 @@ fun BrightnessSliderContainer(
         )
 
     val isRestricted = restriction is PolicyRestriction.Restricted
-    Box(
-        modifier =
-            modifier
-                .padding(vertical = { dimensions.verticalPadding.roundToPx() })
-                .fillMaxWidth()
-                .sysuiResTag("brightness_slider")
-    ) {
+    val brightnessSlider: @Composable () -> Unit = {
         // TODO(b/507561771): The M3 focus ring config will be removed after the flag is enabled
         CompositionLocalProvider(
             LocalRippleThemeConfiguration provides InsetFocusRingRippleThemeConfiguration
@@ -487,6 +489,63 @@ fun BrightnessSliderContainer(
                 },
                 dimensions = dimensions,
             )
+        }
+    }
+
+    val volumeSlider: @Composable () -> Unit = {
+        CompositionLocalProvider(
+            LocalRippleThemeConfiguration provides InsetFocusRingRippleThemeConfiguration
+        ) {
+            QsVolumeSlider(
+                hapticsViewModelFactory = viewModel.hapticsViewModelFactory,
+                trackCornerSize = sliderTrackCorner(shapeMode),
+                modifier =
+                    // The volume slider is never mirrored, so it keeps the idle container color.
+                    Modifier.thenIf(drawSliderBackground) {
+                            Modifier.sliderBackground(
+                                DpSize(
+                                    dimensions.backgroundFrameWidth,
+                                    dimensions.backgroundFrameHeight,
+                                ),
+                                backgroundRoundedCorner,
+                                containerColors.idleColor,
+                            )
+                        }
+                        .fillMaxWidth(),
+                dimensions = dimensions,
+            )
+        }
+    }
+
+    Box(
+        modifier =
+            modifier
+                .padding(vertical = { dimensions.verticalPadding.roundToPx() })
+                .fillMaxWidth()
+                .sysuiResTag("brightness_slider")
+    ) {
+        when {
+            volumeSliderMode == VolumeSliderMode.OFF -> brightnessSlider()
+
+            !brightnessReady || volumeSliderMode == VolumeSliderMode.VOLUME_ONLY -> volumeSlider()
+
+            volumeSliderMode == VolumeSliderMode.BELOW ->
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    brightnessSlider()
+                    // Leave room for both background frames plus a small gap.
+                    Spacer(modifier = Modifier.height(dimensions.backgroundFrameHeight * 2 + 4.dp))
+                    volumeSlider()
+                }
+
+            else ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Box(modifier = Modifier.weight(1f)) { brightnessSlider() }
+                    Spacer(modifier = Modifier.width(dimensions.backgroundFrameWidth * 2 + 4.dp))
+                    Box(modifier = Modifier.weight(1f)) { volumeSlider() }
+                }
         }
     }
 }

@@ -110,6 +110,7 @@ fun ContentScope.QuickSettingsContent(
                                     .thenIf(!isBrightnessSliderInteractable) {
                                         Modifier.gesturesDisabled()
                                     },
+                            allowVolumeSlider = true,
                         )
                     }
                 }

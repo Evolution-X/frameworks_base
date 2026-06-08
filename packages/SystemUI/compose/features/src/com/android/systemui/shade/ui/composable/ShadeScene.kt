@@ -676,7 +676,16 @@ private fun ContentScope.SingleShade(
                                 // Shared with the QS slider so that it morphs with the shade.
                                 Element(
                                     key = QuickSettings.Elements.BrightnessSlider,
-                                    modifier = Modifier,
+                                    // Like the tiles, not visible behind the notifications.
+                                    modifier =
+                                        Modifier.drawPunchHole {
+                                            notificationsPlaceholderViewModel
+                                                .singleShadeRoundedRect(
+                                                    with(density) {
+                                                        animatedScrimCornerRadius.toPx()
+                                                    }
+                                                )
+                                        },
                                 ) {
                                     Box(
                                         Modifier.systemGestureExclusionInShade(
@@ -693,6 +702,7 @@ private fun ContentScope.SingleShade(
                                                     ContainerColors.defaultContainerColor,
                                                 ),
                                             modifier = Modifier.fillMaxWidth(),
+                                            allowVolumeSlider = true,
                                         )
                                     }
                                 }
