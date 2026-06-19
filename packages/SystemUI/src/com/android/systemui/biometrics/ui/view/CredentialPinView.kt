@@ -1,3 +1,4 @@
+
 /*
  * Copyright (C) 2025 The Android Open Source Project
  *
@@ -16,6 +17,7 @@
 
 package com.android.systemui.biometrics.ui.view
 
+import android.app.admin.DevicePolicyManager.MAX_PASSWORD_LENGTH
 import android.content.Context
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
@@ -92,7 +94,7 @@ fun CredentialPinView(
                 .onPreviewKeyEvent { event ->
                     val digit = event.getDigitClicked()
                     if (digit != null) {
-                        if (pinText.length < 16) {
+                        if (pinText.length < MAX_PASSWORD_LENGTH) {
                             view.notifyPinTextChanged(
                                 accessibilityManager = accessibilityManager,
                                 previousLength = pinText.length,
@@ -138,7 +140,7 @@ fun CredentialPinView(
 
         CredentialPinPad(
             onDigitClick = { digit ->
-                if (pinText.length < 16) {
+                if (pinText.length < MAX_PASSWORD_LENGTH) {
                     view.notifyPinTextChanged(
                         accessibilityManager = accessibilityManager,
                         previousLength = pinText.length,
