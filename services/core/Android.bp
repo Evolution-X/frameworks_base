@@ -255,6 +255,7 @@ java_library_static {
         ":android.hardware.tv.mediaquality-V3-java-source",
         ":android.security.authorization-java-source",
         ":android.security.metrics-java-source",
+        ":ax_sandbox_server_sources",
         ":services.core-aidl-sources",
         ":services.core-sources",
         ":services.core-changelogging",

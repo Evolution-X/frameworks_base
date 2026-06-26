@@ -1929,6 +1929,10 @@ public class ActivityTaskSupervisor implements RecentTasks.Callbacks, OnRoleHold
             }
             mBalController.checkActivityAllowedToClearTask(
                             task, callingUid, callingPid, callerActivityClassName);
+            final AxSandboxService sandboxService = AxSandboxService.get();
+            if (sandboxService != null) {
+                sandboxService.removeTask(task, reason);
+            }
             final GameSpaceService gameSpaceService =
                     LocalServices.getService(GameSpaceService.class);
             if (gameSpaceService != null) {
@@ -3083,6 +3087,9 @@ public class ActivityTaskSupervisor implements RecentTasks.Callbacks, OnRoleHold
                     // Don't move home forward if task is in multi window mode
                     moveHomeTaskForward = false;
                 }
+
+                AxSandboxService.get().clearUnlockedApp();
+                AxSandboxService.get().lockTopApp(task, "startActivityFromRecents");
 
                 if (moveHomeTaskForward) {
                     // We always want to return to the home activity instead of the recents

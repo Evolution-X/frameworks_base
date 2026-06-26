@@ -446,6 +446,12 @@ public class TaskInfo {
     public boolean parentTaskHasNoContent = false;
 
     /**
+     * @hide
+     */
+    @android.annotation.Hide
+    public boolean isTopAppLocked;
+
+    /**
      * The top activity's main window frame if it doesn't match the top activity bounds.
      * {@code null}, otherwise.
      */
@@ -759,6 +765,7 @@ public class TaskInfo {
         parentTaskHasNoContent = source.readBoolean();
         topActivityMainWindowFrame = source.readTypedObject(Rect.CREATOR);
         isInteractive = source.readBoolean();
+        isTopAppLocked = source.readBoolean();
     }
 
     /**
@@ -822,6 +829,7 @@ public class TaskInfo {
         dest.writeBoolean(parentTaskHasNoContent);
         dest.writeTypedObject(topActivityMainWindowFrame, flags);
         dest.writeBoolean(isInteractive);
+        dest.writeBoolean(isTopAppLocked);
     }
 
     @Override
@@ -876,6 +884,7 @@ public class TaskInfo {
                 + topActivityRequestOpenInBrowserEducationTimestamp
                 + " appCompatTaskInfo=" + appCompatTaskInfo
                 + " topActivityMainWindowFrame=" + topActivityMainWindowFrame
+                + " isTopAppLocked=" + isTopAppLocked
                 + "}";
     }
 }
