@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     Copyright (C) 2026 VoltageOS
+
+     Licensed under the Apache License, Version 2.0 (the "License");
+     you may not use this file except in compliance with the License.
+     You may obtain a copy of the License at
+
+          http://www.apache.org/licenses/LICENSE-2.0
+
+     Unless required by applicable law or agreed to in writing, software
+     distributed under the License is distributed on an "AS IS" BASIS,
+     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     See the License for the specific language governing permissions and
+     limitations under the License.
+-->
+<resources>
+    <string name="app_name">App Data Backup</string>
+    <string name="tab_apps">Apps</string>
+    <string name="tab_backups">Backups</string>
+    <string name="navigate_back">Navigate back</string>
+    <string name="refresh">Refresh</string>
+    <string name="retry">Try again</string>
+    <string name="cancel">Cancel</string>
+    <string name="restore">Restore</string>
+    <string name="verify">Verify</string>
+    <string name="delete">Delete</string>
+    <string name="action_back_up">Back up</string>
+    <string name="action_select_all">Select all</string>
+    <string name="action_select_results">Select results</string>
+    <string name="action_clear">Clear selection</string>
+    <string name="choose_apps">Choose apps</string>
+    <string name="swift_import">Import Swift backup</string>
+    <string name="swift_export">Export to Swift</string>
+    <string name="swift_choose_folder">Choose folder</string>
+    <string name="swift_select_version">Select the folder for one app and one backup version, containing its .app, .dat, and companion files.</string>
+    <string name="swift_import_help">Choose one app’s backup version folder from Swift Backup. Guest backups without a custom password and unencrypted backups are supported. Permissions and special settings are not imported. After import, select Restore in your library.</string>
+    <string name="swift_export_help">Choose the local folder inside your Swift Backup storage. A new app backup version will be created for Swift’s guest mode. Exported files have no password protection. Permissions and special settings are not exported.</string>
+    <string name="swift_import_complete">Swift backup imported. Select Restore to restore the app.</string>
+    <string name="swift_choose_file">Choose file</string>
+    <string name="swift_system_import_complete">Swift backup imported. Select Restore in your library.</string>
+    <string name="swift_system_import_help">Choose a call log (.cls), message (.msg), or Wi-Fi (.wfi) file for the selected category. Guest backups and unencrypted backups are supported, including SBA and unencrypted ZIP containers. Account-bound backups, custom passwords, encrypted ZIP/7z containers, enterprise Wi-Fi, WEP, mixed Wi-Fi security modes, and pending MMS downloads or delivery reports are not supported. Incomplete or unsupported MMS are skipped and reported; complete messages are still imported. SMS/MMS backup and restore require the device owner user. Imported backups have no passphrase protection. Import adds a backup to your library; select Restore to apply it.</string>
+    <string name="swift_export_complete">Export complete. Refresh local backups in Swift Backup using guest mode.</string>
+
+    <string name="backup_headline">Keep what matters</string>
+    <string name="backup_subheadline">Save your apps, messages, call history, and Wi-Fi networks.</string>
+    <string name="system_data">System data</string>
+    <string name="system_calls">Call logs</string>
+    <string name="system_messages">Messages</string>
+    <string name="system_wifi">Wi-Fi</string>
+    <string name="system_calls_help">Call history for the current user. Voicemail recordings are excluded.</string>
+    <string name="system_messages_help">SMS and downloaded MMS, including attachments and drafts, for the device owner user. Pending MMS downloads, delivery reports, RCS, and chat app messages are excluded.</string>
+    <string name="system_wifi_help">Saved networks and passwords supported by Android backup. Enterprise and Passpoint networks are excluded.</string>
+    <string name="system_retention_label">Versions to keep for this category</string>
+    <string name="system_backup_title">Backing up system data</string>
+    <string name="system_restore_title">Restoring system data</string>
+    <string name="system_restore_complete">System data restored. Existing records were kept.</string>
+    <string name="system_restore_message">Merge the saved records with the current user’s data and skip duplicates. Messages waiting to send are restored as failed messages or drafts. If you cancel, records already restored will remain.</string>
+    <string name="system_wifi_restore_message">Restore saved Wi-Fi networks and passwords for the current user. Android backups may update matching saved networks; Swift imports keep existing networks. Android applies its Wi-Fi restore asynchronously. Check saved networks afterward.</string>
+    <string name="library_headline">Your backups</string>
+    <string name="library_subheadline">Everything you saved, ready to restore.</string>
+    <string name="selection_label">READY TO BACK UP</string>
+    <string name="summary_empty_count">Choose your apps</string>
+    <string name="summary_empty_size">Choose the apps you want to keep.</string>
+    <string name="summary_size">About %1$s selected</string>
+    <string name="library_summary_label">SAVED ON THIS DEVICE</string>
+    <string name="library_summary_size">%1$s in your backup library</string>
+    <string name="search_apps">Search apps</string>
+    <string name="search_backups">Search backups</string>
+    <string name="clear_search">Clear search</string>
+    <string name="app_size_version">%1$s · v%2$s</string>
+    <string name="backup_version">v%1$s</string>
+    <string name="size_unknown">Size unavailable</string>
+    <string name="backup_incomplete">Incomplete</string>
+    <string name="show_contents">Backup contents</string>
+    <string name="hide_contents">Hide contents</string>
+    <string name="delete_named_backup">Delete backup of %1$s</string>
+    <plurals name="app_count">
+        <item quantity="one">%d app</item>
+        <item quantity="other">%d apps</item>
+    </plurals>
+    <plurals name="selected_count">
+        <item quantity="one">%d app selected</item>
+        <item quantity="other">%d apps selected</item>
+    </plurals>
+    <plurals name="backup_count">
+        <item quantity="one">%d backup</item>
+        <item quantity="other">%d backups</item>
+    </plurals>
+    <plurals name="backup_action_count">
+        <item quantity="one">Back up %d app</item>
+        <item quantity="other">Back up %d apps</item>
+    </plurals>
+
+    <string name="loading_apps">Finding your apps…</string>
+    <string name="loading_backups">Opening your library…</string>
+    <string name="load_failed_title">Could not load your library</string>
+    <string name="load_failed_message">Refresh to try loading your apps and backups again.</string>
+    <string name="no_apps_title">No apps to back up</string>
+    <string name="no_apps_message">Apps available for backup will appear here.</string>
+    <string name="no_backups_title">No backups yet</string>
+    <string name="no_backups_message">Back up your first app and it will appear here, ready whenever you need it.</string>
+    <string name="no_results_title">No matches yet</string>
+    <string name="no_results_message">Try another app name or package name.</string>
+
+    <string name="backup_options_title">Make a backup</string>
+    <string name="section_include">What to include</string>
+    <string name="comp_apk">App (APK)</string>
+    <string name="comp_app_data">App data</string>
+    <string name="comp_de_data">Protected data</string>
+    <string name="comp_external">External files</string>
+    <string name="select_one_component">Select at least one component.</string>
+    <string name="components_helper">App permissions and settings are included automatically.</string>
+    <string name="chip_exclude_cache">Skip cache</string>
+    <string name="exclude_cache_helper">Leave temporary files behind.</string>
+    <string name="section_encryption">Keep it private</string>
+    <string name="passphrase_optional">Passphrase (optional)</string>
+    <string name="passphrase_label">Passphrase</string>
+    <string name="show_passphrase">Show passphrase</string>
+    <string name="hide_passphrase">Hide passphrase</string>
+    <string name="encryption_helper">Add a passphrase to encrypt this backup. You will need it to restore.</string>
+    <string name="section_retention">Backup history</string>
+    <string name="retention_label">Versions to keep per app</string>
+    <string name="retention_helper">Leave empty or enter 0 to keep every version. Older backups beyond this limit are deleted after a successful backup.</string>
+    <string name="retention_invalid">Enter a whole number from 0 to 2147483647.</string>
+    <string name="backup_location">Saved in the AppDataBackup folder on internal storage.</string>
+
+    <string name="confirm_restore_title">Restore %1$s?</string>
+    <string name="confirm_restore_message">This will restore the saved components, reinstalling the app if its APK is included and replacing the included app data. The app will be stopped during restore.</string>
+    <string name="confirm_verify_title">Verify %1$s?</string>
+    <string name="confirm_verify_message">Check that this backup is complete and can be read.</string>
+    <string name="confirm_delete_title">Delete backup?</string>
+    <string name="confirm_delete_message">Delete this backup of %1$s? This cannot be undone.</string>
+    <string name="encrypted_backup_message">This backup is encrypted. Enter the passphrase you used to create it.</string>
+    <string name="content_includes">Includes %1$s</string>
+    <string name="content_apk">App (APK)</string>
+    <string name="content_app_data">App data</string>
+    <string name="content_device_data">Protected data</string>
+    <string name="content_external">External files</string>
+    <string name="content_permissions">Permissions &amp; settings</string>
+    <string name="content_encrypted">Encrypted</string>
+
+    <string name="progress_backup_title">Backing up your apps</string>
+    <string name="progress_restore_title">Restoring your app</string>
+    <string name="progress_verify_title">Checking your backup</string>
+    <string name="progress_delete_title">Deleting backup</string>
+    <string name="progress_preparing">Getting everything ready…</string>
+    <string name="progress_cancelling">Cancelling…</string>
+    <string name="progress_installing">Installing %1$s…</string>
+    <string name="progress_restoring_data">Restoring data for %1$s…</string>
+    <string name="progress_app_count">%1$d of %2$d items processed</string>
+    <string name="backup_complete">Backup complete</string>
+    <string name="restore_complete">Restore complete. You can reopen the app.</string>
+    <string name="backup_cancelled">Backup cancelled</string>
+    <string name="restore_cancelled">Restore cancelled</string>
+    <string name="operation_cancelled">Operation cancelled</string>
+    <string name="operation_failed">Could not complete the operation. Please try again.</string>
+    <string name="operation_partial">Completed with some errors: %1$s</string>
+    <string name="operation_error">Could not complete the operation: %1$s</string>
+    <string name="cancel_failed">Could not cancel. Please try again.</string>
+    <string name="verify_valid">Backup verified and ready to restore</string>
+    <string name="verify_failed">Backup verification failed: %1$s</string>
+    <string name="delete_complete">Backup deleted</string>
+    <string name="delete_failed">Could not delete this backup. Please try again.</string>
+</resources>
