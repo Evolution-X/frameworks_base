@@ -179,6 +179,11 @@ public abstract class ProcessRecordInternal {
     /** Returns whether this process hosts the given package. */
     public abstract boolean hasPackage(String packageName);
 
+    /** Returns whether this process should not be frozen by the cached app freezer. */
+    public boolean isCachedAppFreezerExempt() {
+        return false;
+    }
+
     /** Returns whether this process is for an instant app. */
     public abstract boolean isInstantApp();
 
