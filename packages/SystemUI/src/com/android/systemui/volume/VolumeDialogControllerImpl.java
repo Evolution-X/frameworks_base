@@ -105,6 +105,11 @@ import javax.inject.Inject;
 public class VolumeDialogControllerImpl implements VolumeDialogController, Dumpable {
     private static final String TAG = Util.logTag(VolumeDialogControllerImpl.class);
 
+    // Register directly with AudioManager instead of the SettingsLib AudioRepository bridge
+    // (upstream: useVolumeController() == false): the bridge silently stops delivering events
+    // after the media output dialog is used, leaving the panel dead until a SystemUI restart.
+    private static final boolean USE_VOLUME_CONTROLLER_BRIDGE = false;
+
     private static final int TOUCH_FEEDBACK_TIMEOUT_MS = 1000;
     // We only need one dynamic stream for broadcast because at most two headsets are allowed
     // to join local broadcast in current stage.
@@ -267,7 +272,15 @@ public class VolumeDialogControllerImpl implements VolumeDialogController, Dumpa
     }
 
     protected void setVolumeController() {
-        mVolumeControllerAdapter.collectToController(mVolumeController);
+        if (USE_VOLUME_CONTROLLER_BRIDGE) {
+            mVolumeControllerAdapter.collectToController(mVolumeController);
+        } else {
+            try {
+                mAudio.setVolumeController(mVolumeController);
+            } catch (SecurityException e) {
+                Log.w(TAG, "Unable to set the volume controller", e);
+            }
+        }
     }
 
     protected void setAudioManagerStreamVolume(int stream, int level, int flag) {
@@ -470,7 +483,11 @@ public class VolumeDialogControllerImpl implements VolumeDialogController, Dumpa
     }
 
     private void onNotifyVisibleW(boolean visible) {
-        mVolumeControllerAdapter.notifyVolumeControllerVisible(visible);
+        if (USE_VOLUME_CONTROLLER_BRIDGE) {
+            mVolumeControllerAdapter.notifyVolumeControllerVisible(visible);
+        } else {
+            mAudio.notifyVolumeControllerVisible(mVolumeController, visible);
+        }
         if (!visible) {
             if (updateActiveStreamW(State.NO_ACTIVE_STREAM)) {
                 mCallbacks.onStateChanged(mState);
