@@ -57,6 +57,10 @@ abstract class LyricViewController(
     private var currentNotificationPackage: String? = null
     private var currentNotificationId = 0
 
+    private val lyricsFetcher: LyricsFetcher
+    private val lyricsCallback: LyricsFetcher.Callback
+    private var mediaLyricsActive = false
+
     private var tintColorStateList: ColorStateList? = null
 
     init {
@@ -76,21 +80,61 @@ abstract class LyricViewController(
             false
         }
 
+        lyricsFetcher = LyricsFetcher.getInstance(context)
+        lyricsCallback = object : LyricsFetcher.Callback {
+            override fun onSyncedLineChanged(prevLine: String?, line: String?, nextLine: String?) {
+                if (!enabled) return
+                if (line == null) {
+                    if (mediaLyricsActive) {
+                        mediaLyricsActive = false
+                        stopLyric()
+                    }
+                    return
+                }
+                mediaLyricsActive = true
+                textSwitcher.setText(line)
+                startLyric()
+            }
+
+            override fun onPlainLyricsAvailable(plainLyrics: String) {
+                if (!enabled) return
+                mediaLyricsActive = true
+                textSwitcher.setText(plainLyrics)
+                startLyric()
+            }
+
+            override fun onLyricsCleared() {
+                if (mediaLyricsActive) {
+                    mediaLyricsActive = false
+                    stopLyric()
+                }
+            }
+        }
+
         Dependency.get(DarkIconDispatcher::class.java).addDarkReceiver(this)
         Dependency.get(NotificationListener::class.java).addNotificationHandler(this)
     }
 
+    private var lyricsCallbackRegistered = false
+
     fun setEnabled(enabled: Boolean) {
         this.enabled = enabled
-        if (!this.enabled && started) {
-            stopLyric()
+        if (enabled && !lyricsCallbackRegistered) {
+            lyricsCallbackRegistered = true
+            lyricsFetcher.addCallback(lyricsCallback)
+        } else if (!enabled && lyricsCallbackRegistered) {
+            lyricsCallbackRegistered = false
+            lyricsFetcher.removeCallback(lyricsCallback)
+            if (started) {
+                stopLyric()
+            }
         }
     }
 
     fun isEnabled(): Boolean = enabled
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
-        if (!enabled) return
+        if (!enabled || mediaLyricsActive) return
 
         val notification = sbn.notification
         val isLyric = (notification.flags and Notification.FLAG_ALWAYS_SHOW_TICKER) != 0
@@ -160,6 +204,13 @@ abstract class LyricViewController(
     override fun onNotificationRankingUpdate(rankingMap: RankingMap) {}
 
     override fun onNotificationsInitialized() {}
+
+    fun destroy() {
+        if (lyricsCallbackRegistered) {
+            lyricsCallbackRegistered = false
+            lyricsFetcher.removeCallback(lyricsCallback)
+        }
+    }
 
     fun startLyric() {
         if (!started) {
