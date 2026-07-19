@@ -76,8 +76,6 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
         val leftClock: Clock = view.requireViewById(R.id.clock)
         val centerClock: Clock? = view.findViewById(R.id.clock_center)
         val rightClock: Clock? = view.findViewById(R.id.clock_right)
-        val networkTrafficCenterView = view.findViewById<View>(R.id.network_traffic_holder_center)
-        val networkTrafficStartView = view.findViewById<View>(R.id.network_traffic_holder_start)
         val legacyNotificationIcons =
             if (NotificationIconsInCompose.isEnabled) {
                 null
@@ -182,13 +180,9 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                             // Now apply the animation state, with its animator
                             when (animState) {
                                 AnimatingIn -> {
-                                    systemEventChipAnimateIn?.invoke(networkTrafficCenterView)
-                                    systemEventChipAnimateIn?.invoke(networkTrafficStartView)
                                     systemEventChipAnimateIn?.invoke(systemInfoView)
                                 }
                                 AnimatingOut -> {
-                                    systemEventChipAnimateOut?.invoke(networkTrafficCenterView)
-                                    systemEventChipAnimateOut?.invoke(networkTrafficStartView)
                                     systemEventChipAnimateOut?.invoke(systemInfoView)
                                 }
                                 else -> {
@@ -196,8 +190,6 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                                 }
                             }
                         } else {
-                            networkTrafficCenterView.adjustVisibility(baseVis)
-                            networkTrafficStartView.adjustVisibility(baseVis)
                             systemInfoView.adjustVisibility(baseVis)
                         }
                     }
