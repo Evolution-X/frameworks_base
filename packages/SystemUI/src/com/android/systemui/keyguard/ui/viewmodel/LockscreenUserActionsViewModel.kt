@@ -65,7 +65,7 @@ constructor(
                 ) { isDeviceUnlocked, isCommunalAvailable, shadeMode, isQsAllowed ->
                     buildList {
                             if (isCommunalAvailable) {
-                                add(Swipe.Start to Scenes.Communal)
+                                add(Swipe.End to Scenes.Communal)
                             }
 
                             if (isDeviceUnlocked) {
