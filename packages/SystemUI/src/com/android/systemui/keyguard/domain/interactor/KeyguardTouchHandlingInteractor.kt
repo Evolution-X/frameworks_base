@@ -28,6 +28,7 @@ import android.util.Log
 import android.view.accessibility.AccessibilityManager
 import androidx.annotation.VisibleForTesting
 import com.android.app.tracing.coroutines.launchTraced as launch
+import com.android.compose.animation.scene.ObservableTransitionState
 import com.android.internal.logging.UiEvent
 import com.android.internal.logging.UiEventLogger
 import com.android.systemui.Flags.doubleTapToSleep
@@ -41,7 +42,9 @@ import com.android.systemui.keyguard.data.repository.KeyguardRepository
 import com.android.systemui.keyguard.shared.model.KeyguardState
 import com.android.systemui.power.domain.interactor.PowerInteractor
 import com.android.systemui.res.R
+import com.android.systemui.scene.domain.interactor.LegacySceneInteractor
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
+import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.securelockdevice.domain.interactor.SecureLockDeviceInteractor
 import com.android.systemui.shade.PulsingGestureListener
 import com.android.systemui.shade.ShadeDisplayAware
@@ -65,6 +68,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 
@@ -91,6 +95,7 @@ constructor(
     private val pointerDeviceRepository: PointerDeviceRepository,
     private val wallpaperFocalAreaInteractor: WallpaperFocalAreaInteractor,
     secureLockDeviceInteractor: Lazy<SecureLockDeviceInteractor>,
+    private val sceneInteractor: Lazy<LegacySceneInteractor>,
 ) {
     private val _udfpsAccessibilityOverlayBounds: MutableStateFlow<Rect?> = MutableStateFlow(null)
 
@@ -126,6 +131,26 @@ constructor(
                 initialValue = false,
             )
 
+    /**
+     * Whether the scene container is showing only the idle lock screen.
+     *
+     * The legacy QS visibility flag is not updated by scene-based shade overlays. Those
+     * overlays and their transitions own touches even while the underlying keyguard remains
+     * fully transitioned to LOCKSCREEN. This also excludes bouncer transitions, where sleeping
+     * can cause the scene state machine to repeatedly re-enter ShowOrHideOverlay.
+     */
+    private fun isSceneLockscreenIdle(): Flow<Boolean> {
+        if (!SceneContainerFlag.isEnabled) {
+            return flowOf(true)
+        }
+        return sceneInteractor.get().transitionStateFlow.map(::isSceneLockscreenIdle)
+    }
+
+    private fun isSceneLockscreenIdle(state: ObservableTransitionState): Boolean =
+        state is ObservableTransitionState.Idle &&
+            state.currentScene == Scenes.Lockscreen &&
+            state.currentOverlays.isEmpty()
+
     /** Whether the double tap handling handling feature should be enabled. */
     val isDoubleTapHandlingEnabled: StateFlow<Boolean> =
         if (isDoubleTapFeatureEnabled()) {
@@ -134,15 +159,18 @@ constructor(
                     repository.isQuickSettingsVisible,
                     isDoubleTapSettingEnabled(),
                     secureLockDeviceInteractor.get().isSecureLockDeviceEnabled,
+                    isSceneLockscreenIdle(),
                 ) {
                     isFullyTransitionedToLockScreen,
                     isQuickSettingsVisible,
                     isDoubleTapSettingEnabled,
-                    isSecureLockDeviceEnabled ->
+                    isSecureLockDeviceEnabled,
+                    isSceneLockscreenIdle ->
                     isFullyTransitionedToLockScreen == 1f &&
                         !isQuickSettingsVisible &&
                         isDoubleTapSettingEnabled &&
-                        !isSecureLockDeviceEnabled
+                        !isSecureLockDeviceEnabled &&
+                        isSceneLockscreenIdle
                 }
             } else {
                 flowOf(false)
@@ -263,7 +291,12 @@ constructor(
 
     /** Notifies that the lockscreen has been double tapped. */
     fun onDoubleTap(x: Float? = null, y: Float? = null) {
-        if (isDoubleTapHandlingEnabled.value) {
+        // Read the current scene directly: the collected enablement may still describe the
+        // frame before a shade overlay or transition took ownership of this touch.
+        val isIdle =
+            !SceneContainerFlag.isEnabled ||
+                isSceneLockscreenIdle(sceneInteractor.get().transitionStateFlow.value)
+        if (isDoubleTapHandlingEnabled.value && isIdle) {
             if (x != null && y != null) {
                 repository.setLastDoubleTapToSleepPosition(Point(x.roundToInt(), y.roundToInt()))
             }
