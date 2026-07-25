@@ -2346,6 +2346,8 @@
   <java-symbol type="integer" name="config_screenBrightnessDoze" />
   <java-symbol type="integer" name="config_autoBrightnessShortTermModelTimeout" />
   <java-symbol type="integer" name="config_autoBrightnessShortTermModelQueueMaxPoints" />
+  <java-symbol type="bool" name="config_autoBrightnessShortTermModelForceReset" />
+  <java-symbol type="bool" name="config_autoBrightnessResetShortTermModelOnScreenOff" />
   <java-symbol type="integer" name="config_progressTimeoutFallbackHome" />
   <java-symbol type="integer" name="config_shutdownBatteryTemperature" />
   <java-symbol type="bool" name="config_shutdownIfNoPower" />
