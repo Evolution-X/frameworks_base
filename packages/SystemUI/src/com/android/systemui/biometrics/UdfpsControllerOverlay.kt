@@ -638,7 +638,11 @@ constructor(
             if (Build.IS_DEBUGGABLE) {
                 Log.d(TAG, "removing view=$view")
             }
-            windowManager.removeView(view)
+            try {
+                windowManager.removeView(view)
+            } catch (e: IllegalArgumentException) {
+                Log.w(TAG, "removeView | view was already detached", e)
+            }
         }
 
         if (useMtkGhbmDimming && isAddDimView) {
