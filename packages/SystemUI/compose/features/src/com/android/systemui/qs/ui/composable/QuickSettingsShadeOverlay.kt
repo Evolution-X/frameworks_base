@@ -100,6 +100,7 @@ import com.android.systemui.brightness.ui.compose.ContainerColors
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.development.ui.compose.BuildNumber
+import com.android.systemui.development.ui.compose.rememberShowDataUsage
 import com.android.systemui.development.ui.viewmodel.BuildNumberViewModel
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.media.remedia.ui.compose.Media
@@ -766,7 +767,7 @@ private fun ContentScope.LegacyQuickSettingsLayoutContent(
             brightness()
         }
 
-        if (buildNumberViewModel.buildNumber != null) {
+        if (rememberShowDataUsage() || buildNumberViewModel.buildNumber != null) {
             VerticalSeparator(QuickSettingsShade.Dimensions.ShortPadding)
             BuildNumber(
                 viewModel = buildNumberViewModel,

@@ -319,4 +319,10 @@
     <string name="charging_style_super">Super fast charging</string>
     <!-- Tier and the charger's power, e.g. "Fast charging · 33 W". [CHAR LIMIT=40] -->
     <string name="charging_style_watts"><xliff:g id="state" example="Fast charging">%1$s</xliff:g> \u00b7 <xliff:g id="watts" example="33">%2$d</xliff:g> W</string>
+
+    <!-- Data usage info in QS footer -->
+    <string name="usage_data">used today</string>
+    <string name="usage_data_weekly">used this week</string>
+    <string name="usage_data_default_suffix">Data</string>
+    <string name="usage_wifi_default_suffix">Wi-Fi</string>
 </resources>

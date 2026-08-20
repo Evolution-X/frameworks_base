@@ -76,7 +76,14 @@ fun ContentScope.BuildNumber(
         }
     }
 
-    if (buildNumber != null) {
+    if (rememberShowDataUsage()) {
+        DataUsage(
+            isVisible = { isAlwaysComposedContentVisible() },
+            marqueeIterations = marqueeIterations,
+            modifier = modifier,
+            textColor = textColor,
+        )
+    } else if (buildNumber != null) {
         val haptics = LocalHapticFeedback.current
         val copyToClipboardActionLabel = stringResource(id = R.string.copy_to_clipboard_a11y_action)
         val interactionSource = remember { MutableInteractionSource() }
