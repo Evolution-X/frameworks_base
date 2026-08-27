@@ -1233,6 +1233,8 @@ public class WallpaperManagerService extends IWallpaperManager.Stub
                         // registering the listener, so no need to trigger them again here.
                         notifyWallpaperColorsChangedOnDisplay(mWallpaper, displayId,
                                 /* notifyInternalListeners= */ false);
+                    } else {
+                        notifyWallpaperColorsChangedOnDisplay(mWallpaper, displayId);
                     }
                 } catch (RemoteException e) {
                     Slog.w(TAG, "Failed to request wallpaper colors", e);
