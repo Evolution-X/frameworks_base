@@ -64,7 +64,6 @@ import com.android.systemui.statusbar.phone.KeyguardBypassController
 import com.android.systemui.statusbar.policy.ConfigurationController
 import com.android.systemui.statusbar.policy.KeyguardStateController
 import com.android.systemui.statusbar.policy.SplitShadeStateController
-import com.android.systemui.statusbar.quickactions.StatusBarQuickActionChips
 import com.android.systemui.util.animation.UniqueObjectHostView
 import com.android.systemui.util.kotlin.collectDirect
 import com.android.systemui.util.kotlin.mapDirect
@@ -383,7 +382,7 @@ constructor(
     /** Is the Media Control StatusBarPopup showing */
     var isMediaControlPopupShowing: Boolean = false
         set(value) {
-            if (field != value && StatusBarQuickActionChips.isEnabled) {
+            if (field != value) {
                 field = value
                 updateDesiredLocation(forceNoAnimation = true)
             }
@@ -1253,7 +1252,7 @@ constructor(
             (onCommunalNotDreaming && qsExpansion == 0.0f) || onCommunalDreamingAndShadeExpanding
         val location =
             when {
-                isMediaControlPopupShowing && StatusBarQuickActionChips.isEnabled ->
+                isMediaControlPopupShowing ->
                     LOCATION_STATUS_BAR_POPUP
                 onCommunal -> LOCATION_COMMUNAL_HUB
                 (qsExpansion > 0.0f || inSplitShade) && !onLockscreen -> LOCATION_QS

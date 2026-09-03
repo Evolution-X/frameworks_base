@@ -316,6 +316,8 @@ fun Media(
     )
 }
 
+val LocalDisableSquiggle = staticCompositionLocalOf { false }
+
 /**
  * Renders a media controls carousel of cards.
  *
@@ -1358,7 +1360,7 @@ private fun ContentScope.Navigation(
                             track = { sliderState ->
                                 SeekBarTrack(
                                     sliderState = sliderState,
-                                    isSquiggly = viewModel.isSquiggly,
+                                    isSquiggly = viewModel.isSquiggly && !LocalDisableSquiggle.current,
                                     colors = colors,
                                     isThumbEnabled = isEnabled,
                                     modifier = Modifier.fillMaxWidth(),
