@@ -1481,8 +1481,7 @@ public final class NotificationPanelViewController implements
     }
 
     private boolean hasVisibleNotifications() {
-        return mActiveNotificationsInteractor.getAreAnyNotificationsPresentValue()
-                || hasLockscreenMedia();
+        return hasNotificationsVisibleOnKeyguard() || hasLockscreenMedia();
     }
 
     private boolean hasLockscreenMedia() {
