@@ -193,7 +193,7 @@ public class NotifyingTimeZoneChangeListenerTest {
                         mTimeZoneDetectorTelemetry,
                         mNotificationManager,
                         mFakeEnvironment,
-                        mockKeyguardManager,
+                        () -> mockKeyguardManager,
                         mMockPackageManager);
     }
 
@@ -617,6 +617,27 @@ public class NotifyingTimeZoneChangeListenerTest {
 
         // Now, the handler message should be enqueued.
         mHandler.assertTotalMessagesEnqueued(1);
+    }
+
+    @Test
+    public void process_automaticDetection_keyguardBecomesAvailable() {
+        enableNotificationsWithManualChangeTracking();
+        KeyguardManager keyguardManager = mockKeyguardManager;
+        mockKeyguardManager = null;
+        mTimeZoneChangeTracker.process(new TimeZoneChangeEvent(
+                0, 1726597800000L, ORIGIN_TELEPHONY, mUid,
+                "Europe/Paris", "Europe/London", TIME_ZONE_CONFIDENCE_HIGH,
+                TIME_ZONE_CONFIDENCE_HIGH, "NO_REASON"));
+        mHandler.assertTotalMessagesEnqueued(1);
+
+        mockKeyguardManager = keyguardManager;
+        Mockito.when(mockKeyguardManager.isDeviceLocked()).thenReturn(true);
+        mTimeZoneChangeTracker.process(new TimeZoneChangeEvent(
+                Duration.ofHours(1).toMillis(), 1726601400000L, ORIGIN_TELEPHONY, mUid,
+                "Europe/London", "America/New_York", TIME_ZONE_CONFIDENCE_HIGH,
+                TIME_ZONE_CONFIDENCE_HIGH, "NO_REASON"));
+        mHandler.assertTotalMessagesEnqueued(1);
+        assertNotNull(mTimeZoneChangeTracker.mUserPresentReceiver);
     }
 
     @Test
