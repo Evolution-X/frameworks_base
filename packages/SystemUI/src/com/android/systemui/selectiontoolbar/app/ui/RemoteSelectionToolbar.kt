@@ -470,7 +470,7 @@ class RemoteSelectionToolbar(
         viewPortOnScreen.set(showInfo.viewPortOnScreen)
 
         val oldIsPositionedBelowSelection = isPositionedBelowSelection
-        if (showInfo.layoutRequired) {
+        if (showInfo.layoutRequired || mainPanelSize == null) {
             layoutMenuItems(menuItems!!, showInfo.suggestedWidth)
         }
 
@@ -876,6 +876,11 @@ class RemoteSelectionToolbar(
      * stopped.
      */
     private fun setPanelsStatesAtRestingPosition() {
+        if (mainPanelSize == null && overflowPanelSize == null) {
+            Log.w(TAG, "setPanelsStatesAtRestingPosition function was called before panels were measured")
+            return
+        }
+
         overflowButton.isEnabled = true
         overflowPanel.awakenScrollBars()
 
