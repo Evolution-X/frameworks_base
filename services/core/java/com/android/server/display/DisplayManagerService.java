@@ -3273,7 +3273,9 @@ public final class DisplayManagerService extends SystemService {
     @Nullable
     private Display.Mode getStoredUserPreferredModeLocked(
             @Nullable DisplayDevice device, int userId) {
-        UserManager userManager = getUserManager();
+        // The system user has a fixed serial number, even before UserManager starts.
+        UserManager userManager = userId == UserHandle.USER_SYSTEM
+                ? null : getUserManager();
         int userSerial = userManager != null ? userManager.getUserSerialNumber(userId)
                 : UserHandle.USER_SERIAL_SYSTEM;
         DisplayMode userPreferredDisplayMode = mPersistentDataStore.getUserPreferredDisplayMode(
