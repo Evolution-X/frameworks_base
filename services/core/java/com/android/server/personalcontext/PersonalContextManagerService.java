@@ -3054,22 +3054,22 @@ public class PersonalContextManagerService extends SystemService
                 return;
             }
 
-            final UserHandle user = sbn.getUser();
-            final UserState userState = getUserStateSynchronized(user.getIdentifier());
+            final int userId = sbn.getNormalizedUserId();
+            final UserState userState = getUserStateSynchronized(userId);
             if (userState == null) {
-                Slog.e(TAG, "No user state for user " + user.getIdentifier());
+                Slog.e(TAG, "No user state for user " + userId);
                 return;
             }
 
             if (!isPersonalContextServiceEnabledForPackage(
-                    sbn.getPackageName(), user.getIdentifier())) {
+                    sbn.getPackageName(), userId)) {
                 Slog.i(TAG, "Personal Context disabled for package " + sbn.getPackageName());
                 return;
             }
 
             if (Flags.surfaceBasedWorkflows()) {
                 startHintProcessingWorkflow(
-                        user.getIdentifier(),
+                        userId,
                         Process.myUid(),
                         SYSTEM_PACKAGE,
                         Set.of(new NotificationHint.Builder(event).build()),
@@ -3086,7 +3086,7 @@ public class PersonalContextManagerService extends SystemService
                     rendererTokens.add(renderer.mintRenderToken());
                 }
                 startLegacyRefinerWorkflow(
-                        user.getIdentifier(),
+                        userId,
                         Process.myUid(),
                         SYSTEM_PACKAGE,
                         Set.of(new NotificationHint.Builder(event).build()),
