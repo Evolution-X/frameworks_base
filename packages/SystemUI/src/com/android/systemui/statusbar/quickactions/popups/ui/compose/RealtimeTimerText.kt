@@ -41,6 +41,27 @@ fun rememberElapsedDurationText(baseElapsedRealtimeMs: Long): String {
     return formatElapsedDuration(elapsedSeconds)
 }
 
+/** Counts down to [endElapsedRealtimeMs], stopping at zero. */
+@Composable
+fun rememberCountdownText(endElapsedRealtimeMs: Long): String {
+    var now by remember(endElapsedRealtimeMs) {
+        mutableLongStateOf(android.os.SystemClock.elapsedRealtime())
+    }
+
+    LaunchedEffect(endElapsedRealtimeMs) {
+        while (true) {
+            now = android.os.SystemClock.elapsedRealtime()
+            delay(1000L)
+        }
+    }
+
+    return formatCountdown(endElapsedRealtimeMs - now)
+}
+
+/** [remainingMs] as a clock, rounded up to the next second so a timer reads 00:00 only at the end. */
+fun formatCountdown(remainingMs: Long): String =
+    formatElapsedDuration((remainingMs.coerceAtLeast(0L) + 999L) / 1000L)
+
 private fun formatElapsedDuration(totalSeconds: Long): String {
     val hours = totalSeconds / 3600L
     val minutes = (totalSeconds % 3600L) / 60L
