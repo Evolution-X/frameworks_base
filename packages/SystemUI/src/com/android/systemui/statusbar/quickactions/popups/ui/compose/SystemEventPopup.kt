@@ -166,6 +166,17 @@ private fun EventHeader(model: PopupContentModel.SystemEvent, accent: Color) {
             }
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            model.appName
+                ?.takeIf { it.isNotBlank() && it != model.title }
+                ?.let { appName ->
+                    Text(
+                        appName,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LocalContentColor.current.copy(alpha = 0.6f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             Text(
                 model.title,
                 style = MaterialTheme.typography.titleMedium,
@@ -173,6 +184,22 @@ private fun EventHeader(model: PopupContentModel.SystemEvent, accent: Color) {
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            val timerText =
+                when {
+                    model.timerPaused -> model.timerRemainingMs?.let(::formatCountdown)
+                    model.timerEndElapsedRealtimeMs != null ->
+                        rememberCountdownText(model.timerEndElapsedRealtimeMs)
+                    else -> null
+                }
+            timerText?.let { value ->
+                Text(
+                    value,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.Bold,
+                    color = accent,
+                    maxLines = 1,
+                )
+            }
             model.callStartTimeMs?.let { startMs ->
                 val base =
                     android.os.SystemClock.elapsedRealtime() -

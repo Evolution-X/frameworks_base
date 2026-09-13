@@ -415,6 +415,53 @@ constructor(
             }
     }
 
+    /**
+     * Opens the popup of an event chip that asks for it, such as an unlock or a notification, for
+     * the time it names, the first time the island shows the chip for that request. Like the call
+     * peek it only counts chips the island shows, and leaves a popup that is already open alone.
+     */
+    private suspend fun peekRequestedPopups() = coroutineScope {
+        val peeked = mutableMapOf<QuickActionChipId, Long>()
+        var peekJob: Job? = null
+        snapshotFlow {
+                val requests =
+                    systemEventChips.chips
+                        .filter { it.autoPopupRequest != null }
+                        .associate { it.chipId to it.autoPopupRequest!! }
+                val shown = shownQuickActionChips.map { it.chipId }.toSet()
+                requests.filterKeys { it in shown } to (currentShownPopupChipId != null)
+            }
+            .distinctUntilChanged()
+            .collect { (requests, popupOpen) ->
+                peeked.keys.retainAll(requests.keys)
+                if (popupOpen) return@collect
+                val (id, request) =
+                    requests.entries.firstOrNull { peeked[it.key] != it.value } ?: return@collect
+                peeked[id] = request
+                val chip = systemEventChips.chips.firstOrNull { it.chipId == id } ?: return@collect
+                currentShownPopupChipId = id
+                chip.onAutoPopupShown()
+                peekJob?.cancel()
+                peekJob = launch {
+                    delay(chip.autoPopupDurationMs)
+                    if (currentShownPopupChipId == id) currentShownPopupChipId = null
+                }
+            }
+    }
+
+    /** Tells an event chip that its popup opened or closed, however that came about. */
+    private suspend fun notifyPopupLifecycle() {
+        var previous: QuickActionChipId? = null
+        snapshotFlow { currentShownPopupChipId }
+            .distinctUntilChanged()
+            .collect { current ->
+                val chips = systemEventChips.chips
+                chips.firstOrNull { it.chipId == previous }?.onPopupHidden?.invoke()
+                chips.firstOrNull { it.chipId == current }?.onPopupShown?.invoke()
+                previous = current
+            }
+    }
+
     private data class CallPeekState(
         val calls: Set<QuickActionChipId>,
         val ringing: Set<QuickActionChipId>,
@@ -473,6 +520,8 @@ constructor(
             launch { peekChargingOnPlugIn() }
             launch { showRingingCall() }
             launch { peekCallOnFirstShow() }
+            launch { peekRequestedPopups() }
+            launch { notifyPopupLifecycle() }
             launch {
                 // A swiped-away chip comes back once it ends or shows something new.
                 snapshotFlow {

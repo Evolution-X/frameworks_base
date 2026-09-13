@@ -74,11 +74,13 @@ sealed class QuickActionChipId(val value: String) {
  * Model for an optionally clickable icon that is displayed on the chip.
  *
  * @param isHighlighted shows a highlighted background around this icon
+ * @param tint whether the chip colors the icon; false keeps the colors of an app's own icon
  */
 data class ChipIcon(
     val icon: Icon,
     val onClick: (() -> Unit)? = null,
     val isHighlighted: Boolean = false,
+    val tint: Boolean = true,
 )
 
 /** Content displayed to the right of the popup chip icons */
@@ -136,6 +138,13 @@ sealed interface PopupContentModel {
         val ownerPackage: String? = null,
         /** The in-call card's buttons, when the call offers them; null keeps the plain popup. */
         val call: CallPopupModel? = null,
+        /** Name of the app the event comes from, shown above the title. */
+        val appName: String? = null,
+        /** Elapsed-realtime end of a running timer; the popup counts down to it. */
+        val timerEndElapsedRealtimeMs: Long? = null,
+        /** What is left on a paused timer. */
+        val timerRemainingMs: Long? = null,
+        val timerPaused: Boolean = false,
     ) : PopupContentModel
 }
 
@@ -195,6 +204,18 @@ sealed class QuickActionChipModel {
         val contentDescription: ContentDescription? = null,
         val popupViewModelFactory: StatusBarPopupViewModel.Factory? = null,
         val popupContent: PopupContentModel = PopupContentModel.None,
+        /**
+         * A new value asks the island to open this chip's popup once, for [autoPopupDurationMs],
+         * the first time the island shows the chip.
+         */
+        val autoPopupRequest: Long? = null,
+        val autoPopupDurationMs: Long = 0L,
+        /** Called when the popup opened by [autoPopupRequest] is up. */
+        val onAutoPopupShown: () -> Unit = {},
+        /** Called when the popup of this chip opens, however it was opened. */
+        val onPopupShown: () -> Unit = {},
+        /** Called when the popup of this chip closes. */
+        val onPopupHidden: () -> Unit = {},
     ) : QuickActionChipModel() {
         override val logName = "Shown(id=$chipId, toggled=$isPopupShown)"
     }

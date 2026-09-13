@@ -289,7 +289,9 @@ fun StatusBarDynamicIslandChip(
                                 Modifier
                             }
                         ),
-                    tint = if (isArtworkLike) Color.Unspecified else chipContentColor,
+                    tint =
+                        if (isArtworkLike || !chipIcon.tint) Color.Unspecified
+                        else chipContentColor,
                 )
             }
         }
