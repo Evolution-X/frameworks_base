@@ -18,10 +18,20 @@ package com.android.systemui.statusbar.quickactions.popups.shared.model
 
 /** Presentation categories of the system events shown by the dynamic island. */
 enum class SystemEventKind {
+    Charging,
+    Unlock,
     Bluetooth,
     Hotspot,
     Vpn,
+    Ringer,
+    Clipboard,
     Call,
+    Notification,
+    Ongoing,
+    Timer,
+    Recording,
+    NowPlaying,
+    RecentApps,
     LiveUpdate,
 }
 
