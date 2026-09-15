@@ -3381,10 +3381,13 @@ public class SettingsProvider extends ContentProvider {
      * Schedule the job service to make a copy of all the settings files.
      */
     public void scheduleWriteFallbackFilesJob(boolean forceReschedule) {
+        // SettingsProvider starts before JobSchedulerService is published.
+        if (ServiceManager.checkService(Context.JOB_SCHEDULER_SERVICE) == null) {
+            return;
+        }
         final Context context = getContext();
         JobScheduler jobScheduler = context.getSystemService(JobScheduler.class);
         if (jobScheduler == null) {
-            // Might happen: SettingsProvider is created before JobSchedulerService in system server
             return;
         }
         final JobScheduler namespacedJobScheduler = jobScheduler.forNamespace(
