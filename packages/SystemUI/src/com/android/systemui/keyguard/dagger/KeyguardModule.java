@@ -19,6 +19,7 @@ package com.android.systemui.keyguard.dagger;
 import android.app.IActivityTaskManager;
 import android.app.trust.TrustManager;
 import android.content.Context;
+import android.content.res.Resources;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.PowerManager;
@@ -48,6 +49,7 @@ import com.android.systemui.classifier.FalsingModule;
 import com.android.systemui.communal.ui.viewmodel.CommunalTransitionViewModel;
 import com.android.systemui.dagger.SysUISingleton;
 import com.android.systemui.dagger.qualifiers.Application;
+import com.android.systemui.dagger.qualifiers.Main;
 import com.android.systemui.dagger.qualifiers.UiBackground;
 import com.android.systemui.dagger.qualifiers.Main;
 import com.android.systemui.dreams.DreamOverlayStateController;
@@ -257,8 +259,8 @@ public interface KeyguardModule {
     /** */
     @Provides
     @SysUISingleton
-    static BlurConfig provideBlurConfig(SecureSettings secureSettings) {
-        return new BlurConfig(0.0f, BlurConfig.MAX_BLUR_RADIUS_PX, secureSettings);
+    static BlurConfig provideBlurConfig(@Main Resources resources, SecureSettings secureSettings) {
+        return new BlurConfig(resources, secureSettings);
     }
 
     /** */
