@@ -69,6 +69,7 @@ public class TileServices extends IQSService.Stub {
     private static final String TAG = "TileServices";
     private static final int META_DATA_QUERY_FLAGS = PackageManager.GET_META_DATA
             | PackageManager.MATCH_UNINSTALLED_PACKAGES
+            | PackageManager.MATCH_DISABLED_COMPONENTS
             | PackageManager.MATCH_DIRECT_BOOT_UNAWARE
             | PackageManager.MATCH_DIRECT_BOOT_AWARE;
 
