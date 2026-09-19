@@ -29,7 +29,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,6 +40,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -93,8 +94,9 @@ fun PatternBouncer(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
 
-    val colCount = viewModel.columnCount
-    val rowCount = viewModel.rowCount
+    val patternSize: Byte by viewModel.patternSize.collectAsStateWithLifecycle()
+    val colCount = patternSize
+    val rowCount = patternSize
 
     val idleDotColor = MaterialTheme.colorScheme.onSurface
     val activeDotColor = MaterialTheme.colorScheme.onPrimary
@@ -213,8 +215,6 @@ fun PatternBouncer(
     }
 
     var gridCoordinates: LayoutCoordinates? by remember { mutableStateOf(null) }
-    var offset: Offset by remember { mutableStateOf(Offset.Zero) }
-    var scale: Float by remember { mutableFloatStateOf(1f) }
 
     val maxWidth: Dp = dimensionResource(biometric_auth_pattern_view_size)
     val maxHeight: Dp = dimensionResource(biometric_auth_pattern_view_size)
@@ -240,19 +240,51 @@ fun PatternBouncer(
                 }
                 .thenIf(viewModel.isInputEnabled()) {
                     Modifier.pointerInput(
-                        gridCoordinates,
-                        scale,
                         isAnimationEnabled,
                         viewModel.isTouchExplorationEnabled,
-                        offset,
                     ) {
                         coroutineScope {
                             awaitPointerEventScope {
+                                val processDrag = { change: PointerInputChange ->
+                                    val size = gridCoordinates?.size
+                                    if (size != null && size.width > 0 && size.height > 0) {
+                                        // Read the live grid size. patternSize is not a pointerInput
+                                        // key, so a size change must not restart an active drag.
+                                        val columns = viewModel.columnCount
+                                        val rows = viewModel.rowCount
+                                        val hSpacing = size.width.toFloat() / columns
+                                        val vSpacing = size.height.toFloat() / rows
+                                        val spacing = min(hSpacing, vSpacing)
+                                        val hOffset =
+                                            offset(
+                                                availableSize = size.width,
+                                                spacingPerDot = spacing,
+                                                dotCount = columns,
+                                                isCentered = true,
+                                            )
+                                        val vOffset =
+                                            offset(
+                                                availableSize = size.height,
+                                                spacingPerDot = spacing,
+                                                dotCount = rows,
+                                                isCentered = centerDotsVertically,
+                                            )
+                                        viewModel.onDrag(
+                                            xPx = change.position.x,
+                                            yPx = change.position.y,
+                                            containerSizePx = (columns * spacing).toInt(),
+                                            horizontalOffsetPx = hOffset,
+                                            verticalOffsetPx = vOffset,
+                                        )
+                                    }
+                                }
+
                                 val startDrag = { event: PointerEvent ->
                                     viewModel.onDown()
-                                    event.changes.firstOrNull()?.let {
-                                        it.consume()
-                                        viewModel.onDragStart(it.position)
+                                    event.changes.firstOrNull()?.let { change ->
+                                        change.consume()
+                                        viewModel.onDragStart(change.position)
+                                        processDrag(change)
                                     }
                                 }
 
@@ -283,16 +315,7 @@ fun PatternBouncer(
                                         PointerEventType.Move -> {
                                             event.changes.fastForEach { change ->
                                                 change.consume()
-                                                viewModel.onDrag(
-                                                    xPx = change.position.x,
-                                                    yPx = change.position.y,
-                                                    containerSizePx =
-                                                        (scale *
-                                                                (gridCoordinates?.size?.width ?: 0))
-                                                            .toInt(),
-                                                    horizontalOffsetPx = offset.x,
-                                                    verticalOffsetPx = offset.y,
-                                                )
+                                                processDrag(change)
                                             }
                                         }
 
@@ -339,9 +362,6 @@ fun PatternBouncer(
                         dotCount = rowCount,
                         isCentered = centerDotsVertically,
                     )
-                offset = Offset(horizontalOffset, verticalOffset)
-                scale = (colCount * spacing) / containerSize.width
-
                 if (isAnimationEnabled) {
                     // Draw lines between dots.
                     selectedDots.forEachIndexed { index, dot ->
