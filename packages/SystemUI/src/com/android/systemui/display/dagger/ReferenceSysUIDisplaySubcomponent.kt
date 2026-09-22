@@ -24,6 +24,7 @@ import com.android.systemui.statusbar.phone.fragment.dagger.HomeStatusBarCompone
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.HomeStatusBarViewBinder
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.StatusBarRootFactory
 import com.android.systemui.statusbar.pipeline.shared.ui.viewmodel.HomeStatusBarViewModel.HomeStatusBarViewModelFactory
+import com.android.systemui.statusbar.quickactions.popups.ui.viewmodel.StatusBarPopupChipsViewModel
 import com.android.systemui.statusbar.window.data.repository.StatusBarWindowStatePerDisplayRepository
 import dagger.BindsInstance
 import dagger.Subcomponent
@@ -56,6 +57,9 @@ interface ReferenceSysUIDisplaySubcomponent : SystemUIDisplaySubcomponent {
     @get:DisplayAware val statusBarRootFactory: StatusBarRootFactory
 
     @get:DisplayAware val statusBarWindowStateRepository: StatusBarWindowStatePerDisplayRepository
+
+    /** For the lock screen island, which is bound from outside this subcomponent. */
+    val statusBarPopupChipsViewModelFactory: StatusBarPopupChipsViewModel.Factory
 
     @Subcomponent.Factory
     interface Factory : SystemUIDisplaySubcomponent.Factory {
