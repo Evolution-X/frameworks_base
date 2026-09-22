@@ -962,7 +962,6 @@ public class NotificationShadeWindowControllerImpl
             return;
         }
         mCurrentState = mCurrentState.withBackgroundBlurRadius(backgroundBlurRadius);
-        apply(mCurrentState);
     }
 
     @Override
