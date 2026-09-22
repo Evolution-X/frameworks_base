@@ -36,6 +36,7 @@ object DynamicIslandFeatureSettings {
     const val HOTSPOT = "status_bar_dynamic_island_hotspot"
     const val VPN = "status_bar_dynamic_island_vpn"
     const val CALLS = "status_bar_dynamic_island_calls"
+    const val LOCKSCREEN = "status_bar_dynamic_island_lockscreen"
     const val UNLOCK = "status_bar_dynamic_island_unlock"
     const val NOTIFICATIONS = "status_bar_dynamic_island_notifications"
     const val ONGOING_ACTIVITIES = "status_bar_dynamic_island_ongoing_activities"

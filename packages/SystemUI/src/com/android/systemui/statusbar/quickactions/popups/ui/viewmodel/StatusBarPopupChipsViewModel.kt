@@ -49,6 +49,8 @@ import com.android.systemui.statusbar.quickactions.liveactivity.ui.viewmodel.Liv
 import com.android.systemui.statusbar.quickactions.livescore.ui.viewmodel.LiveScorePopupChipViewModel
 import com.android.systemui.statusbar.quickactions.media.ui.viewmodel.MediaControlChipViewModel
 import com.android.systemui.statusbar.quickactions.popups.StatusBarPopupChips
+import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.LOCKSCREEN
+import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.readDynamicIslandFeatureEnabled
 import com.android.systemui.statusbar.quickactions.screenrecord.ui.viewmodel.LargeScreenRecordingChipViewModel
 import com.android.systemui.statusbar.quickactions.screenrecord.ui.viewmodel.ScreenRecordPopupChipViewModel
 import com.android.systemui.statusbar.quickactions.popups.shared.model.SystemEventKind
@@ -119,12 +121,20 @@ constructor(
     private val systemEventChips by lazy { systemEventChipsFactory.create() }
     private val liveActivityChips by lazy { liveActivityChipsFactory.create() }
 
+    /** Whether this instance drives the lock screen island rather than a status bar one. */
+    private var isForLockscreen = false
+
+    /** Makes this the lock screen instance. Call before activation. */
+    fun forLockscreen(): StatusBarPopupChipsViewModel = apply { isForLockscreen = true }
+
     private var isDynamicIslandEnabled by mutableStateOf(readDynamicIslandEnabled())
+    private var isLockscreenEnabled by mutableStateOf(readLockscreenEnabled())
     private val dynamicIslandObserver =
         object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
                 isDynamicIslandEnabled = readDynamicIslandEnabled()
-                if (!isDynamicIslandEnabled) {
+                isLockscreenEnabled = readLockscreenEnabled()
+                if (!isDynamicIslandEnabled || (isForLockscreen && !isLockscreenEnabled)) {
                     currentShownPopupChipId = null
                 }
             }
@@ -230,8 +240,40 @@ constructor(
     private val isShadeCoveringIsland: Boolean
         get() = isShadeVisible && isShadeWindowOnThisDisplay
 
+    /** Whether the island this instance drives can be on screen. */
+    private val isIslandVisible: Boolean
+        get() =
+            isDynamicIslandEnabled &&
+                !isShadeCoveringIsland &&
+                (if (isForLockscreen) isOnLockscreen && isLockscreenEnabled else !isOnLockscreen)
+
+    /**
+     * Whether this chip may show over a locked screen. Notification contents, the clipboard and the
+     * recent apps stay private until the device is unlocked.
+     */
+    private fun QuickActionChipModel.PopupChip.isAllowedOnLockscreen(): Boolean {
+        val content = popupContent as? PopupContentModel.SystemEvent ?: return true
+        return when (content.kind) {
+            SystemEventKind.Charging,
+            SystemEventKind.Unlock,
+            SystemEventKind.Bluetooth,
+            SystemEventKind.Hotspot,
+            SystemEventKind.Vpn,
+            SystemEventKind.Ringer,
+            SystemEventKind.Call,
+            SystemEventKind.Timer,
+            SystemEventKind.Recording,
+            SystemEventKind.NowPlaying -> true
+            SystemEventKind.Clipboard,
+            SystemEventKind.Notification,
+            SystemEventKind.Ongoing,
+            SystemEventKind.RecentApps,
+            SystemEventKind.LiveUpdate -> false
+        }
+    }
+
     val shownQuickActionChips: List<QuickActionChipModel> by derivedStateOf {
-        if (!isDynamicIslandEnabled || isOnLockscreen || isShadeCoveringIsland) {
+        if (!isIslandVisible) {
             return@derivedStateOf emptyList()
         }
 
@@ -246,8 +288,11 @@ constructor(
                     bundle.alarm,
                     bundle.media,
                     bundle.charging,
-                    bundle.privacy.takeIf { StatusBarPopupChips.isEnabled },
-                    bundle.shareScreen.takeIf { StatusBarPopupChips.isEnabled },
+                    // These open panels that belong to the status bar.
+                    bundle.privacy.takeIf { StatusBarPopupChips.isEnabled && !isForLockscreen },
+                    bundle.shareScreen.takeIf {
+                        StatusBarPopupChips.isEnabled && !isForLockscreen
+                    },
                 ) + systemEventChips.chips + liveChips()
             } else if (StatusBarPopupChips.isEnabled) {
                 listOfNotNull(
@@ -263,7 +308,10 @@ constructor(
 
         candidateChips
             .filterIsInstance<QuickActionChipModel.PopupChip>()
-            .filterNot { it.isOwnedByForegroundApp() }
+            // The top app is behind the lock screen, so no chip steps aside for it there.
+            .filter {
+                if (isForLockscreen) it.isAllowedOnLockscreen() else !it.isOwnedByForegroundApp()
+            }
             .filterNot { chip ->
                 chip.chipId in hiddenChips && hiddenChips[chip.chipId] == chip.hideKey()
             }
@@ -308,7 +356,7 @@ constructor(
                     },
                 )
             } +
-            (if (StatusBarPopupChips.isEnabled) {
+            (if (StatusBarPopupChips.isEnabled && !isForLockscreen) {
                 listOfNotNull(bundle.assistant, bundle.ime).filter {
                     it !is QuickActionChipModel.Hidden
                 }
@@ -320,11 +368,11 @@ constructor(
     /**
      * Opens the charging popup briefly when a charger is connected, then puts it away unless
      * something else has taken over. Skipped while the island is not visible, so a charger
-     * connected with the screen locked is not announced later.
+     * connected while it is hidden is not announced later.
      */
     private suspend fun peekChargingOnPlugIn() {
         chargingChip.plugIns.collectLatest {
-            if (!isDynamicIslandEnabled || isOnLockscreen || isShadeCoveringIsland) {
+            if (!isIslandVisible) {
                 return@collectLatest
             }
             // The chip is built from the same battery flows and can land just after the event.
@@ -371,12 +419,7 @@ constructor(
             .collect { ringingId ->
                 held?.let { if (currentShownPopupChipId == it) currentShownPopupChipId = null }
                 held = null
-                if (
-                    ringingId != null &&
-                        isDynamicIslandEnabled &&
-                        !isOnLockscreen &&
-                        !isShadeCoveringIsland
-                ) {
+                if (ringingId != null && isIslandVisible) {
                     currentShownPopupChipId = ringingId
                     held = ringingId
                 }
@@ -494,6 +537,12 @@ constructor(
                 dynamicIslandObserver,
                 UserHandle.USER_ALL,
             )
+            context.contentResolver.registerContentObserver(
+                Settings.System.getUriFor(LOCKSCREEN),
+                false,
+                dynamicIslandObserver,
+                UserHandle.USER_ALL,
+            )
             dynamicIslandObserver.onChange(false)
 
             TaskStackChangeListeners.getInstance().registerTaskStackListener(taskStackListener)
@@ -501,7 +550,11 @@ constructor(
 
             launch {
                 keyguardTransitionInteractor.isFinishedIn(KeyguardState.LOCKSCREEN)
-                    .collectLatest { isOnLockscreen = it }
+                    .collectLatest {
+                        // A popup opened on one side of the lock does not carry over.
+                        if (isOnLockscreen != it) currentShownPopupChipId = null
+                        isOnLockscreen = it
+                    }
             }
 
             launch {
@@ -510,7 +563,8 @@ constructor(
                         shadeInteractor.anyExpansion,
                         shadeInteractor.isUserInteracting,
                     ) { expanded, expansion, interacting ->
-                        expanded || expansion > 0f || interacting
+                        // The lock screen itself counts as an expanded panel.
+                        (expanded && !isForLockscreen) || expansion > 0f || interacting
                     }
                     .distinctUntilChanged()
                     .collect { visible ->
@@ -649,6 +703,9 @@ constructor(
             UserHandle.USER_CURRENT,
         ) != 0
     }
+
+    private fun readLockscreenEnabled(): Boolean =
+        context.contentResolver.readDynamicIslandFeatureEnabled(LOCKSCREEN, defaultValue = false)
 
     @AssistedFactory
     interface Factory {

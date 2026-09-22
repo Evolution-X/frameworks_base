@@ -60,6 +60,7 @@ import com.android.systemui.statusbar.pipeline.shared.domain.interactor.StatusBa
 import com.android.systemui.statusbar.pipeline.shared.domain.interactor.statusBarVisibilityInteractor
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.HomeStatusBarViewBinder
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.StatusBarRootFactory
+import com.android.systemui.statusbar.quickactions.popups.ui.viewmodel.StatusBarPopupChipsViewModel
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.statusBarRootFactory
 import com.android.systemui.statusbar.pipeline.shared.ui.viewmodel.HomeStatusBarViewModel
 import com.android.systemui.statusbar.pipeline.shared.ui.viewmodel.HomeStatusBarViewModel.HomeStatusBarViewModelFactory
@@ -218,6 +219,9 @@ fun Kosmos.createFakeDisplaySubcomponent(
 
         override val avControlsChipInteractor: AvControlsChipInteractor
             get() = avControlsChipInteractor()
+
+        override val statusBarPopupChipsViewModelFactory: StatusBarPopupChipsViewModel.Factory
+            get() = mock<StatusBarPopupChipsViewModel.Factory>()
     }
 }
 
