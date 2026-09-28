@@ -88,7 +88,8 @@ constructor(
     private val mediaSessionListener = object : MediaSessionManager.MediaDataListener {
         override fun onMediaColorsChanged(color: Int) {}
 
-        override fun onAlbumArtChanged(drawable: Drawable) {
+        override fun onAlbumArtChanged(drawable: Drawable?) {
+            if (sessionAlbumArt === drawable) return
             sessionAlbumArt = drawable
             _mediaEvent.update { event -> event?.copy(albumArt = drawable) }
         }
