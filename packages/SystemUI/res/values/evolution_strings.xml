@@ -594,4 +594,7 @@
     <string name="harmony_devices">Devices</string>
     <string name="harmony_cast_hint">Tap to cast your screen</string>
     <string name="harmony_connected">Connected</string>
+
+    <string name="oneui_toggles_empty">No quick settings toggles</string>
+    <string name="oneui_play_music">Play music</string>
 </resources>
