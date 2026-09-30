@@ -24,14 +24,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.systemui.qs.composefragment.ColorOSEditor
+import com.android.systemui.qs.composefragment.HarmonyEditor
 import com.android.systemui.qs.composefragment.RemixEditor
+import com.android.systemui.qs.panels.shared.model.QsPanelStyle
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSQsStyle
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalQsPanelStyle
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalRemixQsStyle
 import com.android.systemui.qs.panels.ui.viewmodel.EditModeViewModel
 
 @Composable
 fun EditMode(viewModel: EditModeViewModel, modifier: Modifier = Modifier) {
-    // The ColorOS panel has its own editor, the other styles keep the stock one.
+    // The ColorOS panel has its own editor, the other styles keep the stock one unless noted.
     if (LocalColorOSQsStyle.current) {
         ColorOSEditor(viewModel, modifier)
         return
@@ -39,6 +42,12 @@ fun EditMode(viewModel: EditModeViewModel, modifier: Modifier = Modifier) {
     // The Remix panel has an editor of its own too, with the customizer under the tiles.
     if (LocalRemixQsStyle.current) {
         RemixEditor(viewModel, modifier)
+        return
+    }
+
+    // So does the Harmony panel, with its round toggles in one card. MyUI keeps the stock editor.
+    if (LocalQsPanelStyle.current == QsPanelStyle.HARMONY) {
+        HarmonyEditor(viewModel, modifier)
         return
     }
 
