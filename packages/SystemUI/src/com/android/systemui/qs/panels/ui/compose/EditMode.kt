@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.systemui.qs.composefragment.ColorOSEditor
 import com.android.systemui.qs.composefragment.HarmonyEditor
+import com.android.systemui.qs.composefragment.OneUiEditor
 import com.android.systemui.qs.composefragment.RemixEditor
 import com.android.systemui.qs.panels.shared.model.QsPanelStyle
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSQsStyle
@@ -45,12 +46,23 @@ fun EditMode(viewModel: EditModeViewModel, modifier: Modifier = Modifier) {
         return
     }
 
+    // The One UI panel edits its round toggles in an editor of its own, which leads to the stock
+    // one for the rest of the tiles.
+    if (LocalQsPanelStyle.current == QsPanelStyle.ONEUI) {
+        OneUiEditor(viewModel, stockEditor = { StockEditMode(viewModel, modifier) }, modifier = modifier)
+        return
+    }
     // So does the Harmony panel, with its round toggles in one card. MyUI keeps the stock editor.
     if (LocalQsPanelStyle.current == QsPanelStyle.HARMONY) {
         HarmonyEditor(viewModel, modifier)
         return
     }
 
+    StockEditMode(viewModel, modifier)
+}
+
+@Composable
+private fun StockEditMode(viewModel: EditModeViewModel, modifier: Modifier) {
     val gridLayout by viewModel.gridLayout.collectAsStateWithLifecycle()
     val tiles by viewModel.tiles.collectAsStateWithLifecycle(emptyList())
 
