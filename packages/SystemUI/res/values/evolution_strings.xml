@@ -600,4 +600,6 @@
 
     <string name="oneui_toggles_empty">No quick settings toggles</string>
     <string name="oneui_play_music">Play music</string>
+    <string name="oneui_expandable_area">Expandable area</string>
+    <string name="oneui_edit_all">Edit all tiles</string>
 </resources>
