@@ -22,7 +22,10 @@ enum class QsPanelStyle(val value: Int) {
     MYUI(5),
 
     /** The Harmony Control Centre layout ported from PenguinOS. */
-    HARMONY(6);
+    HARMONY(6),
+
+    /** The One UI Quick Panel layout ported from PenguinOS. */
+    ONEUI(7);
 
     companion object {
         fun of(value: Int): QsPanelStyle = entries.firstOrNull { it.value == value } ?: DEFAULT
