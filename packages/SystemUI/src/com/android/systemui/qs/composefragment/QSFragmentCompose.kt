@@ -255,7 +255,7 @@ constructor(
     private var bottomContentPadding by mutableIntStateOf(0)
     private var colorOSQsStyle by mutableStateOf(false)
 
-    /** The MyUI and Harmony panels have their own tiles and sliders too, so QQS fades out. */
+    /** The MyUI, Harmony and One UI panels have their own tiles and sliders too, so QQS fades out. */
     private var myUiQsStyle by mutableStateOf(false)
 
     /**
@@ -334,7 +334,8 @@ constructor(
                             SideEffect { colorOSQsStyle = colorOSStyle }
                             val myUiStyle =
                                 panelStyle == QsPanelStyle.MYUI ||
-                                    panelStyle == QsPanelStyle.HARMONY
+                                    panelStyle == QsPanelStyle.HARMONY ||
+                                    panelStyle == QsPanelStyle.ONEUI
                             SideEffect { myUiQsStyle = myUiStyle }
                             val nothingStyle = panelStyle == QsPanelStyle.NOTHING
                             val remixStyle = panelStyle == QsPanelStyle.REMIX
@@ -1276,6 +1277,20 @@ constructor(
                             } else if (LocalQsPanelStyle.current == QsPanelStyle.HARMONY) {
                                 HarmonyQuickSettingsLayout(
                                     tiles = containerViewModel.tileGridViewModel.tileViewModels,
+                                    brightness = BrightnessSlider,
+                                    mediaViewModelFactory = viewModel.mediaViewModelFactory,
+                                    mediaBehavior = viewModel.qsMediaUiBehavior,
+                                    showMedia = viewModel.qsMediaVisible,
+                                    interactive = viewModel.isQsVisibleAndAnyShadeExpanded,
+                                )
+                            } else if (LocalQsPanelStyle.current == QsPanelStyle.ONEUI) {
+                                val largeTiles by
+                                    viewModel.quickQuickSettingsViewModel.iconTilesViewModel
+                                        .largeTiles
+                                        .collectAsStateWithLifecycle()
+                                OneUiQuickSettingsPanel(
+                                    tiles = containerViewModel.tileGridViewModel.tileViewModels,
+                                    largeTileSpecs = largeTiles.map { it.spec }.toSet(),
                                     brightness = BrightnessSlider,
                                     mediaViewModelFactory = viewModel.mediaViewModelFactory,
                                     mediaBehavior = viewModel.qsMediaUiBehavior,
