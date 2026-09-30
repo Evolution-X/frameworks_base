@@ -100,6 +100,19 @@ private val WifiSpecs = listOf("wifi", "internet")
 private const val BluetoothSpec = "bt"
 private const val DarkModeSpec = "dark"
 
+/**
+ * The specs of the round toggles card: every tile but the three the panel places by themselves,
+ * Wi-Fi, Bluetooth and dark mode, and the large tiles, which are drawn as pills.
+ */
+internal fun oneUiToggleSpecs(present: List<String>, largeSpecs: Set<String>): List<String> {
+    val placed = buildSet {
+        WifiSpecs.firstOrNull { it in present }?.let(::add)
+        if (BluetoothSpec in present) add(BluetoothSpec)
+        if (DarkModeSpec in present) add(DarkModeSpec)
+    }
+    return present.filter { it !in placed && it !in largeSpecs }
+}
+
 @Composable
 @ReadOnlyComposable
 private fun oneUiOff(): Color =
