@@ -594,6 +594,9 @@
     <string name="harmony_devices">Devices</string>
     <string name="harmony_cast_hint">Tap to cast your screen</string>
     <string name="harmony_connected">Connected</string>
+    <string name="harmony_edit_title">Edit control centre</string>
+    <string name="harmony_edit_subtitle">Long press and drag to rearrange</string>
+    <string name="harmony_edit_more">More toggles</string>
 
     <string name="oneui_toggles_empty">No quick settings toggles</string>
     <string name="oneui_play_music">Play music</string>
