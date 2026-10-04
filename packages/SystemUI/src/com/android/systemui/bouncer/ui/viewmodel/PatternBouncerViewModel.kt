@@ -36,6 +36,10 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sqrt
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.StateFlow
 
 /** Holds UI state and handles user input for the pattern bouncer UI. */
 class PatternBouncerViewModel
@@ -91,6 +95,17 @@ constructor(
 
     override val lockoutMessageId = R.string.kg_too_many_failed_pattern_attempts_dialog_message
 
+    override suspend fun onActivated(): Nothing {
+        coroutineScope {
+            launch { super.onActivated() }
+            launch {
+                interactor.patternSize.collect {
+                    clearInput()
+                }
+            }
+            awaitCancellation()
+        }
+    }
     /** Notifies that the user has started a drag gesture across the dot grid. */
     fun onDragStart(startOffset: Offset) {
         onDown()
