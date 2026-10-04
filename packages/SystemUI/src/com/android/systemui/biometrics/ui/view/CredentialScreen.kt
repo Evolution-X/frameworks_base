@@ -209,6 +209,7 @@ fun CredentialScreen(
                                 error = errorMessage,
                                 isKeyboardConnected = isKeyboardConnected,
                                 focusRequester = focusRequester,
+                                userId = header.user.userIdForPasswordEntry,
                             )
                         }
 
