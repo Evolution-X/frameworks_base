@@ -439,12 +439,14 @@ public class SharedConnectivityManager {
                     if (service != null) {
                         service.registerCallback(proxy);
                     }
-                } catch (RemoteException e) {
+                } catch (RemoteException | RuntimeException e) {
                     Log.e(TAG, "Exception in registerCallback", e);
                     synchronized (mProxyDataLock) {
                         mProxyMap.remove(callback);
                     }
-                    callback.onRegisterCallbackFailed(e);
+                    callback.onRegisterCallbackFailed(
+                            e instanceof RemoteException ? (RemoteException) e
+                                    : new IllegalStateException(e));
                 }
             });
             synchronized (mProxyDataLock) {
@@ -456,9 +458,11 @@ public class SharedConnectivityManager {
                 synchronized (mProxyDataLock) {
                     mProxyMap.put(callback, proxy);
                 }
-            } catch (RemoteException e) {
+            } catch (RemoteException | RuntimeException e) {
                 Log.e(TAG, "Exception in registerCallback", e);
-                callback.onRegisterCallbackFailed(e);
+                callback.onRegisterCallbackFailed(
+                        e instanceof RemoteException ? (RemoteException) e
+                                : new IllegalStateException(e));
             }
         }
     }
