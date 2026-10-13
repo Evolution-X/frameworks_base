@@ -91,15 +91,14 @@ class UdfpsHelper(
         inputFeatures = WindowManager.LayoutParams.INPUT_FEATURE_SPY
     }
 
+    private var isDimLayerAdded = false
+
     private val alphaAnimator = ValueAnimator().apply {
         duration = 800L
         addUpdateListener { animator ->
-            view.alpha = animator.animatedValue as Float
             dimLayoutParams.alpha = animator.animatedValue as Float
-            try {
+            if (view.isAttachedToWindow) {
                 windowManager.updateViewLayout(view, dimLayoutParams)
-            } catch (e: IllegalArgumentException) {
-                Log.e(TAG, "View not attached to WindowManager", e)
             }
         }
     }
@@ -157,15 +156,16 @@ class UdfpsHelper(
 
         Log.i(TAG, "Adjusted Brightness: $adjustedBrightness, Alpha: $targetAlpha")
 
-        alphaAnimator.setFloatValues(view.alpha, targetAlpha)
-        // Set the dim for both the view and the layout
-        view.alpha = targetAlpha
+        alphaAnimator.cancel()
+        alphaAnimator.setFloatValues(dimLayoutParams.alpha, targetAlpha)
+        // Keep the black view opaque: view and window alpha multiply during composition.
         dimLayoutParams.alpha = targetAlpha
     }
 
     fun addDimLayer() {
         brightnessToAlpha()
         windowManager.addView(view, dimLayoutParams)
+        isDimLayerAdded = true
         displayManager.registerDisplayListener(
             displayListener,
             null,
@@ -174,8 +174,11 @@ class UdfpsHelper(
     }
 
     fun removeDimLayer() {
-        windowManager.removeView(view)
+        alphaAnimator.cancel()
+        if (!isDimLayerAdded) return
+        isDimLayerAdded = false
         displayManager.unregisterDisplayListener(displayListener)
+        windowManager.removeView(view)
     }
 
     init {
@@ -208,7 +211,6 @@ class UdfpsHelper(
                 view.isVisible = it
                 if (view.isVisible) {
                     brightnessToAlpha()
-                    alphaAnimator.cancel()
                     alphaAnimator.start()
                 }
             }
