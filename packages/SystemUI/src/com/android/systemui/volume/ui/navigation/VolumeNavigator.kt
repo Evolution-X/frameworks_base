@@ -168,7 +168,9 @@ constructor(
             // TODO(b/337205027) change maxWidth
             maxWidth = 800.dp,
             theme = R.style.Theme_SystemUI_BottomSheet_VolumePanel,
-            containerColorProvider = { MaterialTheme.colorScheme.surface },
+            containerColorProvider = {
+                com.android.axion.blur.AxBlurSurfaceDefaults.surfaceColor()
+            },
         )
     }
 }

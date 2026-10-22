@@ -223,6 +223,8 @@ public class DecorView extends FrameLayout implements RootViewSurfaceTaker, Wind
 
     @UnsupportedAppUsage
     private PhoneWindow mWindow;
+    private AxDialogBlurController mAxDialogBlurController;
+    private boolean mIsDialogWindow;
 
     ViewGroup mContentRoot;
 
@@ -1600,6 +1602,10 @@ public class DecorView extends FrameLayout implements RootViewSurfaceTaker, Wind
                 opacity = PixelFormat.TRANSLUCENT;
             }
         }
+        if (mAxDialogBlurController != null && mAxDialogBlurController.hasBlurBackgrounds()) {
+            // Blurred dialog backgrounds need a translucent surface.
+            opacity = PixelFormat.TRANSLUCENT;
+        }
         if (false)
             Log.v(mLogTag, "Background: " + bg + ", Frame: " + fg);
 
@@ -1631,6 +1637,21 @@ public class DecorView extends FrameLayout implements RootViewSurfaceTaker, Wind
         mActionModeController.onWindowFocusChanged(hasWindowFocus);
     }
 
+    void updateSystemDialogBlurOpacity() {
+        drawableChanged();
+    }
+
+    public void prepareSystemDialogBlur(boolean isDialog) {
+        mIsDialogWindow |= isDialog;
+        if (mFeatureId < 0 && mAxDialogBlurController == null) {
+            mAxDialogBlurController = AxDialogBlurController.create(
+                    mWindow, this, mIsDialogWindow);
+        }
+        if (mAxDialogBlurController != null) {
+            mAxDialogBlurController.prepare();
+        }
+    }
+
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
@@ -1660,11 +1681,20 @@ public class DecorView extends FrameLayout implements RootViewSurfaceTaker, Wind
 
         updateBackgroundBlurRadius();
 
+        prepareSystemDialogBlur(false);
+        if (mAxDialogBlurController != null) {
+            mAxDialogBlurController.start();
+        }
+
         mWindow.onViewRootImplSet(getViewRootImpl());
     }
 
     @Override
     protected void onDetachedFromWindow() {
+        if (mAxDialogBlurController != null) {
+            mAxDialogBlurController.stop();
+            mAxDialogBlurController = null;
+        }
         super.onDetachedFromWindow();
 
         final Window.Callback cb = mWindow.getCallback();

@@ -40,7 +40,6 @@ import android.util.LongSparseArray;
 import android.view.BlurRegion;
 import android.view.RoundedRectBlurRegion;
 import android.view.ViewRootImpl;
-import android.view.ViewTreeObserver;
 
 import com.android.internal.R;
 import com.android.internal.annotations.GuardedBy;
@@ -280,7 +279,11 @@ public final class BackgroundBlurDrawable extends Drawable {
             return;
         }
         Rect bounds = getBounds();
-        mRectPath.addRoundRect(bounds.left, bounds.top, bounds.right, bounds.bottom, mCornerRadii,
+        // mCornerRadii is TL, TR, BL, BR; addRoundRect wants TL, TR, BR, BL.
+        final float[] pathRadii = {
+                mCornerRadii[0], mCornerRadii[1], mCornerRadii[2], mCornerRadii[3],
+                mCornerRadii[6], mCornerRadii[7], mCornerRadii[4], mCornerRadii[5]};
+        mRectPath.addRoundRect(bounds.left, bounds.top, bounds.right, bounds.bottom, pathRadii,
                 Path.Direction.CW);
     }
 
@@ -325,7 +328,6 @@ public final class BackgroundBlurDrawable extends Drawable {
         private BackgroundBlurDrawable[] mDrawablesForFrame = new BackgroundBlurDrawable[0];
         private BlurRegion[] mBlurRegionsForFrame = new BlurRegion[0];
         private boolean mHasUiUpdates;
-        private ViewTreeObserver.OnPreDrawListener mOnPreDrawListener;
 
         public Aggregator(ViewRootImpl viewRoot) {
             mViewRoot = viewRoot;
@@ -369,46 +371,33 @@ public final class BackgroundBlurDrawable extends Drawable {
                 }
             }
 
-            if (mOnPreDrawListener == null && mViewRoot.getView() != null
-                    && hasRegions()) {
-                registerPreDrawListener();
-
-                if (mHasUiUpdates) {
-                    mViewRoot.getView().invalidate();
-                }
+            if (mHasUiUpdates && mViewRoot.getView() != null) {
+                mViewRoot.getView().invalidate();
             }
         }
 
-        private void registerPreDrawListener() {
-            mOnPreDrawListener = () -> {
-                final boolean hasUiUpdates = hasUpdates();
+        /** Called for each rendered content frame. */
+        @UiThread
+        public void onFrameDraw() {
+            final boolean hasUiUpdates = hasUpdates();
 
-                if (hasUiUpdates || hasRegions()) {
-                    updateSnapshotsForRT();
-                    final BackgroundBlurDrawable[] drawablesForNextFrame =
-                            getDrawablesSnapshotForRT();
-                    final BlurRegion[] blurRegionsForNextFrame = getBlurRegionsCopyForRT();
+            if (hasUiUpdates || hasRegions()) {
+                updateSnapshotsForRT();
+                final BackgroundBlurDrawable[] drawablesForNextFrame =
+                        getDrawablesSnapshotForRT();
+                final BlurRegion[] blurRegionsForNextFrame = getBlurRegionsCopyForRT();
 
-                    mViewRoot.registerRtFrameCallback(frame -> {
-                        synchronized (mRtLock) {
-                            mLastFrameNumber = frame;
-                            mLastFrameDrawables = drawablesForNextFrame;
-                            mLastFrameBlurRegions = blurRegionsForNextFrame;
-                            handleDispatchBlurTransactionLocked(
-                                    frame, drawablesForNextFrame, blurRegionsForNextFrame,
-                                    hasUiUpdates);
-                        }
-                    });
-                }
-                if (!hasRegions() && mViewRoot.getView() != null) {
-                    mViewRoot.getView().getViewTreeObserver()
-                            .removeOnPreDrawListener(mOnPreDrawListener);
-                    mOnPreDrawListener = null;
-                }
-                return true;
-            };
-
-            mViewRoot.getView().getViewTreeObserver().addOnPreDrawListener(mOnPreDrawListener);
+                mViewRoot.registerRtFrameCallback(frame -> {
+                    synchronized (mRtLock) {
+                        mLastFrameNumber = frame;
+                        mLastFrameDrawables = drawablesForNextFrame;
+                        mLastFrameBlurRegions = blurRegionsForNextFrame;
+                        handleDispatchBlurTransactionLocked(
+                                frame, drawablesForNextFrame, blurRegionsForNextFrame,
+                                hasUiUpdates);
+                    }
+                });
+            }
         }
 
         // Called from a thread pool
