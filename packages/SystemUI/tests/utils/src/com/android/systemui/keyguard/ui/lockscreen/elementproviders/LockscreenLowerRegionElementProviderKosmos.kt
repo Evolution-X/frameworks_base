@@ -115,6 +115,7 @@ private fun hiddenAxDynamicBarChipViewModel(): AxDynamicBarChipViewModel {
         whenever(this.isKeyguardEnabled).thenReturn(MutableStateFlow(false))
         whenever(this.isKeyguardMusicPillEnabled).thenReturn(MutableStateFlow(false))
         whenever(this.mediaSeekBarStyle).thenReturn(MutableStateFlow(MediaSeekBarStyle.DEFAULT))
+        whenever(this.useRedesignedMedia).thenReturn(MutableStateFlow(false))
         whenever(this.isLowUdfps).thenReturn(MutableStateFlow(false))
         whenever(this.isKeyguardExpanded).thenReturn(MutableStateFlow(false))
         whenever(this.keyguardBatteryChipMode).thenReturn(MutableStateFlow(0))

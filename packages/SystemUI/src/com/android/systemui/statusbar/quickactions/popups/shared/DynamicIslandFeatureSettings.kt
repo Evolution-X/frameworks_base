@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.callbackFlow
 
 object DynamicIslandFeatureSettings {
     const val MEDIA_CONTROLS = "status_bar_dynamic_island_media_controls"
+    const val REDESIGNED_MEDIA = "status_bar_dynamic_island_redesigned_media"
     const val SCREEN_RECORDING = "status_bar_dynamic_island_screen_recording"
     const val ALARMS = "status_bar_dynamic_island_alarms"
     const val CHARGING = "status_bar_dynamic_island_charging"
