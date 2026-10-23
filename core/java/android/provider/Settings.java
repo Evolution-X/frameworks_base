@@ -7264,6 +7264,14 @@ public final class Settings {
         public static final String STATUS_BAR_BRIGHTNESS_CONTROL_LOCKSCREEN = "status_bar_brightness_control_lockscreen";
 
         /**
+         * Whether triple tapping the status bar opens the current app in freeform
+         * 0 = off, 1 = on
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String STATUS_BAR_TRIPLE_TAP_FREEFORM = "status_bar_triple_tap_freeform";
+
+        /**
          * Whether to vibrate on succesful fingerprint authentication
          * @hide
          */
