@@ -180,6 +180,20 @@ constructor(
         MediaSeekBarStyle.observe(context)
             .stateIn(backgroundScope, SharingStarted.WhileSubscribed(), MediaSeekBarStyle.DEFAULT)
 
+    val useRedesignedMedia: StateFlow<Boolean> =
+        DynamicIslandFeatureSettings.observeDynamicIslandFeatureEnabled(
+                context,
+                DynamicIslandFeatureSettings.REDESIGNED_MEDIA,
+                false,
+            )
+            .stateIn(
+                backgroundScope,
+                SharingStarted.WhileSubscribed(),
+                with(DynamicIslandFeatureSettings) {
+                    context.contentResolver.readDynamicIslandFeatureEnabled(REDESIGNED_MEDIA, false)
+                },
+            )
+
     /** The currently active [MediaControlChipModel] */
     val mediaControlChipModel: StateFlow<MediaControlChipModel?> =
         combine(
@@ -712,6 +726,25 @@ private fun MediaController.resolvePlaybackInfo(context: Context): PlaybackInfo 
         playOrPause = playOrPauseAction,
         nextAction = nextAction,
         previousAction = previousAction,
+        customActions =
+            playbackState?.customActions.orEmpty().take(2).map { customAction ->
+                MediaAction(
+                    icon = runCatching {
+                        android.graphics.drawable.Icon.createWithResource(packageName, customAction.icon)
+                            .loadDrawable(context)
+                    }.getOrNull(),
+                    action = Runnable {
+                        transportControls.sendCustomAction(customAction, customAction.extras)
+                    },
+                    contentDescription = customAction.name,
+                    background = null,
+                )
+            },
+        playbackSpeed =
+            if (playbackState?.state == PlaybackState.STATE_PLAYING ||
+                playbackState?.state == PlaybackState.STATE_FAST_FORWARDING ||
+                playbackState?.state == PlaybackState.STATE_REWINDING
+            ) playbackState.playbackSpeed else 0f,
     )
 }
 
@@ -789,6 +822,8 @@ private data class PlaybackInfo(
     val playOrPause: MediaAction?,
     val nextAction: MediaAction?,
     val previousAction: MediaAction?,
+    val customActions: List<MediaAction>,
+    val playbackSpeed: Float,
 )
 
 private data class MediaControlState(
@@ -813,5 +848,7 @@ private fun MediaControlChipModel.withPlaybackInfo(playbackInfo: PlaybackInfo?):
         positionUpdatedAtMs = playbackInfo.resolvedAtMs,
         canBeScrubbed = canBeScrubbed || playbackInfo.canSeek,
         isPlaying = playbackInfo.isPlaying,
+        customActions = playbackInfo.customActions,
+        playbackSpeed = playbackInfo.playbackSpeed,
     )
 }

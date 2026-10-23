@@ -16,6 +16,8 @@
 
 package com.android.systemui.statusbar.quickactions.dynamicisland.media.ui.compose
 
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberPopupColorMode
+import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.POPUP_COLOR_MODE_SOLID_BLACK
 import android.os.SystemClock
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.PaddingValues
@@ -57,6 +59,7 @@ data class LyricLine(val timestampMs: Long, val text: String)
 fun LyricsCard(
     model: MediaControlChipModel,
     modifier: Modifier = Modifier,
+    useRedesignedMedia: Boolean = false,
 ) {
     val syncedLyrics = model.syncedLyrics
     val plainLyrics = model.lyrics
@@ -67,6 +70,7 @@ fun LyricsCard(
 
     PopupSurface(
         shape = PopupShape,
+        colorMode = if (useRedesignedMedia) POPUP_COLOR_MODE_SOLID_BLACK else rememberPopupColorMode(),
         modifier = modifier.widthIn(min = 320.dp, max = 400.dp).height(200.dp),
     ) {
         if (lyricLines.isNotEmpty()) {

@@ -100,6 +100,7 @@ sealed interface PopupContentModel {
     data class Media(
         val model: MediaControlChipModel,
         val seekBarStyle: MediaSeekBarStyle = MediaSeekBarStyle.DEFAULT,
+        val useRedesignedMedia: Boolean = false,
     ) : PopupContentModel
 
     data class ScreenRecord(val model: ScreenRecordPopupModel) : PopupContentModel

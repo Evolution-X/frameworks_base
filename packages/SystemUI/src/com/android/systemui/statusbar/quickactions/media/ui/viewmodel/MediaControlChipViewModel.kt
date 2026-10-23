@@ -50,8 +50,9 @@ constructor(
         combine(
             mediaControlChipInteractor.mediaControlChipModel,
             mediaControlChipInteractor.mediaSeekBarStyle,
-        ) { model, seekBarStyle ->
-            toPopupChipModel(model, seekBarStyle)
+            mediaControlChipInteractor.useRedesignedMedia,
+        ) { model, seekBarStyle, useRedesignedMedia ->
+            toPopupChipModel(model, seekBarStyle, useRedesignedMedia)
         }
             .hydratedStateOf(
                 traceName = "chip",
@@ -61,6 +62,7 @@ constructor(
         private fun toPopupChipModel(
             model: MediaControlChipModel?,
             seekBarStyle: MediaSeekBarStyle = MediaSeekBarStyle.DEFAULT,
+            useRedesignedMedia: Boolean = false,
         ): QuickActionChipModel {
         if (model == null || model.songName.isNullOrEmpty()) {
             return QuickActionChipModel.Hidden(QuickActionChipId.MediaControl)
@@ -83,7 +85,7 @@ constructor(
             chipContent = ChipContent.Text(songTitle),
             colors = ChipColors.DynamicIsland,
             contentDescription = contentDescription,
-            popupContent = PopupContentModel.Media(model, seekBarStyle),
+            popupContent = PopupContentModel.Media(model, seekBarStyle, useRedesignedMedia),
         )
     }
 

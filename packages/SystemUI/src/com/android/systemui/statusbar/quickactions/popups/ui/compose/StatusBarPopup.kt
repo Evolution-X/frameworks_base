@@ -16,6 +16,8 @@
 
 package com.android.systemui.statusbar.quickactions.popups.ui.compose
 
+import com.android.systemui.media.controls.shared.MediaSeekBarStyle
+import com.android.systemui.statusbar.quickactions.media.ui.compose.RedesignedMediaPopup
 import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
@@ -609,19 +611,35 @@ internal fun IslandPopupContent(
         is PopupContentModel.Media -> {
             val model = popupContent.model
             val seekBarStyle = popupContent.seekBarStyle
+            val redesigned = popupContent.useRedesignedMedia
+            val useWaveform = seekBarStyle == MediaSeekBarStyle.WAVEFORM
             val hasLyrics = !model.lyrics.isNullOrBlank() || !model.syncedLyrics.isNullOrBlank()
             if (hasLyrics) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    MediaControlPopup(
+                    if (redesigned) {
+                        RedesignedMediaPopup(
+                            model = model,
+                            useWaveform = useWaveform,
+                            modifier = cardModifier,
+                        )
+                    } else {
+                        MediaControlPopup(
+                            model = model,
+                            seekBarStyle = seekBarStyle,
+                            modifier = cardModifier,
+                        )
+                    }
+                    LyricsCard(
                         model = model,
-                        seekBarStyle = seekBarStyle,
                         modifier = cardModifier,
+                        useRedesignedMedia = redesigned,
                     )
-                    LyricsCard(model = model, modifier = cardModifier)
                 }
+            } else if (redesigned) {
+                RedesignedMediaPopup(model = model, useWaveform = useWaveform)
             } else {
                 MediaControlPopup(model = model, seekBarStyle = seekBarStyle)
             }
