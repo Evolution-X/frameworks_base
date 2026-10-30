@@ -1014,6 +1014,7 @@ static void nativeSetBlurRegions(JNIEnv* env, jclass clazz, jlong transactionObj
             transformedRegion.cornerRadiusBLY = wrapper->cornerRadiusBLY * scaleY;
             transformedRegion.cornerRadiusBRX = wrapper->cornerRadiusBRX * scaleX;
             transformedRegion.cornerRadiusBRY = wrapper->cornerRadiusBRY * scaleY;
+            transformedRegion.material = wrapper->material;
 
             if (!wrapper->pathData.empty()) {
                 auto pathOpt =

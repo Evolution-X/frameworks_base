@@ -135,6 +135,24 @@ public abstract class BlurRegion {
         nSetAlpha(mNativePtr, alpha);
     }
 
+    /**
+     * Returns the glass SurfaceFlinger draws this region with, one of the
+     * {@code BackgroundBlurDrawable.MATERIAL_*} values.
+     */
+    @Hide
+    public int getMaterial() {
+        return nGetMaterial(mNativePtr);
+    }
+
+    /**
+     * Sets the glass SurfaceFlinger draws this region with, one of the
+     * {@code BackgroundBlurDrawable.MATERIAL_*} values. The default is 0, the plain blur.
+     */
+    @Hide
+    public void setMaterial(int material) {
+        nSetMaterial(mNativePtr, material);
+    }
+
     // ------------------ Regular JNI ------------------------
     private static native long nCreate(float alpha, float blurRadius);
     private static native long nCopy(long nativePtr);
@@ -153,4 +171,8 @@ public abstract class BlurRegion {
     private static native float nGetAlpha(long nativePtr);
     @CriticalNative
     private static native void nSetAlpha(long nativePtr, float alpha);
+    @CriticalNative
+    private static native int nGetMaterial(long nativePtr);
+    @CriticalNative
+    private static native void nSetMaterial(long nativePtr, int material);
 }

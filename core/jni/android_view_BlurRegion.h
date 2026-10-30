@@ -38,6 +38,7 @@ struct BlurRegionWrapper {
     float top = 0.0f;
     float right = 0.0f;
     float bottom = 0.0f;
+    int32_t material = 0;
 
     std::vector<uint8_t> pathData;
 
@@ -52,7 +53,7 @@ struct BlurRegionWrapper {
                 cornerRadiusBRX == other.cornerRadiusBRX &&
                 cornerRadiusBRY == other.cornerRadiusBRY && left == other.left &&
                 top == other.top && right == other.right && bottom == other.bottom &&
-                pathData == other.pathData;
+                material == other.material && pathData == other.pathData;
     }
 
     inline bool operator!=(const BlurRegionWrapper& other) const {
@@ -73,7 +74,8 @@ struct hash<android::BlurRegionWrapper> {
                                     region.cornerRadiusTRY, region.cornerRadiusBLX,
                                     region.cornerRadiusBLY, region.cornerRadiusBRX,
                                     region.cornerRadiusBRY, region.left, region.top, region.right,
-                                    region.bottom, std::hash<std::string_view>{}(sv));
+                                    region.bottom, region.material,
+                                    std::hash<std::string_view>{}(sv));
     }
 };
 } // namespace std

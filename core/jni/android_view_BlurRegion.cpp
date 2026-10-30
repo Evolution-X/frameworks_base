@@ -60,6 +60,14 @@ static void BlurRegion_nSetAlpha(jlong nativePtr, jfloat alpha) {
     reinterpret_cast<android::BlurRegionWrapper*>(nativePtr)->alpha = alpha;
 }
 
+static jint BlurRegion_nGetMaterial(jlong nativePtr) {
+    return reinterpret_cast<const android::BlurRegionWrapper*>(nativePtr)->material;
+}
+
+static void BlurRegion_nSetMaterial(jlong nativePtr, jint material) {
+    reinterpret_cast<android::BlurRegionWrapper*>(nativePtr)->material = material;
+}
+
 static jfloat BlurRegion_nGetBlurRadius(jlong nativePtr) {
     return reinterpret_cast<const android::BlurRegionWrapper*>(nativePtr)->blurRadius;
 }
@@ -168,6 +176,8 @@ static const JNINativeMethod gBlurRegionMethods[] = {
         {"nGetFinalizer", "()J", (void*)BlurRegion_nGetFinalizer},
         {"nGetAlpha", "(J)F", (void*)BlurRegion_nGetAlpha},
         {"nSetAlpha", "(JF)V", (void*)BlurRegion_nSetAlpha},
+        {"nGetMaterial", "(J)I", (void*)BlurRegion_nGetMaterial},
+        {"nSetMaterial", "(JI)V", (void*)BlurRegion_nSetMaterial},
         {"nGetBlurRadius", "(J)F", (void*)BlurRegion_nGetBlurRadius},
         {"nSetBlurRadius", "(JF)V", (void*)BlurRegion_nSetBlurRadius},
         {"nEquals", "(JJ)Z", (void*)BlurRegion_nEquals},
