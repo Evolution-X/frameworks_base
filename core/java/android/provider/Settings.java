@@ -14958,6 +14958,13 @@ public final class Settings {
         public static final String SHADE_COLOR_STYLE = "shade_color_style";
 
         /**
+         * Whether to enable dark theme on battery saver mode
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String BATTERY_SAVER_DARK_THEME = "battery_saver_dark_theme";
+
+        /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
          *
