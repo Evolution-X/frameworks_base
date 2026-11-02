@@ -2047,6 +2047,14 @@ public class CachedAppOptimizer {
         }
 
         final int pid = data.pid();
+        synchronized (mProcLock) {
+            // This runs mZramWritebackWaitSeconds after the compaction that queued it, by which
+            // time the process may be gone and its pid reused.
+            final ProcessRecord app = data.app();
+            if (app.isKilled() || app.getPid() != pid) {
+                return null;
+            }
+        }
         final String processName = data.processName();
         final long zramUsedDeltaKb = data.zramUsedDeltaKb();
         final boolean hasActivities = data.hasActivities();
