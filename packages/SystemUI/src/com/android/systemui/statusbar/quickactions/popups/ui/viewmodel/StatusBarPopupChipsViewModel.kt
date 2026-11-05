@@ -248,7 +248,7 @@ constructor(
                     bundle.charging,
                     bundle.privacy.takeIf { StatusBarPopupChips.isEnabled },
                     bundle.shareScreen.takeIf { StatusBarPopupChips.isEnabled },
-                ) + systemEventChips.chips + liveActivityChips.chips
+                ) + systemEventChips.chips + liveChips()
             } else if (StatusBarPopupChips.isEnabled) {
                 listOfNotNull(
                     bundle.media,
@@ -338,6 +338,21 @@ constructor(
                 currentShownPopupChipId = null
             }
         }
+    }
+
+    /**
+     * Live Updates, minus the one the stopwatch card already shows: that card has the stopwatch's
+     * own controls.
+     */
+    private fun liveChips(): List<QuickActionChipModel.PopupChip> {
+        val stopwatchKey =
+            ((incomingQuickActionChipBundle.stopwatch as? QuickActionChipModel.PopupChip)
+                    ?.popupContent as? PopupContentModel.Stopwatch)
+                ?.model
+                ?.notificationKey
+                ?: return liveActivityChips.chips
+        val stopwatchLiveChipId = QuickActionChipId.SystemEvent("live:$stopwatchKey")
+        return liveActivityChips.chips.filterNot { it.chipId == stopwatchLiveChipId }
     }
 
     /**
@@ -534,7 +549,7 @@ constructor(
                                 bundle.stopwatch,
                                 bundle.alarm,
                                 bundle.charging,
-                            ) + systemEventChips.chips + liveActivityChips.chips)
+                            ) + systemEventChips.chips + liveChips())
                             .filterIsInstance<QuickActionChipModel.PopupChip>()
                             .associate { it.chipId to it.hideKey() }
                     }

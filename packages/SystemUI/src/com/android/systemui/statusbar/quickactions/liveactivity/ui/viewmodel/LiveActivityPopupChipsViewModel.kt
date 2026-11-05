@@ -21,7 +21,17 @@ import android.content.Context
 import android.os.SystemClock
 import android.text.format.DateFormat
 import android.text.format.DateUtils
+import java.util.Locale
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Snooze
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Color
 import com.android.systemui.ActivityIntentHelper
 import com.android.systemui.common.shared.model.ContentDescription
@@ -210,7 +220,19 @@ constructor(
             .mapNotNull { action ->
                 val label = action.title?.toString()?.takeIf { it.isNotBlank() }
                 val send = action.actionIntent.toSendAction()
-                if (label == null || send == null) null else PopupActionModel(label, send)
+                if (label == null || send == null) {
+                    null
+                } else {
+                    PopupActionModel(
+                        label = label,
+                        onClick = send,
+                        vector = actionGlyph(label),
+                        icon =
+                            runCatching { action.getIcon()?.loadDrawable(context) }
+                                .getOrNull()
+                                ?.let { Icon.Loaded(it, ContentDescription.Loaded(label)) },
+                    )
+                }
             }
 
     private fun LiveActivity.toChip(): QuickActionChipModel.PopupChip {
@@ -299,7 +321,25 @@ constructor(
     }
 
     private companion object {
-        const val MAX_APP_ACTIONS = 2
+        const val MAX_APP_ACTIONS = 3
+
+        /**
+         * Our own glyph for common actions: apps' action icons are often missing or drawn for a
+         * light notification, so a known action gets a clear glass-button glyph.
+         */
+        fun actionGlyph(label: String): ImageVector? {
+            val l = label.lowercase(Locale.ROOT)
+            return when {
+                "pause" in l -> Icons.Rounded.Pause
+                "resume" in l || "start" in l || "play" in l -> Icons.Rounded.PlayArrow
+                "lap" in l -> Icons.Rounded.Flag
+                "snooze" in l -> Icons.Rounded.Snooze
+                "+" in l || "add" in l -> Icons.Rounded.Add
+                "stop" in l || "cancel" in l || "dismiss" in l || "end" in l -> Icons.Rounded.Stop
+                "reset" in l -> Icons.Rounded.Replay
+                else -> null
+            }
+        }
     }
 
     /** Time left on a countdown or time since the start of a count-up, as "14:54". */

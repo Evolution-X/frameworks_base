@@ -29,4 +29,6 @@ data class StopwatchPopupModel(
     val elapsedTimeText: String?,
     val onOpen: (() -> Unit)?,
     val actions: List<PopupActionModel> = emptyList(),
+    /** The stopwatch notification this card was read from. */
+    val notificationKey: String? = null,
 )
