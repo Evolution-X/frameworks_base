@@ -24,6 +24,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.Process
 import android.util.Slog
 import android.widget.Toast
@@ -92,11 +93,18 @@ open class ScreenRecordingService : ComponentService() {
 
     private var recordingContext: RecordingContext? = null
     private var callback: IScreenRecordingServiceCallback? = null
+    private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onCreate() {
         super.onCreate()
         notificationInteractor = createNotificationInteractor()
         screenRecordingPreferenceRepository = ScreenRecordingPreferenceRepository(this)
+        wakeLock =
+            getSystemService(PowerManager::class.java)
+                ?.newWakeLock(
+                    PowerManager.SCREEN_DIM_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                    "SystemUI:ScreenRecord",
+                )
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -122,6 +130,11 @@ open class ScreenRecordingService : ComponentService() {
         return super.onUnbind(intent)
     }
 
+    override fun onDestroy() {
+        wakeLock?.takeIf { it.isHeld }?.release()
+        super.onDestroy()
+    }
+
     private fun RecordingContext.startRecording() {
         screenRecordingPreferenceRepository.setShouldShowTaps(shouldShowTaps)
         if (shouldShowSeconds) {
@@ -129,10 +142,12 @@ open class ScreenRecordingService : ComponentService() {
         }
         try {
             Slog.d(tag, "Starting screen recording user=$userId $this")
+            updateWakeLock(keepScreenAwake = keepScreenAwake, held = true)
             val notification = notificationInteractor.createRecordingNotification(audioSource)
             startForeground(notificationId, notification)
             recorder.start()
         } catch (e: Exception) {
+            updateWakeLock(keepScreenAwake = keepScreenAwake, held = false)
             screenRecordingPreferenceRepository.maybeRestoreSetting()
             Slog.e(tag, "Error starting screen recording", e)
             notificationInteractor.notifyErrorStarting(notificationId)
@@ -173,10 +188,12 @@ open class ScreenRecordingService : ComponentService() {
             recordingUri = recorder.getRecordingUri()
             Slog.d(tag, "Stopping screen recording reason=$reason")
             recordingContext = null
+            updateWakeLock(keepScreenAwake = keepScreenAwake, held = false)
             screenRecordingPreferenceRepository.maybeRestoreSetting()
             recorder.end(reason)
             coroutineScope.launch { saveRecording(recordingUri) }
         } catch (e: Exception) {
+            updateWakeLock(keepScreenAwake = keepScreenAwake, held = false)
             notificationInteractor.notifyErrorSaving(notificationId)
             Slog.e(tag, "Error stopping screen recording", e)
             showToast(R.string.screenrecord_save_error)
@@ -228,6 +245,7 @@ open class ScreenRecordingService : ComponentService() {
                     shouldShowTaps = parameters.shouldShowTaps,
                     shouldShowSeconds = parameters.shouldShowSeconds,
                     outputUri = parameters.outputUri,
+                    keepScreenAwake = parameters.keepScreenAwake,
                     recorder =
                         ScreenMediaRecorder(
                             this@ScreenRecordingService,
@@ -255,9 +273,22 @@ open class ScreenRecordingService : ComponentService() {
         val displayId: Int,
         val shouldShowTaps: Boolean,
         val shouldShowSeconds: Boolean,
+        val keepScreenAwake: Boolean,
         val notificationId: Int,
         val outputUri: Uri? = null,
     )
+
+    private fun updateWakeLock(keepScreenAwake: Boolean, held: Boolean) {
+        val lock = wakeLock ?: return
+        if (!keepScreenAwake) {
+            return
+        }
+        if (held && !lock.isHeld) {
+            lock.acquire()
+        } else if (!held && lock.isHeld) {
+            lock.release()
+        }
+    }
 
     companion object {
 
