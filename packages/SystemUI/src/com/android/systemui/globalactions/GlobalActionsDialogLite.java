@@ -3419,7 +3419,9 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             if (mShowBlur) {
                 // QPR2 animates its own blur for this dialog, keep it.
-            } else if (mBlurUtils.supportsBlursOnWindows()) {
+            } else if (mBlurUtils.supportsBlursOnWindows()
+                    && Settings.System.getInt(mContext.getContentResolver(),
+                            Settings.System.DIALOG_BLUR_ENABLED, 1) != 0) {
                 // Enable blur behind
                 // Enable dim behind since we are setting some amount dim for the blur.
                 window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
