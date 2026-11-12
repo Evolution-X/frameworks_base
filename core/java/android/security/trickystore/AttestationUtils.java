@@ -434,21 +434,28 @@ public final class AttestationUtils {
     }
 
     public static int getAttestVersion() {
-        final int firstApiLevel = SystemProperties.getInt("ro.product.first_api_level", -1);
-        if (firstApiLevel > 0) {
-            return apiLevelToAttestVersion(firstApiLevel);
-        }
         final int sdkVersion = getSdkAttestVersion();
         final int halVersion = getKeyMintAidlVersion();
         if (halVersion > 0 && sdkVersion >= 100) {
             return Math.min(sdkVersion, halVersion * 100);
+        }
+        // Launch API level does not imply KeyMint: some Android 12 devices
+        // still expose a legacy Keymaster 4.x HAL.
+        if (halVersion <= 0 && findVintfKeymasterVersion() > 0) {
+            return 4;
+        }
+        final int firstApiLevel = SystemProperties.getInt("ro.product.first_api_level", -1);
+        if (firstApiLevel > 0) {
+            return apiLevelToAttestVersion(firstApiLevel);
         }
         return sdkVersion;
     }
 
     public static int getKeymasterVersion() {
         int attestVersion = getAttestVersion();
-        return attestVersion == 4 ? 41 : attestVersion;
+        if (attestVersion != 4) return attestVersion;
+        final int legacyVersion = findVintfKeymasterVersion();
+        return legacyVersion > 0 ? legacyVersion : 41;
     }
 
     private static int getSdkAttestVersion() {
@@ -495,9 +502,16 @@ public final class AttestationUtils {
                 return detected;
             }
             sKeyMintAidlVersion = -1;
-            Log.w(TAG, "KeyMint HAL version unavailable; using Android SDK fallback");
+            Log.w(TAG, "KeyMint HAL version unavailable; checking legacy Keymaster or SDK fallback");
             return -1;
         }
+    }
+
+    private static int findVintfKeymasterVersion() {
+        // VintfObject is a CTS API: its JNI calls UiAutomation to run "vintf dm".
+        // There is no instrumentation in system_server, so read device manifests
+        // directly, as we already do for declared KeyMint versions.
+        return findDeclaredHalVersion(true);
     }
 
     private static int findVintfKeyMintVersion() {
@@ -538,30 +552,93 @@ public final class AttestationUtils {
     }
 
     private static int findDeclaredKeyMintVersion() {
+        return findDeclaredHalVersion(false);
+    }
+
+    private static int findDeclaredHalVersion(boolean legacyKeymaster) {
         final String[] dirs = {
                 "/vendor/etc/vintf", "/odm/etc/vintf",
                 "/system/etc/vintf", "/system_ext/etc/vintf"
         };
         int version = -1;
         for (String dir : dirs) {
-            version = minKnownVersion(version,
-                    readKeyMintVersionFromManifest(new File(dir, "manifest.xml")));
+            version = mergeHalVersion(version,
+                    readHalVersionFromManifest(new File(dir, "manifest.xml"), legacyKeymaster),
+                    legacyKeymaster);
 
             String sku = SystemProperties.get("ro.boot.product.hardware.sku", "");
             if (!sku.isEmpty() && sku.matches("[A-Za-z0-9_.-]+")) {
-                version = minKnownVersion(version, readKeyMintVersionFromManifest(
-                        new File(dir, "manifest_" + sku + ".xml")));
+                version = mergeHalVersion(version, readHalVersionFromManifest(
+                        new File(dir, "manifest_" + sku + ".xml"), legacyKeymaster), legacyKeymaster);
             }
             File[] fragments = new File(dir, "manifest").listFiles();
             if (fragments == null) continue;
             for (File fragment : fragments) {
                 if (fragment.isFile() && fragment.getName().endsWith(".xml")) {
-                    version = minKnownVersion(version,
-                            readKeyMintVersionFromManifest(fragment));
+                    version = mergeHalVersion(version,
+                            readHalVersionFromManifest(fragment, legacyKeymaster), legacyKeymaster);
                 }
             }
         }
         return version;
+    }
+
+    private static int mergeHalVersion(int a, int b, boolean legacyKeymaster) {
+        return legacyKeymaster ? Math.max(a, b) : minKnownVersion(a, b);
+    }
+
+    private static int readHalVersionFromManifest(File file, boolean legacyKeymaster) {
+        return legacyKeymaster ? readKeymasterVersionFromManifest(file)
+                : readKeyMintVersionFromManifest(file);
+    }
+
+    private static int readKeymasterVersionFromManifest(File file) {
+        if (!file.isFile()) return -1;
+        int found = -1;
+        try (FileInputStream stream = new FileInputStream(file)) {
+            XmlPullParser parser = Xml.newPullParser();
+            parser.setInput(stream, "UTF-8");
+            int halDepth = -1;
+            boolean hidl = false;
+            String halName = null;
+            int version = -1;
+            for (int event = parser.getEventType(); event != XmlPullParser.END_DOCUMENT;
+                    event = parser.next()) {
+                if (event == XmlPullParser.START_TAG) {
+                    String tag = parser.getName();
+                    if ("hal".equals(tag) && halDepth < 0) {
+                        halDepth = parser.getDepth();
+                        String format = parser.getAttributeValue(null, "format");
+                        hidl = format == null || "hidl".equals(format);
+                        halName = null;
+                        version = -1;
+                    } else if (hidl && parser.getDepth() == halDepth + 1) {
+                        if ("name".equals(tag)) {
+                            halName = parser.nextText().trim();
+                        } else if ("version".equals(tag) || "fqname".equals(tag)) {
+                            String value = parser.nextText().trim();
+                            // HIDL versions use 4.1; fqnames use @4.1::IKeymasterDevice/default.
+                            if (value.startsWith("@")) value = value.substring(1);
+                            if (value.equals("4.1") || value.startsWith("4.1::")) {
+                                version = 41;
+                            } else if ((value.equals("4.0") || value.startsWith("4.0::"))
+                                    && version < 0) {
+                                version = 4;
+                            }
+                        }
+                    }
+                } else if (event == XmlPullParser.END_TAG && "hal".equals(parser.getName())
+                        && parser.getDepth() == halDepth) {
+                    if (hidl && "android.hardware.keymaster".equals(halName)) {
+                        found = Math.max(found, version);
+                    }
+                    halDepth = -1;
+                }
+            }
+        } catch (Exception e) {
+            Log.d(TAG, "Unable to parse VINTF manifest " + file.getPath(), e);
+        }
+        return found;
     }
 
     private static int minKnownVersion(int a, int b) {
