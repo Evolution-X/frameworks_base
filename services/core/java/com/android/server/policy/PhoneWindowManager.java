@@ -721,8 +721,10 @@ public class PhoneWindowManager implements WindowManagerPolicy {
     private Action mAppSwitchPressAction;
     private Action mAppSwitchLongPressAction;
     private Action mEdgeLongSwipeAction;
-    private Action mThreeFingersSwipeAction;
-    private Action mShakeGestureAction;
+    // Read from the input thread in ThreeFingersSwipeListener callback.
+    private volatile Action mThreeFingersSwipeAction;
+    // Read from the sensor thread in ShakeGestureService callback.
+    private volatile Action mShakeGestureAction;
 
     /**
      * The set of display IDs where there is a window with
@@ -884,7 +886,10 @@ public class PhoneWindowManager implements WindowManagerPolicy {
     private ScreenshotHelper mScreenshotHelper;
 
     private ThreeFingersSwipeListener mThreeFingersSwipe;
-    private boolean mThreeFingersSwipeHasAction;
+    private volatile boolean mThreeFingersSwipeHasAction;
+    // Serializes (un)registration of pointer event listeners with WindowManager. Must never be
+    // taken while holding mLock, see updatePointerEventListeners().
+    private final Object mPointerListenerLock = new Object();
 
     private class PolicyHandler extends Handler {
 
@@ -3508,20 +3513,9 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                 LineageSettings.System.KEY_THREE_FINGERS_SWIPE_ACTION,
                 Action.NOTHING);
 
-        if (mThreeFingersSwipe != null && mThreeFingersSwipeAction != threeFingersSwipeAction) {
+        if (mThreeFingersSwipe != null) {
             mThreeFingersSwipeAction = threeFingersSwipeAction;
-            if (mThreeFingersSwipeAction != Action.NOTHING && !mThreeFingersSwipeHasAction) {
-                mThreeFingersSwipeHasAction = true;
-                mWindowManagerFuncs.registerPointerEventListener(mThreeFingersSwipe, DEFAULT_DISPLAY);
-            } else if (mThreeFingersSwipeAction == Action.NOTHING && mThreeFingersSwipeHasAction) {
-                mWindowManagerFuncs.unregisterPointerEventListener(mThreeFingersSwipe, DEFAULT_DISPLAY);
-                mThreeFingersSwipeHasAction = false;
-            }
-            try {
-                mActivityManagerService.setThreeFingersSwipeActive(mThreeFingersSwipeHasAction);
-            } catch (Exception e) {
-                // Do nothing
-            }
+            mThreeFingersSwipeHasAction = threeFingersSwipeAction != Action.NOTHING;
         }
 
         mShakeGestureAction = Action.fromSettings(resolver,
@@ -3719,11 +3713,29 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                 updateKidsModeSettings = true;
             }
         }
+        updatePointerEventListeners();
         if (updateKidsModeSettings) {
             updateKidsModeSettings(kidsModeEnabled);
         }
         if (updateRotation) {
             updateRotation(true);
+        }
+    }
+
+    /**
+     * Syncs the pointer event listener registration with WindowManager to the state recorded by
+     * updateKeyAssignments(). Registering takes WindowManagerGlobalLock, and WM calls back into
+     * the policy with that lock held (finishTransition -> onAppTransitionFinishedLocked -> mLock),
+     * so this must run after mLock has been released.
+     */
+    private void updatePointerEventListeners() {
+        if (Thread.holdsLock(mLock)) {
+            Slog.wtf(TAG, "updatePointerEventListeners called with mLock held");
+        }
+        synchronized (mPointerListenerLock) {
+            if (mThreeFingersSwipe != null) {
+                mThreeFingersSwipe.setEnabled(mThreeFingersSwipeHasAction);
+            }
         }
     }
 
@@ -6613,6 +6625,9 @@ public class PhoneWindowManager implements WindowManagerPolicy {
 
         setPendingWakingUpGroup(Display.INVALID_DISPLAY_GROUP);
         mKeyguardDelegate.onFinishedWakingUp();
+        if (mThreeFingersSwipe != null && mThreeFingersSwipeHasAction) {
+            mThreeFingersSwipe.refresh();
+        }
         if (mDisplayFoldController != null) {
             mDisplayFoldController.finishedWakingUp();
         }
@@ -7144,14 +7159,19 @@ public class PhoneWindowManager implements WindowManagerPolicy {
         mThreeFingersSwipe = new ThreeFingersSwipeListener(mContext, new ThreeFingersSwipeListener.Callbacks() {
             @Override
             public void onSwipeThreeFingers() {
-                if (mThreeFingersSwipeAction == Action.NOTHING)
-                    return;
-                long now = SystemClock.uptimeMillis();
-                KeyEvent event = new KeyEvent(now, now, KeyEvent.ACTION_DOWN,
-                        KeyEvent.KEYCODE_SYSRQ, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
-                        KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_TOUCHSCREEN);
-                performKeyAction(mThreeFingersSwipeAction, event);
-                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, "Three Fingers Swipe");
+                mHandler.post(() -> {
+                    final Action action = mThreeFingersSwipeAction;
+                    if (action == null || action == Action.NOTHING) {
+                        return;
+                    }
+                    long now = SystemClock.uptimeMillis();
+                    KeyEvent event = new KeyEvent(now, now, KeyEvent.ACTION_DOWN,
+                            KeyEvent.KEYCODE_SYSRQ, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
+                            KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_TOUCHSCREEN);
+                    performKeyAction(action, event);
+                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS,
+                            "Three Fingers Swipe");
+                });
             }
         });
 
