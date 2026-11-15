@@ -91,15 +91,18 @@ public class NotificationBackgroundView extends View implements Dumpable,
     private boolean mShouldBlurBehind;
     private boolean mFocused;
     private int mBlurDrawableAlpha = 255;
+    private final Rect mBlurBounds = new Rect();
+    private boolean mBlurHiddenInShelf;
     private final AlphaPropagationHelper mAlphaPropagationHelper = new AlphaPropagationHelper(
             combinedAlpha -> {
                 mBlurDrawableAlpha = (int) (255 * combinedAlpha);
 
                 if (mBlurDrawable != null) {
-                    boolean needsToRefresh = mBlurDrawableAlpha > 0
+                    final int blurAlpha = mBlurHiddenInShelf ? 0 : mBlurDrawableAlpha;
+                    boolean needsToRefresh = blurAlpha > 0
                             && mBlurDrawable.getAlpha() == 0;
 
-                    mBlurDrawable.setAlpha(mBlurDrawableAlpha);
+                    mBlurDrawable.setAlpha(blurAlpha);
 
                     // Force invalidate so that BackgroundBlurDrawable can get its dummy
                     // RenderNode to redraw and then trigger its internal position update
@@ -189,10 +192,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
                     Rect bounds = calculateBackgroundBoundsInLegacyMode();
                     if (isLockscreenBlurForNotificationsEnabled() && mBlurDrawable != null
                             && mShouldBlurBehind) {
-                        mBlurDrawable.setBounds(bounds.left, bounds.top, bounds.right,
-                                bounds.bottom);
-                        updateBlurDrawableCornerRadii();
-                        mBlurDrawable.draw(canvas);
+                        drawLockscreenBlur(canvas, bounds);
                     }
 
                     mBackground.setBounds(bounds);
@@ -212,9 +212,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
             }
             if (isLockscreenBlurForNotificationsEnabled() && mBlurDrawable != null
                     && mShouldBlurBehind) {
-                mBlurDrawable.setBounds(backgroundBounds);
-                updateBlurDrawableCornerRadii();
-                mBlurDrawable.draw(canvas);
+                drawLockscreenBlur(canvas, backgroundBounds);
             }
             if (mBackground != null) {
                 mBackground.setBounds(backgroundBounds);
@@ -351,6 +349,38 @@ public class NotificationBackgroundView extends View implements Dumpable,
         }
     }
 
+    /**
+     * Blur regions are composited by SurfaceFlinger and ignore canvas clipping, so clip the
+     * region bounds to the visible part of the row.
+     */
+    private void drawLockscreenBlur(Canvas canvas, Rect backgroundBounds) {
+        final Rect bounds = mBlurBounds;
+        bounds.set(backgroundBounds);
+        if (!mExpandAnimationRunning) {
+            bounds.top = Math.max(bounds.top, Math.max(mClipTopAmount, mTopOverlap));
+            bounds.bottom = Math.min(bounds.bottom,
+                    getActualHeight() - Math.max(mClipBottomAmount, mBottomOverlap));
+        }
+        if (bounds.isEmpty()) {
+            return;
+        }
+        mBlurDrawable.setBounds(bounds);
+        updateBlurDrawableCornerRadii();
+        mBlurDrawable.draw(canvas);
+    }
+
+    /** Drops the blur region while the row is fully in the shelf. */
+    public void setBlurHiddenInShelf(boolean hidden) {
+        if (mBlurHiddenInShelf == hidden) {
+            return;
+        }
+        mBlurHiddenInShelf = hidden;
+        if (mBlurDrawable != null) {
+            mBlurDrawable.setAlpha(hidden ? 0 : mBlurDrawableAlpha);
+            invalidate();
+        }
+    }
+
     private void createBlurDrawableIfNull() {
         if (mShouldBlurBehind && mBlurDrawable == null) {
             mBlurDrawable = getViewRootImpl().createBackgroundBlurDrawable();
@@ -358,7 +388,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
             mBlurDrawable.setXfermode(null);
             updateBackgroundRadii();
             mBlurDrawable.setVisible(false, false);
-            mBlurDrawable.setAlpha(mBlurDrawableAlpha);
+            mBlurDrawable.setAlpha(mBlurHiddenInShelf ? 0 : mBlurDrawableAlpha);
         }
     }
 

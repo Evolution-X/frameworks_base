@@ -906,6 +906,14 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
         return mOnKeyguard;
     }
 
+    @Override
+    public void setInShelf(boolean inShelf) {
+        super.setInShelf(inShelf);
+        if (mBackgroundNormal != null) {
+            mBackgroundNormal.setBlurHiddenInShelf(inShelf);
+        }
+    }
+
     /**
      * Set if NSSL is visible or not, so that the underlying blur drawable can update its
      * visibility.
