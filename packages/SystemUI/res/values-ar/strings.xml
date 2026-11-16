@@ -2043,4 +2043,13 @@
     <string name="personal_context_feedback_message" msgid="722362607133060455">"إرسال ملاحظات إلى \"<xliff:g id="APP_NAME">%1$s</xliff:g>\" بشأن هذا الاقتراح؟"</string>
     <string name="personal_context_feedback_send" msgid="1221592971952195234">"إرسال ملاحظات"</string>
     <string name="personal_context_feedback_dont_send" msgid="5525747135560216451">"عدم الإرسال"</string>
+
+    <!-- Added: completed Arabic translations (strings) -->
+    <string name="keyguard_face_failed_use_fp">@string/fingerprint_dialog_use_fingerprint_instead</string>
+    <string name="accessibility_casting">@string/quick_settings_casting</string>
+    <string name="quick_settings_screensaver_label">شاشة التوقف</string>
+    <string name="media_projection_entry_app_permission_dialog_option_text_single_app">@string/screen_share_permission_dialog_option_single_app</string>
+    <string name="media_projection_entry_app_permission_dialog_option_text_entire_screen">@string/screen_share_permission_dialog_option_entire_screen</string>
+    <string name="zen_alarm_warning_indef">لن تسمع منبّهك التالي <xliff:g id="when" example="at 7:00 AM">%1$s</xliff:g> ما لم تقم بإيقاف هذا الخيار قبل ذلك الحين</string>
+
 </resources>

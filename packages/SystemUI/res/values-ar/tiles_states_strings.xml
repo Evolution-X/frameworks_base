@@ -216,4 +216,12 @@
     <item msgid="2531047695718710881">"غير مفعّل"</item>
     <item msgid="1806920602179573721">"مفعّل"</item>
   </string-array>
+
+    <!-- Added: completed Arabic translations (string-arrays) -->
+    <string-array name="tile_states_default">
+        <item>@string/tile_unavailable</item>
+        <item>@string/switch_bar_off</item>
+        <item>@string/switch_bar_on</item>
+    </string-array>
+
 </resources>
