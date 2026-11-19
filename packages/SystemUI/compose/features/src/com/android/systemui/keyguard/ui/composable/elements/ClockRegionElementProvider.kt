@@ -45,6 +45,7 @@ import com.android.systemui.customization.clocks.R as clocksR
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.deviceentry.domain.interactor.DeviceEntryInteractor
 import com.android.systemui.evolution.scene.EvolutionLockscreenKeys
+import com.android.systemui.keyguard.domain.interactor.KeyguardClockInteractor
 import com.android.systemui.keyguard.ui.viewmodel.KeyguardClockViewModel
 import com.android.systemui.keyguard.ui.viewmodel.KeyguardSmartspaceViewModel
 import com.android.systemui.plugins.keyguard.VRectF
@@ -70,6 +71,7 @@ constructor(
     private val keyguardClockViewModel: KeyguardClockViewModel,
     private val keyguardSmartspaceViewModel: KeyguardSmartspaceViewModel,
     private val deviceEntryInteractor: Lazy<DeviceEntryInteractor>,
+    private val keyguardClockInteractor: KeyguardClockInteractor,
 ) : LockscreenElementProvider {
     override val elements: List<LockscreenElement> by lazy {
         listOf(SmallClockRegionElement(), LargeClockRegionElement())
@@ -92,6 +94,8 @@ constructor(
             val clockXPadding = dimensionResource(clocksR.dimen.small_clock_horizontal_padding)
             val smartspaceXPadding = dimensionResource(R.dimen.smartspace_padding_horizontal)
             val clockTopPadding = dimensionResource(R.dimen.keyguard_clock_top_margin)
+            val isCustomClockEnabled by
+                keyguardClockInteractor.isCustomClockEnabled.collectAsStateWithLifecycle()
 
             Column {
                 LockscreenElement(
@@ -104,7 +108,12 @@ constructor(
                         horizontal = dimensionResource(R.dimen.below_clock_padding_start)
                     ),
                 )
-                Row(
+                if (isCustomClockEnabled) {
+                    LockscreenElement(
+                        EvolutionLockscreenKeys.ClockStyle,
+                        Modifier.padding(top = clockTopPadding),
+                    )
+                } else Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(top = clockTopPadding),
                 ) {
@@ -157,6 +166,8 @@ constructor(
             val clockBounds: VRectF by
                 keyguardClockViewModel.clockEventController.largeClockBounds
                     .collectAsStateWithLifecycle()
+            val isCustomClockEnabled by
+                keyguardClockInteractor.isCustomClockEnabled.collectAsStateWithLifecycle()
 
             Column(
                 horizontalAlignment = Alignment.Start,
@@ -175,6 +186,10 @@ constructor(
                         horizontal = dimensionResource(R.dimen.below_clock_padding_start)
                     ),
                 )
+                if (isCustomClockEnabled) {
+                    // At the top, like KeyguardClockStyleSection.
+                    LockscreenElement(EvolutionLockscreenKeys.ClockStyle)
+                }
                 Column(
                     horizontalAlignment = Alignment.Start,
                     verticalArrangement = Arrangement.Top,
@@ -198,13 +213,14 @@ constructor(
                         LockscreenElement(Smartspace.SliceView)
                     }
                 }
+                if (isCustomClockEnabled) EvolutionBelowClockElements()
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 ) {
-                    with(LocalDensity.current) {
+                    if (!isCustomClockEnabled) with(LocalDensity.current) {
                         LockscreenElement(
                             Clock.Large,
                             Modifier.widthIn(min = clockBounds.width.toDp())
@@ -235,7 +251,7 @@ constructor(
                     if (shouldDateWeatherBeBelowLargeClock) {
                         LockscreenElement(Smartspace.DWA.LargeClock.Below)
                     }
-                    EvolutionBelowClockElements()
+                    if (!isCustomClockEnabled) EvolutionBelowClockElements()
                 }
             }
         }

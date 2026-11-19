@@ -53,6 +53,9 @@ object EvolutionLockscreenKeys {
             ),
         )
 
+    /** The lock screen clock styles. */
+    val ClockStyle = upperRegionMovable("EvolutionClockStyle")
+
     /** Lock screen info widgets below the clock. */
     val InfoWidgets = upperRegionMovable("EvolutionInfoWidgets")
 
