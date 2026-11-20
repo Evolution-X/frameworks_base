@@ -7146,11 +7146,102 @@ public final class Settings {
         public static final String STATUS_BAR_CLOCK_BOLD = "status_bar_clock_bold";
 
         /**
+         * Override max volume for {@link android.media.AudioSystem.STREAM_VOICE_CALL}
+         * see {@link com.android.server.audio.AudioService} for defaults in priority
+         * -1 = disabled
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String MAX_CALL_VOLUME = "max_call_volume";
+
+        /**
+         * Stores the default max volume for {@link android.media.AudioSystem.STREAM_VOICE_CALL}
+         * see {@link com.android.server.audio.AudioService} for defaults in priority
+         * Used as a fallback for the user settings
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String DEFAULT_MAX_CALL_VOLUME = "default_max_call_volume";
+
+        /**
+         * Override max volume for {@link android.media.AudioSystem.STREAM_MUSIC}
+         * see {@link com.android.server.audio.AudioService} for defaults in priority
+         * -1 = disabled
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String MAX_MUSIC_VOLUME = "max_music_volume";
+
+        /**
+         * Stores the default max volume for {@link android.media.AudioSystem.STREAM_MUSIC}
+         * see {@link com.android.server.audio.AudioService} for defaults in priority
+         * Used as a fallback for the user settings
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String DEFAULT_MAX_MUSIC_VOLUME = "default_max_music_volume";
+
+        /**
+         * Override max volume for {@link android.media.AudioSystem.STREAM_ALARM}
+         * see {@link com.android.server.audio.AudioService} for defaults in priority
+         * -1 = disabled
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String MAX_ALARM_VOLUME = "max_alarm_volume";
+
+        /**
+         * Stores the default max volume for {@link android.media.AudioSystem.STREAM_ALARM}
+         * see {@link com.android.server.audio.AudioService} for defaults in priority
+         * Used as a fallback for the user settings
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String DEFAULT_MAX_ALARM_VOLUME = "default_max_alarm_volume";
+
+        /**
          * Show app volume rows in volume panel
          * @hide
          */
         @android.annotation.Hide
         public static final String SHOW_APP_VOLUME = "show_app_volume";
+
+        /**
+         * Override max volume for {@link android.media.AudioSystem.STREAM_RING}
+         * see {@link com.android.server.audio.AudioService} for defaults in priority
+         * -1 = disabled
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String MAX_RING_VOLUME = "max_ring_volume";
+
+        /**
+         * Stores the default max volume for {@link android.media.AudioSystem.STREAM_RING}
+         * see {@link com.android.server.audio.AudioService} for defaults in priority
+         * Used as a fallback for the user settings
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String DEFAULT_MAX_RING_VOLUME = "default_max_ring_volume";
+
+        /**
+         * Override max volume for {@link android.media.AudioSystem.STREAM_NOTIFICATION}
+         * see {@link com.android.server.audio.AudioService} for defaults in priority
+         * -1 = disabled
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String MAX_NOTIFICATION_VOLUME = "max_notification_volume";
+
+        /**
+         * Stores the default max volume for {@link android.media.AudioSystem.STREAM_NOTIFICATION}
+         * see {@link com.android.server.audio.AudioService} for defaults in priority
+         * Used as a fallback for the user settings
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String DEFAULT_MAX_NOTIFICATION_VOLUME =
+                "default_max_notification_volume";
 
         /**
          * Whether the phone vibrates on call connect
