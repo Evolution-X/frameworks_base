@@ -389,7 +389,7 @@ public class SliderPreference extends Preference {
         } else {
             mSlider.setValueFrom(mMin);
             mSlider.setValueTo(mMax);
-            mSlider.setValue(mSliderValue);
+            mSlider.setValue(Math.max(mMin, Math.min(mMax, mSliderValue)));
             mSlider.setEnabled(isEnabled());
         }
         mSlider.clearOnSliderTouchListeners();
