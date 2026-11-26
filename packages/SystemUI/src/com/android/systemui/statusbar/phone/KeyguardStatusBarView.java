@@ -214,15 +214,8 @@ public class KeyguardStatusBarView extends RelativeLayout {
         // System icons
         updateSystemIconsLayoutParams();
 
+        // Also pads mCarrierLabel, extra padding included.
         updatePaddings();
-
-        // mCarrierLabel
-        mCarrierLabel.setPaddingRelative(
-                mCarrierLabel.getPaddingStart(),
-                getResources().getDimensionPixelSize(R.dimen.status_bar_padding_top),
-                mCarrierLabel.getPaddingEnd(),
-                mCarrierLabel.getPaddingBottom()
-        );
 
         // mStatusIconContainer
         mStatusIconContainer.setPaddingRelative(
