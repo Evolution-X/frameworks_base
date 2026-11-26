@@ -410,6 +410,7 @@ public final class NotificationPanelViewController implements
 
     private boolean mDozing;
     private boolean mDozingOnDown;
+    private boolean mKeyguardOnDown;
     private boolean mBouncerShowing;
     private int mBarState;
     private FlingAnimationUtils mFlingAnimationUtils;
@@ -1816,6 +1817,7 @@ public final class NotificationPanelViewController implements
     private void initDownStates(MotionEvent event) {
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
             mDozingOnDown = mDozing;
+            mKeyguardOnDown = mBarState == KEYGUARD;
             mDownX = event.getX();
             mDownY = event.getY();
             mCollapsedOnDown = isFullyCollapsed();
@@ -3271,6 +3273,10 @@ public final class NotificationPanelViewController implements
             // touch has been intercepted already so flinging here is redundant
             if (mBarState == KEYGUARD && mExpandedFraction >= 1.0) {
                 mShadeLog.d("NPVC endMotionEvent - skipping fling on keyguard");
+            } else if (mBarState == SHADE_LOCKED && mKeyguardOnDown && expand
+                    && mExpandedFraction >= 1.0) {
+                flingToHeight(vel, true /* expand */, mExpandedHeight,
+                        1.0f /* collapseSpeedUpFactor */, false /* expandBecauseOfFalsing */);
             } else {
                 fling(vel, expand, isFalseTouch(x, y, interactionType));
             }
