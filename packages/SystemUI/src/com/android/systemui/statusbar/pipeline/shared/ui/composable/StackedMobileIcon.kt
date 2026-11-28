@@ -392,7 +392,7 @@ private object StackedMobileIconDimensions {
  * activity chevrons under it, together as tall as the bars.
  */
 @Composable
-private fun CosNetworkTypeLabel(
+internal fun CosNetworkTypeLabel(
     networkTypeIcon: com.android.systemui.common.shared.model.Icon.Resource?,
     ratContext: android.content.Context,
     activityVisible: Boolean,
@@ -495,46 +495,14 @@ private fun ActivityChevrons(activityIn: Boolean, activityOut: Boolean, color: C
 
 private const val ACTIVITY_CHEVRON_OFF_ALPHA = 0.35f
 
-/**
- * The ColorOS label for a RAT drawable, from its resource name (so overlays and the _updated,
- * _default and _6rx variants all map), or null when there is no text form for it. The top 5G
- * tier Qualcomm reports as UWB is "5G++", as ColorOS shows it.
- */
+/** The ColorOS label for a RAT drawable, or null when it has no text form. */
 private fun cosNetworkTypeText(
     context: android.content.Context,
     resId: Int,
 ): androidx.compose.ui.text.AnnotatedString? {
-    val name =
-        try {
-            context.resources.getResourceEntryName(resId)
-        } catch (e: android.content.res.Resources.NotFoundException) {
-            return null
-        }
-    val key =
-        name.removePrefix("ic_")
-            .removeSuffix("_updated")
-            .removeSuffix("_default")
-            .removeSuffix("_mobiledata")
-            .removeSuffix("_6rx")
     val (base, sup) =
-        when (key) {
-            "5g_uwb", "5g_plus_plus" -> "5G" to "++"
-            "5g_plus" -> "5G" to "+"
-            "5g_a" -> "5G" to "A"
-            "5g_e" -> "5G" to "E"
-            "5g" -> "5G" to ""
-            "4g_lte_plus", "4g_plus" -> "4G" to "+"
-            "4g_lte", "4g" -> "4G" to ""
-            "lte_plus" -> "LTE" to "+"
-            "lte" -> "LTE" to ""
-            "3g" -> "3G" to ""
-            "h_plus" -> "H" to "+"
-            "h" -> "H" to ""
-            "e" -> "E" to ""
-            "g" -> "G" to ""
-            "1x" -> "1X" to ""
-            else -> return null
-        }
+        com.android.systemui.statusbar.pipeline.shared.ui.cosNetworkTypeParts(context, resId)
+            ?: return null
     return androidx.compose.ui.text.buildAnnotatedString {
         append(base)
         if (sup.isNotEmpty()) {
