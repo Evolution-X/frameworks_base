@@ -2537,6 +2537,13 @@ public class SettingsProvider extends ContentProvider {
     }
 
     private void enforceSettingReadable(String settingName, int settingsType, int userId) {
+        // Imported issuer material is a secret, not a public spoof configuration.
+        // Enforce before SDK/system-app/test-only readability exemptions.
+        if (settingsType == SETTINGS_TYPE_SECURE
+                && Secure.SPOOF_TRICKYSTORE_KEYBOX.equals(settingName)
+                && Binder.getCallingUid() != Process.SYSTEM_UID) {
+            throw new SecurityException("TrickyStore keybox is system-only");
+        }
         if (UserHandle.getAppId(Binder.getCallingUid()) < Process.FIRST_APPLICATION_UID) {
             return;
         }
