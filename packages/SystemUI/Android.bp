@@ -522,6 +522,7 @@ android_library {
         "//frameworks/libs/systemui:iconloader_base",
         "BiometricsSharedLib",
         "LowLightDreamLib",
+        "OmniJawsClient",
         "PlatformAnimationLib",
         "PlatformComposeCore",
         "PlatformComposeSceneTransitionLayout",
