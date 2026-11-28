@@ -67,7 +67,11 @@ object MobileIconBinder {
         val networkTypeView = view.requireViewById<ImageView>(R.id.mobile_type)
         val networkTypeContainer = view.requireViewById<FrameLayout>(R.id.mobile_type_container)
         val iconView = view.requireViewById<ImageView>(R.id.mobile_signal)
-        val mobileDrawable = SignalDrawable(view.context)
+        val mobileDrawable =
+            com.android.systemui.statusbar.pipeline.shared.ui.CosSignalDrawable(
+                view.context,
+                MOBILE_SIGNAL_HEIGHT_SP,
+            )
         val mobileHdView = view.requireViewById<ImageView>(R.id.mobile_hd)
         val mobileHdSpace = view.requireViewById<Space>(R.id.mobile_hd_space)
         val endSideRoamingView = view.requireViewById<ImageView>(R.id.mobile_roaming_updated)
@@ -227,7 +231,27 @@ object MobileIconBinder {
                                 viewModel.subscriptionId,
                                 dataTypeId,
                             )
-                            dataTypeId?.let { IconViewBinder.bind(dataTypeId, networkTypeView) }
+                            dataTypeId?.let {
+                                val parts =
+                                    com.android.systemui.statusbar.pipeline.shared.ui
+                                        .cosNetworkTypeParts(view.context, it.resId)
+                                if (parts != null) {
+                                    networkTypeView.setImageDrawable(
+                                        com.android.systemui.statusbar.pipeline.shared.ui
+                                            .CosNetworkTypeDrawable(
+                                                view.context,
+                                                parts.first,
+                                                parts.second,
+                                                MOBILE_TYPE_HEIGHT_SP,
+                                            )
+                                    )
+                                    com.android.systemui.common.ui.binder
+                                        .ContentDescriptionViewBinder
+                                        .bind(it.contentDescription, networkTypeView)
+                                } else {
+                                    IconViewBinder.bind(it, networkTypeView)
+                                }
+                            }
                             val prevVis = networkTypeContainer.visibility
                             networkTypeContainer.visibility =
                                 if (dataTypeId != null) VISIBLE else GONE
@@ -341,3 +365,7 @@ object MobileIconBinder {
         }
     }
 }
+
+// Heights of the mobile_signal and mobile_type views (status_bar_mobile_*_size).
+private const val MOBILE_SIGNAL_HEIGHT_SP = 15f
+private const val MOBILE_TYPE_HEIGHT_SP = 16f
