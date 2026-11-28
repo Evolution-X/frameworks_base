@@ -97,28 +97,15 @@ private fun MobileIcon(state: MobileIconState, iconModel: SignalIconModel.Cellul
     val contentColor = LocalContentColor.current
     val spacing = with(LocalDensity.current) { MobileIconDimensions.IconSpacingSp.toDp() }
 
-    if (activityContainerVisible) {
-        Column {
-            ActivityIndicators(
-                isActivityInVisible = activityInVisible,
-                isActivityOutVisible = activityOutVisible,
-                color = contentColor,
-            )
-        }
-    }
-
-    networkTypeIcon?.let { networkIcon ->
-        val height = with(LocalDensity.current) { MobileIconDimensions.IconHeightSp.toDp() }
-        Box(modifier = Modifier.height(height), contentAlignment = Alignment.Center) {
-            Image(
-                painter = painterResource(networkIcon.resId),
-                contentDescription = networkIcon.contentDescription?.load(),
-                modifier = Modifier.height(height),
-                colorFilter = ColorFilter.tint(contentColor, BlendMode.SrcIn),
-                contentScale = ContentScale.FillHeight,
-            )
-        }
-    }
+    // ColorOS style: a small network type label with the activity chevrons under it.
+    com.android.systemui.statusbar.pipeline.shared.ui.composable.CosNetworkTypeLabel(
+        networkTypeIcon = networkTypeIcon,
+        ratContext = LocalContext.current,
+        activityVisible = activityContainerVisible,
+        activityIn = activityInVisible,
+        activityOut = activityOutVisible,
+        color = contentColor,
+    )
 
     Spacer(Modifier.size(spacing))
 
@@ -161,11 +148,13 @@ private fun MobileSignalIcon(
     ) {
         val rtl = layoutDirection == LayoutDirection.Rtl
         scale(if (rtl) -1f else 1f, 1f) {
-            val horizontalPaddingPx = dimensions.barsHorizontalPadding.roundToPx()
+            // ColorOS stepped bars: the first is a dot, the last fills the icon height.
+            val horizontalPaddingPx = dimensions.barsHorizontalPadding.toPx()
             val totalPaddingWidthPx = horizontalPaddingPx * (numberOfBars - 1)
             val barWidthPx = (size.width - totalPaddingWidthPx) / numberOfBars
-            val baseBarHeightPx = dimensions.barBaseHeight.toPx()
-            val levelIncrementPx = dimensions.barsLevelIncrement.toPx()
+            val baseBarHeightPx = barWidthPx
+            val levelIncrementPx =
+                if (numberOfBars > 1) (size.height - barWidthPx) / (numberOfBars - 1) else 0f
 
             var xOffsetPx = 0f
             for (bar in 1..numberOfBars) {
@@ -198,7 +187,7 @@ private fun DrawScope.drawMobileSignalBar(
     size: Size,
     activeColor: Color,
     inactiveColor: Color = activeColor.copy(alpha = .3f),
-    cornerRadius: CornerRadius = CornerRadius(size.width / 2),
+    cornerRadius: CornerRadius = CornerRadius(size.width * 0.42f),
 ) {
     drawRoundRect(
         color = if (level >= bar) activeColor else inactiveColor,
@@ -256,16 +245,16 @@ private data class MobileSignalBarsDimensions(
 
 private val mobileSignalFourBarsDimensions =
     MobileSignalBarsDimensions(
-        totalWidth = 17.sp,
-        barsHorizontalPadding = 2.sp,
+        totalWidth = 13.8.sp,
+        barsHorizontalPadding = 1.5.sp,
         barBaseHeight = 6.sp,
         barsLevelIncrement = 2.sp,
     )
 
 private val mobileSignalFiveBarsDimensions =
     MobileSignalBarsDimensions(
-        totalWidth = 18.5.sp,
-        barsHorizontalPadding = 1.5.sp,
+        totalWidth = 15.5.sp,
+        barsHorizontalPadding = 1.25.sp,
         barBaseHeight = 4.5.sp,
         barsLevelIncrement = 1.75.sp,
     )
