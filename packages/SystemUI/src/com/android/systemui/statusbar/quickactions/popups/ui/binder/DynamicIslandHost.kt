@@ -63,7 +63,8 @@ import kotlin.math.roundToInt
 
 /**
  * Puts the Dynamic Island in a status bar and keeps it there: in the centered area or beside a
- * start-side camera, in its own window for a side camera, with the status icons it covers hidden.
+ * start-side camera, in its own window for a side camera, with the end-side views it covers
+ * hidden.
  */
 class DynamicIslandHost(
     private val context: Context,
@@ -78,7 +79,7 @@ class DynamicIslandHost(
     private var statusIconContainerRef: StatusIconContainer? = null
     private var overlapDotParentRef: ViewGroup? = null
 
-    /** Hides the status icons under the island. Call before [attach]. */
+    /** Hides the end-side views under the island. Call before [attach]. */
     fun bindStatusIcons(statusIconContainer: StatusIconContainer, dotParent: ViewGroup) {
         statusIconContainerRef = statusIconContainer
         overlapDotParentRef = dotParent
@@ -514,6 +515,31 @@ private fun collapseOverlappingStatusIcons(
     statusIconContainer.postDelayed(runnable, 300L)
 }
 
+/**
+ * Everything at the end of the status bar the island can reach: each icon in every icon group (the
+ * status icons, and the demo mode icons beside them), and the views beside the icons (the user
+ * switcher, the right clock and logo).
+ */
+private fun overlapCandidates(parent: ViewGroup) =
+    buildList<View> {
+        for (i in 0 until parent.childCount) {
+            val child = parent.getChildAt(i)
+            if (child === overlapDotView) continue
+            if (child.id != R.id.system_icons || child !is ViewGroup) {
+                add(child)
+                continue
+            }
+            for (j in 0 until child.childCount) {
+                val group = child.getChildAt(j)
+                if (group is StatusIconContainer) {
+                    for (k in 0 until group.childCount) add(group.getChildAt(k))
+                } else {
+                    add(group)
+                }
+            }
+        }
+    }
+
 private fun applyOverlapState(
     statusIconContainer: StatusIconContainer,
     dotParent: ViewGroup,
@@ -525,9 +551,10 @@ private fun applyOverlapState(
     val hasIsland = !islandBounds.isEmpty
     val density = statusIconContainer.resources.displayMetrics.density
 
-    for (i in 0 until statusIconContainer.childCount) {
-        val child = statusIconContainer.getChildAt(i)
-        if (child.width == 0) continue
+    for (child in overlapCandidates(dotParent)) {
+        // Gone views take no room; a view hidden here keeps its size.
+        if (child.width == 0 || child.visibility == View.GONE) continue
+        if (child.visibility == View.INVISIBLE && child !in hiddenByOverlap) continue
         child.getLocationInWindow(loc)
         childRect.set(loc[0], loc[1], loc[0] + child.width, loc[1] + child.height)
         val overlaps =
@@ -562,6 +589,26 @@ private fun applyOverlapState(
     if (dot.visibility != dotVisibility) {
         dot.visibility = dotVisibility
     }
+    // The dot leads the end side, which is where the island reaches; move it out beside the
+    // island once it is laid out.
+    dot.post { placeOverlapDot(dot, islandBounds) }
+}
+
+private fun placeOverlapDot(dot: View, islandBounds: Rect) {
+    if (dot.visibility != View.VISIBLE || islandBounds.isEmpty) {
+        dot.translationX = 0f
+        return
+    }
+    val loc = IntArray(2)
+    dot.getLocationInWindow(loc)
+    val restingLeft = loc[0] - dot.translationX
+    val gap = 2f * dot.resources.displayMetrics.density
+    dot.translationX =
+        if (dot.layoutDirection == View.LAYOUT_DIRECTION_RTL) {
+            minOf(0f, islandBounds.left - gap - (restingLeft + dot.width))
+        } else {
+            maxOf(0f, islandBounds.right + gap - restingLeft)
+        }
 }
 
 private fun clearOverlapState(
@@ -574,7 +621,8 @@ private fun clearOverlapState(
             child.alpha = anim.originalAlpha
         }
         child.setRenderEffect(null)
-        child.visibility = View.VISIBLE
+        // Leave a view its owner has since set to gone.
+        if (child.visibility == View.INVISIBLE) child.visibility = View.VISIBLE
     }
     hiddenByOverlap.clear()
     overlapDotView?.let { dot ->
