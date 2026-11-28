@@ -912,7 +912,7 @@ public class TrickyStoreService {
     }
 
     private boolean checkTeeBroken() {
-        final String alias = "TrickyStoreTeeCheck";
+        final String alias = "TrickyStoreTeeCheck-" + java.util.UUID.randomUUID();
         KeyStore ks = null;
         try {
             ks = KeyStore.getInstance("AndroidKeyStore");
