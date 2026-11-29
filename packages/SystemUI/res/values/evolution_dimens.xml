@@ -47,6 +47,9 @@
     <!-- Biometric view -->
     <dimen name="biometric_indicator_above_margin_bottom">8dp</dimen>
 
+    <!-- Dual shade -->
+    <dimen name="dual_shade_notifications_top_margin">12dp</dimen>
+
     <!-- ColorOS QS header: distance from the top of the header to the status row, which sits
          below the 44dp panel buttons -->
     <dimen name="qs_coloros_header_status_top">106dp</dimen>
