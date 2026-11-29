@@ -28,10 +28,10 @@ import android.view.ViewConfiguration;
 
 import androidx.annotation.NonNull;
 
-import com.android.app.animation.Interpolators;
 import com.android.systemui.Dumpable;
 import com.android.systemui.dagger.SysUISingleton;
 import com.android.systemui.dump.DumpManager;
+import com.android.systemui.qs.LunarisQsMotion;
 import com.android.systemui.res.R;
 import com.android.systemui.tuner.TunerService;
 
@@ -52,8 +52,6 @@ public class DualShadeController implements TunerService.Tunable, Dumpable {
 
     private static final int MIN_QS_SWIPE_AREA = 10;
     private static final int MAX_QS_SWIPE_AREA = 50;
-    private static final long SNAP_DURATION = 350;
-    private static final long MIN_SNAP_DURATION = 150;
     private static final float HORIZONTAL_RATIO = 1.5f;
 
     public interface Callback {
@@ -87,6 +85,7 @@ public class DualShadeController implements TunerService.Tunable, Dumpable {
     private float mDownY;
     private float mDragStartX;
     private float mDragStartProgress;
+    private boolean mSwitchFromQs;
     private VelocityTracker mVelocityTracker;
     private ValueAnimator mAnimator;
 
@@ -144,6 +143,11 @@ public class DualShadeController implements TunerService.Tunable, Dumpable {
         return mDragging || mAnimator != null;
     }
 
+    /** Whether the running switch started from the quick settings panel. */
+    boolean isSwitchFromQs() {
+        return mSwitchFromQs;
+    }
+
     boolean isInQsSwipeArea(float x, float width, boolean rtl) {
         float area = width * mQsSwipeArea / 100f;
         return rtl ? x < area : x > width - area;
@@ -160,6 +164,9 @@ public class DualShadeController implements TunerService.Tunable, Dumpable {
             return;
         }
         endDrag();
+        if (mAnimator == null) {
+            mSwitchFromQs = isQsPanel();
+        }
         animateTo(qs ? 1f : 0f, 0f);
     }
 
@@ -278,6 +285,9 @@ public class DualShadeController implements TunerService.Tunable, Dumpable {
             mCanSwipe = false;
             return false;
         }
+        if (mAnimator == null) {
+            mSwitchFromQs = isQsPanel();
+        }
         cancelAnimator();
         mCanSwipe = false;
         mDragging = true;
@@ -300,19 +310,20 @@ public class DualShadeController implements TunerService.Tunable, Dumpable {
 
     private void animateTo(float target, float velocity) {
         cancelAnimator();
-        float distance = Math.abs(target - mProgress);
+        float distance = target - mProgress;
         if (distance == 0f) {
             setProgress(target, true);
             return;
         }
-        long duration = (long) (SNAP_DURATION * distance);
+        // Lunaris' settle: works in panel widths, with the fling's velocity in widths per second
+        // carried into the start of the curve.
         int width = mCallback != null ? mCallback.getPanelWidth() : 0;
-        if (width > 0 && Math.abs(velocity) > mMinFlingVelocity) {
-            duration = Math.min(duration, (long) (distance * width / Math.abs(velocity) * 2000f));
-        }
+        float progressVelocity = width > 0 ? -qsSign() * velocity / width : 0f;
+        long duration = LunarisQsMotion.settleDuration(distance, progressVelocity);
+        float slope = progressVelocity * duration / (1000f * distance);
         ValueAnimator animator = ValueAnimator.ofFloat(mProgress, target);
-        animator.setDuration(Math.max(MIN_SNAP_DURATION, duration));
-        animator.setInterpolator(Interpolators.EMPHASIZED_DECELERATE);
+        animator.setDuration(duration);
+        animator.setInterpolator(t -> LunarisQsMotion.settleInterpolation(t, slope));
         animator.addUpdateListener(a -> setProgress((float) a.getAnimatedValue(), true));
         animator.addListener(new AnimatorListenerAdapter() {
             private boolean mCancelled;

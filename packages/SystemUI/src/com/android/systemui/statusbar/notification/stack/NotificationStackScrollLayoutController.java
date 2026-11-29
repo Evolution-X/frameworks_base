@@ -1170,6 +1170,11 @@ public class NotificationStackScrollLayoutController implements Dumpable {
         mView.setTranslationX(mTranslationX + mDualShadeTranslationX);
     }
 
+    /** Bows the rows with a running dual shade switch, see NotificationStackScrollLayout. */
+    public void setDualShadeSwitchArc(float progress, boolean fromQs, int width) {
+        mView.setSwitchArc(progress, fromQs, width);
+    }
+
     public void setDualShadeTranslationX(float translationX) {
         mDualShadeTranslationX = translationX;
         mView.setTranslationX(mTranslationX + mDualShadeTranslationX);

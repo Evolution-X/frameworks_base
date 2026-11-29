@@ -161,6 +161,7 @@ import com.android.systemui.plugins.statusbar.StatusBarStateController;
 import com.android.systemui.plugins.statusbar.StatusBarStateController.StateListener;
 import com.android.systemui.power.domain.interactor.PowerInteractor;
 import com.android.systemui.power.shared.model.WakefulnessModel;
+import com.android.systemui.qs.LunarisQsMotion;
 import com.android.systemui.res.R;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
 import com.android.systemui.shade.data.repository.FlingInfo;
@@ -983,7 +984,14 @@ public final class NotificationPanelViewController implements
         final float sign = mView.isLayoutRtl() ? -1f : 1f;
         final float notificationsTranslation = active ? -sign * p * width : 0f;
         mNotificationStackScrollLayoutController.setDualShadeTranslationX(notificationsTranslation);
-        mNotificationStackScrollLayoutController.setMaxAlphaForDualShade(active ? 1f - p : 1f);
+        // Lunaris' switch: the panels cross-fade on a smoothstep, and the rows bow by their depth
+        // while they slide.
+        mNotificationStackScrollLayoutController.setMaxAlphaForDualShade(
+                active ? 1f - LunarisQsMotion.panelSwipeAlpha(p) : 1f);
+        final boolean switching = active && mDualShadeController.isTransitioning()
+                && p > 0f && p < 1f;
+        mNotificationStackScrollLayoutController.setDualShadeSwitchArc(switching ? p : -1f,
+                mDualShadeController.isSwitchFromQs(), (int) width);
         mScrimController.setNotificationsTranslationX(notificationsTranslation);
         mQsController.applyDualShadeProgress(active ? p : 1f,
                 active ? sign * (1f - p) * width : 0f, active && driveQs);
