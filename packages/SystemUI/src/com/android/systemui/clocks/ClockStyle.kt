@@ -106,10 +106,18 @@ class ClockStyle @JvmOverloads constructor(
     private var largeClockScale = 1f // 1f means the current style is too big to grow
     private var sizeAnimTarget: Float? = null
 
+    // Scale applied while the small clock is requested (notifications or media on the lockscreen),
+    // and how much layout height that frees. Styles that already fit keep 1f / 0.
+    private var smallClockScale = 1f
+    private var smallShrinkPx = 0
+    // Height currently taken off our measured size so the notification stack can use that space
+    private var layoutShrinkPx = 0
+
     private val sizeAnimListener =
         object : AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: Animator) {
                 sizeAnimTarget = null
+                commitLayoutShrink()
             }
         }
 
@@ -502,6 +510,28 @@ class ClockStyle @JvmOverloads constructor(
         applySizeScale(animate)
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // The small clock is a scaled down frame, which does not change the measured height. Report
+        // the scaled height, or tall styles keep the notification stack from getting any room and
+        // it falls back to the collapsed (save space) layout.
+        if (layoutShrinkPx > 0 && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) {
+            setMeasuredDimension(measuredWidth, (measuredHeight - layoutShrinkPx).coerceAtLeast(0))
+        }
+    }
+
+    private fun setLayoutShrink(px: Int) {
+        if (layoutShrinkPx == px) return
+        layoutShrinkPx = px
+        requestLayout()
+    }
+
+    /**
+     * Gives the freed height to the lockscreen once the clock is actually small. The large clock
+     * takes it back before it grows, so it never overlaps the notifications on the way.
+     */
+    private fun commitLayoutShrink() = setLayoutShrink(if (isLargeClock) 0 else smallShrinkPx)
+
     private fun applySizeScale(animate: Boolean) {
         val frame = clockFrame ?: return
         if (currentClockView == null || clockStyle == 0) {
@@ -509,13 +539,20 @@ class ClockStyle @JvmOverloads constructor(
             frame.animate().cancel()
             frame.scaleX = 1f
             frame.scaleY = 1f
+            smallClockScale = 1f
+            smallShrinkPx = 0
+            setLayoutShrink(0)
             return
         }
         if (frame.width > 0 && width > 0) updateLargeClockScale(frame)
-        val target = if (isLargeClock) largeClockScale else 1f
+        val target = if (isLargeClock) largeClockScale else smallClockScale
+        if (isLargeClock) setLayoutShrink(0)
         // Let a running size animation finish instead of jumping to the same target
         if (sizeAnimTarget == target) return
-        if (frame.scaleX == target && frame.scaleY == target) return
+        if (frame.scaleX == target && frame.scaleY == target) {
+            commitLayoutShrink()
+            return
+        }
         frame.animate().cancel()
         if (animate && isAttachedToWindow && isShown) {
             sizeAnimTarget = target
@@ -529,6 +566,7 @@ class ClockStyle @JvmOverloads constructor(
         } else {
             frame.scaleX = target
             frame.scaleY = target
+            commitLayoutShrink()
         }
     }
 
@@ -541,6 +579,8 @@ class ClockStyle @JvmOverloads constructor(
         val content = computeContentBounds(frame)
         if (content == null || content.width() <= 0f || content.height() <= 0f) {
             largeClockScale = 1f
+            smallClockScale = 1f
+            smallShrinkPx = 0
             return
         }
         val density = resources.displayMetrics.density
@@ -565,6 +605,13 @@ class ClockStyle @JvmOverloads constructor(
                 content.height()
         val scale = minOf(LARGE_CLOCK_SCALE, widthLimit, heightLimit)
         largeClockScale = if (scale >= MIN_LARGE_CLOCK_SCALE) scale else 1f
+        // Tall styles (e.g. 280dp digits) would leave the notification stack too little room to use
+        // anything but the collapsed layout, so the small clock is capped to a share of the screen
+        val smallHeightLimit =
+            resources.displayMetrics.heightPixels * SMALL_CLOCK_MAX_HEIGHT_FRACTION /
+                content.height()
+        smallClockScale = smallHeightLimit.coerceIn(MIN_SMALL_CLOCK_SCALE, 1f)
+        smallShrinkPx = ((1f - smallClockScale) * content.height()).toInt()
         frame.pivotX = pivotX - frame.left
         frame.pivotY = content.top - frame.top
     }
@@ -1236,6 +1283,8 @@ class ClockStyle @JvmOverloads constructor(
         private const val LARGE_CLOCK_SCALE = 1.35f
         private const val MIN_LARGE_CLOCK_SCALE = 1.08f
         private const val LARGE_CLOCK_MAX_HEIGHT_FRACTION = 0.4f
+        private const val SMALL_CLOCK_MAX_HEIGHT_FRACTION = 0.22f
+        private const val MIN_SMALL_CLOCK_SCALE = 0.6f
         private const val LARGE_CLOCK_EDGE_MARGIN_DP = 16
         private const val CENTER_TOLERANCE_DP = 24
         private const val SIZE_ANIM_MS = 500L
