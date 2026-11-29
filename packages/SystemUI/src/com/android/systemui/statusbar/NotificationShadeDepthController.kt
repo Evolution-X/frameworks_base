@@ -288,6 +288,9 @@ constructor(
             ShadeInterpolation.getNotificationScrimAlpha(qsPanelExpansion) * shadeExpansion
         combinedBlur = max(combinedBlur, blurUtils.blurRadiusOfRatio(qsExpandedRatio))
         combinedBlur = max(combinedBlur, blurUtils.blurRadiusOfRatio(transitionToFullShadeProgress))
+        if (!windowRootViewBlurInteractor.isShadeBlurEnabled.value) {
+            combinedBlur = 0f
+        }
         var shadeRadius = max(combinedBlur, wakeAndUnlockBlurRadius)
 
         if (areBlursDisabledForAppLaunch || blursDisabledForUnlock) {
@@ -539,6 +542,9 @@ constructor(
             blurUtils.maxBlurRadiusFlow.collect {
                 scheduleUpdate()
             }
+        }
+        applicationScope.launch {
+            windowRootViewBlurInteractor.isShadeBlurEnabled.collect { scheduleUpdate() }
         }
         initBlurListeners()
     }

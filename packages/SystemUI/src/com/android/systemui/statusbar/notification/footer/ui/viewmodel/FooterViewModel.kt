@@ -112,7 +112,7 @@ constructor(
     val settingsButtonVisible: Flow<Boolean> = message.isVisible.map { !it }
     val historyButtonVisible: Flow<Boolean> = message.isVisible.map { !it }
 
-    val isBlurSupported = windowRootViewBlurInteractor.isBlurCurrentlySupported
+    val isBlurSupported = windowRootViewBlurInteractor.isShadeBlurCurrentlySupported
 
     @AssistedFactory
     interface Factory {

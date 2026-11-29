@@ -139,7 +139,11 @@ constructor(
             .hydratedStateOf(false)
 
     private val isBlurredWallpaperOnShadeSupported: Boolean
-        get() = windowRootViewBlurInteractor.isBlurredWallpaperOnShadeSupported
+        get() =
+            isShadeBlurEnabled && windowRootViewBlurInteractor.isBlurredWallpaperOnShadeSupported
+
+    private val isShadeBlurEnabled: Boolean by
+        windowRootViewBlurInteractor.isShadeBlurEnabled.hydratedStateOf()
 
     private val isBlurCurrentlySupported: Boolean by
         windowRootViewBlurInteractor.isBlurCurrentlySupported.hydratedStateOf()

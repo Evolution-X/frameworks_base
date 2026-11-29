@@ -27,6 +27,7 @@ import com.android.systemui.common.coroutine.ChannelExt.trySendWithFailureLoggin
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Main
+import com.android.systemui.shade.ShadeBlur
 import com.android.systemui.utils.coroutines.flow.conflatedCallbackFlow
 import com.android.systemui.window.data.repository.WindowRootViewBlurRepository.Companion.isDisableBlurSysPropSet
 import java.util.concurrent.Executor
@@ -37,6 +38,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 
 typealias BlurAppliedListener = Consumer<Int>
@@ -51,6 +53,12 @@ interface WindowRootViewBlurRepository {
 
     /** Is blur supported based on settings toggle and battery power saver mode. */
     val isBlurSupported: StateFlow<Boolean>
+
+    /** The shade blur switch: whether Quick Settings and the notification shade may blur. */
+    val isShadeBlurEnabled: StateFlow<Boolean>
+
+    /** [isBlurSupported] and [isShadeBlurEnabled]: whether the shade may blur right now. */
+    val isShadeBlurSupported: StateFlow<Boolean>
 
     /** Whether notification row translucency is enabled via user setting. */
     val isTranslucentSupported: StateFlow<Boolean>
@@ -116,6 +124,12 @@ constructor(
 
                 awaitClose { crossWindowBlurListeners.removeListener(sendUpdate) }
             } // stateIn because this is backed by a binder call.
+            .stateIn(scope, SharingStarted.Eagerly, false)
+
+    override val isShadeBlurEnabled: StateFlow<Boolean> = ShadeBlur.state(context)
+
+    override val isShadeBlurSupported: StateFlow<Boolean> =
+        combine(isShadeBlurEnabled, isBlurSupported) { enabled, supported -> enabled && supported }
             .stateIn(scope, SharingStarted.Eagerly, false)
 
     override val isTranslucentSupported: StateFlow<Boolean> =

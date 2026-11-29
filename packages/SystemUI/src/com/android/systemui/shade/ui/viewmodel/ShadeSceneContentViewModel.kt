@@ -90,11 +90,11 @@ constructor(
      * render a fully-opaque shade container (`false`).
      */
     val isTransparencyEnabled: Boolean by
-        windowRootViewBlurInteractor.isBlurCurrentlySupported
+        windowRootViewBlurInteractor.isShadeBlurCurrentlySupported
             .map { it && windowRootViewBlurInteractor.isBlurredWallpaperOnShadeSupported }
             .hydratedStateOf(
                 initialValue =
-                    windowRootViewBlurInteractor.isBlurCurrentlySupported.value &&
+                    windowRootViewBlurInteractor.isShadeBlurCurrentlySupported.value &&
                         windowRootViewBlurInteractor.isBlurredWallpaperOnShadeSupported
             )
 

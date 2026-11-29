@@ -124,11 +124,11 @@ constructor(
      * render a fully-opaque shade container (`false`).
      */
     val isTransparencyEnabled: Boolean by
-        windowRootViewBlurInteractor.isBlurCurrentlySupported
+        windowRootViewBlurInteractor.isShadeBlurCurrentlySupported
             .map { it && windowRootViewBlurInteractor.isBlurredWallpaperOnShadeSupported }
             .hydratedStateOf(
                 initialValue =
-                    windowRootViewBlurInteractor.isBlurCurrentlySupported.value &&
+                    windowRootViewBlurInteractor.isShadeBlurCurrentlySupported.value &&
                         windowRootViewBlurInteractor.isBlurredWallpaperOnShadeSupported
             )
 
@@ -136,14 +136,14 @@ constructor(
     private val addShadowInternal by
         combine(
                 selectedUserInteractor.isCurrentUserHeadlessSystemUser,
-                windowRootViewBlurInteractor.isBlurCurrentlySupported,
+                windowRootViewBlurInteractor.isShadeBlurCurrentlySupported,
             ) { isHsu, isBlurSupported ->
                 isHsu && !isBlurSupported
             }
             .hydratedStateOf(
                 initialValue =
                     selectedUserInteractor.isCurrentUserHeadlessSystemUser.value &&
-                        !windowRootViewBlurInteractor.isBlurCurrentlySupported.value
+                        !windowRootViewBlurInteractor.isShadeBlurCurrentlySupported.value
             )
 
     val addShadow: Boolean
@@ -186,7 +186,7 @@ constructor(
      */
     fun calculateTargetBlurRadius(transitionState: TransitionState): Float {
         return when {
-            !windowRootViewBlurInteractor.isBlurCurrentlySupported.value -> 0f
+            !windowRootViewBlurInteractor.isShadeBlurCurrentlySupported.value -> 0f
             Overlays.QuickSettingsShade !in transitionState.currentOverlays -> 0f
             Overlays.Bouncer in transitionState.currentOverlays -> blurConfig.maxBlurRadiusPx
             else -> 0f

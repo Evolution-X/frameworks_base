@@ -26,6 +26,8 @@ class NoopWindowRootViewBlurRepository @Inject constructor() : WindowRootViewBlu
     @Deprecated("Will be removed once DepthControllerCleanup flag is launched.")
     override val scaleRequestedByShade: MutableStateFlow<Float> = MutableStateFlow(1.0f)
     override val isBlurSupported: StateFlow<Boolean> = MutableStateFlow(false)
+    override val isShadeBlurEnabled: StateFlow<Boolean> = MutableStateFlow(true)
+    override val isShadeBlurSupported: StateFlow<Boolean> = MutableStateFlow(false)
     override val isTranslucentSupported: StateFlow<Boolean> = MutableStateFlow(false)
     override val isLockscreenTranslucentSupported: StateFlow<Boolean> = MutableStateFlow(false)
     @Deprecated("Will be removed once DepthControllerCleanup flag is launched.")
