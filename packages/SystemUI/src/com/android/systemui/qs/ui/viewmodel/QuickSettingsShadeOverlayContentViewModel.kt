@@ -112,14 +112,14 @@ constructor(
      */
     val isTransparencyEnabled: Boolean by
         if (Flags.notificationShadeBlur()) {
-                windowRootViewBlurInteractor.isBlurCurrentlySupported
+                windowRootViewBlurInteractor.isShadeBlurCurrentlySupported
             } else {
                 flowOf(false)
             }
             .hydratedStateOf(
                 initialValue =
                     Flags.notificationShadeBlur() &&
-                        windowRootViewBlurInteractor.isBlurCurrentlySupported.value
+                        windowRootViewBlurInteractor.isShadeBlurCurrentlySupported.value
             )
 
     val statusBarHeightPx: Int by
@@ -136,7 +136,7 @@ constructor(
      */
     fun calculateTargetBlurRadius(transitionState: TransitionState): Float {
         return when {
-            !windowRootViewBlurInteractor.isBlurCurrentlySupported.value -> 0f
+            !windowRootViewBlurInteractor.isShadeBlurCurrentlySupported.value -> 0f
             Overlays.QuickSettingsShade !in transitionState.currentOverlays -> 0f
             Overlays.Bouncer in transitionState.currentOverlays -> blurConfig.maxBlurRadiusPx
             else -> 0f
