@@ -8024,6 +8024,18 @@ public final class Settings {
         public static final String QS_TILE_ANIMATION_STYLE = "qs_tile_animation_style";
 
         /**
+         * Whether to split the shade into separate notifications and quick settings panels
+         * @hide
+         */
+        public static final String QS_DUAL_SHADE = "qs_dual_shade";
+
+        /**
+         * Width of the quick settings swipe area for dual shade, in percent of the screen width
+         * @hide
+         */
+        public static final String QS_DUAL_SHADE_SWIPE_AREA = "qs_dual_shade_swipe_area";
+
+        /**
          * Gradient on QS tiles
          * @hide
          */
