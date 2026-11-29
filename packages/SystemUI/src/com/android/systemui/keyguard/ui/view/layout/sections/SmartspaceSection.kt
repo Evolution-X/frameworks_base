@@ -90,6 +90,7 @@ constructor(
     }
 
     override fun addViews(constraintLayout: ConstraintLayout) {
+        keyguardSmartspaceViewModel.refreshSmartspaceEnabled()
         shouldShowSmartspace = keyguardSmartspaceViewModel.isSmartspaceEnabled
         if (!shouldShowSmartspace) return
 
