@@ -37,6 +37,8 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 
 typealias BlurAppliedListener = Consumer<Int>
@@ -56,6 +58,14 @@ interface WindowRootViewBlurRepository {
     /** Whether lockscreen notification translucency is enabled via user setting. */
     val isLockscreenTranslucentSupported: StateFlow<Boolean>
 
+    /** Whether the user wants Quick Settings and the notification shade blurred. */
+    val isShadeBlurEnabled: StateFlow<Boolean>
+        get() = DEFAULT_SHADE_BLUR_ENABLED
+
+    /** [isBlurSupported] and [isShadeBlurEnabled]: whether the shade may blur right now. */
+    val isShadeBlurSupported: StateFlow<Boolean>
+        get() = isBlurSupported
+
     var blurAppliedListener: BlurAppliedListener?
 
     /** true when tracking shade motion that might lead to a shade expansion. */
@@ -70,6 +80,8 @@ interface WindowRootViewBlurRepository {
 
         // property that can be used to disable the cross window blur for tests
         private const val DISABLE_BLUR_PROPERTY = "persist.sysui.disableBlur"
+
+        private val DEFAULT_SHADE_BLUR_ENABLED = MutableStateFlow(true).asStateFlow()
     }
 }
 
@@ -104,6 +116,13 @@ constructor(
 
                 awaitClose { crossWindowBlurListeners.removeListener(sendUpdate) }
             } // stateIn because this is backed by a binder call.
+            .stateIn(scope, SharingStarted.Eagerly, false)
+
+    override val isShadeBlurEnabled: StateFlow<Boolean> =
+        com.android.systemui.shade.ShadeBlur.state(context)
+
+    override val isShadeBlurSupported: StateFlow<Boolean> =
+        combine(isShadeBlurEnabled, isBlurSupported) { enabled, supported -> enabled && supported }
             .stateIn(scope, SharingStarted.Eagerly, false)
 
     override val isTranslucentSupported: StateFlow<Boolean> =

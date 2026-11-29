@@ -8,6 +8,7 @@ package com.android.systemui.shade.ui.composable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.scene.OverlayKey
 import com.android.compose.animation.scene.SceneTransitionLayoutState
@@ -59,6 +61,24 @@ fun CosShadeGlass(state: SceneTransitionLayoutState, launchingActivity: StateFlo
             label = "COS shade glass launch fade",
         )
     val visibility = remember(state) { { shadeVisibility(state) * launchAlpha } }
+    if (!com.android.systemui.shade.rememberShadeBlur()) {
+        // Shade blur off: AOSP's solid panel tone behind both shades.
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val solid =
+            androidx.compose.ui.graphics.Color(
+                com.android.systemui.shade.ui.ShadeColors.shadePanel(
+                    context,
+                    blurSupported = false,
+                    withScrim = false,
+                )
+            )
+        Spacer(
+            Modifier.fillMaxSize()
+                .graphicsLayer { alpha = visibility() }
+                .background(solid)
+        )
+        return
+    }
     CompositionLocalProvider(LocalGlassBlurAlpha provides visibility) {
         Spacer(
             Modifier.fillMaxSize()

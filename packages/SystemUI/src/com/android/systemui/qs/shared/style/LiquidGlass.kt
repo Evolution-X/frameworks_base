@@ -152,22 +152,31 @@ object LiquidGlass {
                 state
                     ?: run {
                         val resolver = context.applicationContext.contentResolver
+                        // Glass without the shade blur under it reads as broken tiles and a
+                        // dark header on a light panel, so it follows the shade blur toggle.
                         val read = {
                             Settings.Secure.getIntForUser(resolver, SETTING, 0, UserHandle.USER_CURRENT) !=
-                                0
+                                0 &&
+                                com.android.systemui.shade.ShadeBlur.isOn(
+                                    context.applicationContext
+                                )
                         }
                         val value = mutableStateOf(read())
                         LiquidGlassTune.start()
-                        resolver.registerContentObserver(
-                            Settings.Secure.getUriFor(SETTING),
-                            false,
+                        val observer =
                             object : ContentObserver(Handler(Looper.getMainLooper())) {
                                 override fun onChange(selfChange: Boolean) {
                                     value.value = read()
                                 }
-                            },
-                            UserHandle.USER_ALL,
-                        )
+                            }
+                        for (key in listOf(SETTING, com.android.systemui.shade.ShadeBlur.KEY)) {
+                            resolver.registerContentObserver(
+                                Settings.Secure.getUriFor(key),
+                                false,
+                                observer,
+                                UserHandle.USER_ALL,
+                            )
+                        }
                         value.also { state = it }
                     }
             }
@@ -844,7 +853,7 @@ fun Modifier.glassBlurRegion(shape: Shape, material: Int = 0): Modifier {
     LiquidGlassTune.generation.value
     val cosShade = rememberCosFeature(CosFeature.Shade)
     val panelBlur = LiquidGlassTune.f("cos_panel_blur", 62.0f)
-    val radius =
+    val glassRadius =
         if (material >= 5) panelBlur.toInt()
         else if (material != 0) LiquidGlassTune.f("cos_blur", 62.0f).toInt()
         // Over the COS shade glass, tiles at the panel's radius reuse its blur pass in
@@ -852,6 +861,9 @@ fun Modifier.glassBlurRegion(shape: Shape, material: Int = 0): Modifier {
         else if (cosShade) LiquidGlassTune.f("tile_blur_cos", panelBlur).toInt()
         else LiquidGlassTune.f("tile_blur", 90.0f).toInt()
     val allowed = LocalGlassBlurAllowed.current
+    // The shade blur toggle: off, the shade glass falls back to solid panels.
+    val shadeBlur = com.android.systemui.shade.rememberShadeBlur()
+    val radius = if (shadeBlur) glassRadius else 0
     SideEffect { if (radius <= 0) drawable[0]?.setVisible(false, false) }
     DisposableEffect(view) { onDispose { drawable[0]?.setVisible(false, false) } }
     if (radius <= 0) return this

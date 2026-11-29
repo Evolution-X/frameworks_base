@@ -287,10 +287,14 @@ constructor(
 
     private fun computeBlurAndZoomOut(): Pair<Int, Float> {
         val combinedBlur =
-            max(
-                computeShadeBlurRadius(),
-                blurUtils.blurRadiusOfRatio(transitionToFullShadeProgress),
-            )
+            if (windowRootViewBlurInteractor.isShadeBlurEnabled.value) {
+                max(
+                    computeShadeBlurRadius(),
+                    blurUtils.blurRadiusOfRatio(transitionToFullShadeProgress),
+                )
+            } else {
+                0f
+            }
         var shadeRadius = max(combinedBlur, wakeAndUnlockBlurRadius)
 
         if (areBlursDisabledForAppLaunch || blursDisabledForUnlock) {
@@ -519,6 +523,9 @@ constructor(
         shadeAnimation.setDampingRatio(SpringForce.DAMPING_RATIO_NO_BOUNCY)
         brightnessMirrorSpring.setStiffness(SpringForce.STIFFNESS_LOW)
         brightnessMirrorSpring.setDampingRatio(SpringForce.DAMPING_RATIO_NO_BOUNCY)
+        applicationScope.launch {
+            windowRootViewBlurInteractor.isShadeBlurEnabled.collect { scheduleUpdate() }
+        }
         applicationScope.launch {
             focusedDisplayRepository.globallyFocusedTask.collect { focusedTask ->
                 if (focusedTask == null || focusedTask.displayId != DEFAULT_DISPLAY) return@collect
