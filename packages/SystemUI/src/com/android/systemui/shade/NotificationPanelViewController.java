@@ -656,6 +656,7 @@ public final class NotificationPanelViewController implements
         setHeadsUpAnimatingAway(false);
         updateExpansionAndVisibility();
     };
+    private final Runnable mUpdateHeaderImageRunnable = this::updateHeaderImage;
     private final Runnable mMaybeHideExpandedRunnable = () -> {
         if (getExpandedFraction() == 0.0f) {
             postToView(mHideExpandedRunnable);
@@ -2075,7 +2076,8 @@ public final class NotificationPanelViewController implements
                 mQsController.isExpandImmediate() && !mQsController.getFullyExpanded() ? 0f : 1f);
 
         if (mHeaderImageEnabled) {
-            mView.post(() -> updateHeaderImage());
+            mView.removeCallbacks(mUpdateHeaderImageRunnable);
+            mView.post(mUpdateHeaderImageRunnable);
         }
 
         if (DEBUG_DRAWABLE) {
