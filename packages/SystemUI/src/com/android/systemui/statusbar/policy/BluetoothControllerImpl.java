@@ -330,7 +330,7 @@ public class BluetoothControllerImpl implements BluetoothController, BluetoothCa
 
     @Override
     public int getBatteryLevel() {
-        if (!mConnectedDevices.isEmpty() && mConnectedDevices.get(0) != null) {
+        if (!mConnectedDevices.isEmpty()) {
             return mConnectedDevices.get(0).getBatteryLevel();
         }
         return -1;
