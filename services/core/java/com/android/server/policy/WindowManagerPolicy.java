@@ -1262,4 +1262,7 @@ public interface WindowManagerPolicy {
      * @param singleKeyRule The rule to inject.
      */
     void addSingleKeyRule(@NonNull SingleKeyGestureDetector.SingleKeyRule singleKeyRule);
+
+    /** In-process only: apply the queried GameSpace state for the foreground user. */
+    default void setGameSpaceThreeFingerSuppressed(boolean suppressed, int userId) {}
 }
