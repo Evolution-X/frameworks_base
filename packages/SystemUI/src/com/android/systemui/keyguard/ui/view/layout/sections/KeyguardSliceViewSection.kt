@@ -127,6 +127,7 @@ constructor(
                 },
                 ConstraintSet.END,
             )
+            constrainWidth(R.id.keyguard_slice_view, ConstraintSet.MATCH_CONSTRAINT)
             constrainHeight(R.id.keyguard_slice_view, ConstraintSet.WRAP_CONTENT)
 
             connect(
@@ -136,21 +137,13 @@ constructor(
                 ConstraintSet.BOTTOM,
             )
 
-            if (!smartspaceController.isOmniWeatherEnabled) {
-                createBarrier(
-                    R.id.smart_space_barrier_bottom,
-                    Barrier.BOTTOM,
-                    0,
-                    *intArrayOf(R.id.keyguard_slice_view),
-                )
-            } else {
-                createBarrier(
-                    R.id.keyguard_weather_area,
-                    Barrier.BOTTOM,
-                    0,
-                    *intArrayOf(R.id.keyguard_slice_view),
-                )
-            }
+            // Weather area (if any) sits below the slice; ids not in the layout are ignored.
+            createBarrier(
+                R.id.smart_space_barrier_bottom,
+                Barrier.BOTTOM,
+                0,
+                *intArrayOf(R.id.keyguard_slice_view, R.id.keyguard_weather_area),
+            )
         }
     }
 

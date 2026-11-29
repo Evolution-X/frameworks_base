@@ -40,14 +40,32 @@
             android:textSize="20sp"
             android:textStyle="bold" />
         
-        <com.android.systemui.weather.WeatherTextView
-            android:id="@+id/weather_text"
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textColor="@android:color/white"
-            android:fontFamily="@*android:string/config_clockFontFamily"
-            android:visibility="gone"
-            android:textSize="18sp" />
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="5dp"
+            android:gravity="center_horizontal"
+            android:orientation="horizontal">
+
+            <com.android.systemui.weather.WeatherImageView
+                android:id="@+id/weather_image"
+                android:layout_width="18sp"
+                android:layout_height="18sp"
+                android:layout_gravity="center_vertical"
+                android:layout_marginEnd="4dp"
+                android:scaleType="fitCenter"
+                android:visibility="gone" />
+
+            <com.android.systemui.weather.WeatherTextView
+                android:id="@+id/weather_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@android:color/white"
+                android:fontFamily="@*android:string/config_clockFontFamily"
+                android:visibility="gone"
+                android:textSize="18sp" />
+        </LinearLayout>
 
     </LinearLayout>
 </LinearLayout>

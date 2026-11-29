@@ -86,10 +86,8 @@ constructor(
             ) != 0
 
             val topAnchor = when {
-                constraintSet.getConstraint(R.id.keyguard_weather) != null &&
-                    constraintSet.getVisibility(R.id.keyguard_weather) != ConstraintSet.GONE -> R.id.keyguard_weather
-                constraintSet.getConstraint(R.id.default_weather_image) != null &&
-                    constraintSet.getVisibility(R.id.default_weather_image) != ConstraintSet.GONE -> R.id.default_weather_image
+                constraintSet.getConstraint(R.id.keyguard_weather_area) != null &&
+                    constraintSet.getVisibility(R.id.keyguard_weather_area) != ConstraintSet.GONE -> R.id.keyguard_weather_area
                 constraintSet.getConstraint(sharedR.id.bc_smartspace_view) != null -> sharedR.id.bc_smartspace_view
                 isCustomClockEnabled && constraintSet.getConstraint(R.id.clock_ls) != null -> R.id.clock_ls
                 else -> ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL

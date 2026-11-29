@@ -18,6 +18,7 @@ package com.android.systemui.weather
 import android.content.Context
 import android.util.AttributeSet
 import android.view.View
+import android.view.View.MeasureSpec
 import android.widget.ImageView
 import android.widget.TextView
 import com.android.systemui.res.R
@@ -25,44 +26,48 @@ import com.android.systemui.res.R
 class WeatherImageView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
-    defStyle: Int = 0,
-    isCustomClock: Boolean = true,
+    defStyle: Int = 0
 ) : ImageView(context, attrs, defStyle) {
 
     private val maxSizePx: Int =
         context.resources.getDimension(R.dimen.weather_image_max_size).toInt()
 
-    private val weatherViewController: WeatherViewController
+    // WeatherViewController cancels its scope in removeObserver(), so it can't be
+    // reused after a detach. Create a fresh one for every attach.
+    private var weatherViewController: WeatherViewController? = null
 
     init {
         visibility = View.GONE
-
-        val stubText = TextView(context)
-
-        weatherViewController = WeatherViewController(
-            context = context,
-            weatherIcon = this,
-            weatherTemp = stubText,
-            weatherInfoView = this,
-            isCustomClock = isCustomClock,
-        )
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        weatherViewController.init()
+        weatherViewController?.removeObserver()
+        weatherViewController = WeatherViewController(
+            context = context,
+            weatherIcon = this,
+            weatherTemp = TextView(context),
+            weatherInfoView = this,
+        ).also { it.init() }
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        weatherViewController.removeObserver()
+        weatherViewController?.removeObserver()
+        weatherViewController = null
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        // Custom clocks measure with an unspecified height, which is not a zero-size limit.
         setMeasuredDimension(
-            resolveSize(maxSizePx, widthMeasureSpec),
-            resolveSize(maxSizePx, heightMeasureSpec),
+            resolveDimension(widthMeasureSpec),
+            resolveDimension(heightMeasureSpec),
         )
     }
+
+    private fun resolveDimension(measureSpec: Int): Int =
+        if (MeasureSpec.getMode(measureSpec) == MeasureSpec.UNSPECIFIED) {
+            maxSizePx
+        } else {
+            maxSizePx.coerceAtMost(MeasureSpec.getSize(measureSpec))
+        }
 }

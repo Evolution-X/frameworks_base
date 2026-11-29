@@ -172,9 +172,7 @@ constructor(
                     R.id.clock_ls,
                     R.id.aod_ls,
                     R.id.keyguard_slice_view,
-                    R.id.keyguard_weather,
-                    R.id.default_weather_image,
-                    R.id.default_weather_text,
+                    R.id.keyguard_weather_area,
                     R.id.keyguard_info_widgets,
                     R.id.keyguard_widgets,
                 )
@@ -186,9 +184,7 @@ constructor(
                     sharedR.id.date_smartspace_view,
                     R.id.aod_ls,
                     R.id.keyguard_slice_view,
-                    R.id.keyguard_weather,
-                    R.id.default_weather_image,
-                    R.id.default_weather_text,
+                    R.id.keyguard_weather_area,
                     R.id.keyguard_info_widgets,
                     R.id.keyguard_widgets,
                 )

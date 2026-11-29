@@ -34,6 +34,7 @@ import android.os.UserHandle
 import android.provider.Settings
 import android.provider.Settings.Secure.LOCK_SCREEN_ALLOW_PRIVATE_NOTIFICATIONS
 import android.provider.Settings.Secure.LOCK_SCREEN_SHOW_NOTIFICATIONS
+import android.provider.Settings.Secure.LOCKSCREEN_SMARTSPACE_ENABLED
 import android.provider.Settings.Secure.LOCK_SCREEN_WEATHER_ENABLED
 import android.provider.Settings.Secure.MEDIA_CONTROLS_LOCK_SCREEN
 import android.provider.Settings.System.LOCKSCREEN_WEATHER_ENABLED
@@ -336,9 +337,16 @@ constructor(
 
     val isWeatherEnabled: Boolean
         get() {
+            // LOCK_SCREEN_WEATHER_ENABLED is also forced off by secure lock device mode, so it
+            // stays in the check next to the smartspace toggle.
             val showWeather =
                 secureSettings.getIntForUser(LOCK_SCREEN_WEATHER_ENABLED, 1, userTracker.userId) ==
-                    1
+                    1 &&
+                    secureSettings.getIntForUser(
+                        LOCKSCREEN_SMARTSPACE_ENABLED,
+                        1,
+                        userTracker.userId,
+                    ) == 1
             return showWeather && !isCustomClockEnabled
         }
 
