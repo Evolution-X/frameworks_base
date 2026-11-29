@@ -84,6 +84,7 @@ import com.android.systemui.media.controls.domain.pipeline.MediaDataManager;
 import com.android.systemui.media.controls.ui.controller.MediaHierarchyManager;
 import com.android.systemui.plugins.FalsingManager;
 import com.android.systemui.plugins.qs.QS;
+import com.android.systemui.qs.LunarisQsMotion;
 import com.android.systemui.qs.shared.style.LiquidGlassShade;
 import com.android.systemui.res.R;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
@@ -646,7 +647,8 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
 
     private void updateDualShadeQsAlpha() {
         mQsFrame.setAlpha(mDualShade.isActive()
-                ? mDualShadeAlpha * ShadeInterpolation.getContentAlpha(mShadeExpandedFraction)
+                ? LunarisQsMotion.panelSwipeAlpha(mDualShadeAlpha)
+                        * ShadeInterpolation.getContentAlpha(mShadeExpandedFraction)
                 : mDualShadeAlpha);
     }
 
