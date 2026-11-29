@@ -121,7 +121,7 @@ constructor(
      */
     val isTransparencyEnabled: Boolean by
         if (Flags.notificationShadeBlur()) {
-                windowRootViewBlurInteractor.isBlurCurrentlySupported
+                windowRootViewBlurInteractor.isShadeBlurCurrentlySupported
             } else {
                 MutableStateFlow(false)
             }
@@ -150,7 +150,7 @@ constructor(
      */
     fun calculateTargetBlurRadius(transitionState: TransitionState): Float {
         return when {
-            !windowRootViewBlurInteractor.isBlurCurrentlySupported.value -> 0f
+            !windowRootViewBlurInteractor.isShadeBlurCurrentlySupported.value -> 0f
             Overlays.NotificationsShade !in transitionState.currentOverlays -> 0f
             Overlays.Bouncer in transitionState.currentOverlays -> blurConfig.maxBlurRadiusPx
             else -> 0f
