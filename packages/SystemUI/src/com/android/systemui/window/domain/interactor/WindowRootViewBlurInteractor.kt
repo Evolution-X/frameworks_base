@@ -102,6 +102,12 @@ constructor(
      */
     val isBlurCurrentlySupported: StateFlow<Boolean> = repository.isBlurSupported
 
+    /** Whether Quick Settings and the notification shade may blur: blur and the shade toggle. */
+    val isShadeBlurCurrentlySupported: StateFlow<Boolean> = repository.isShadeBlurSupported
+
+    /** Whether the user wants Quick Settings and the notification shade blurred. */
+    val isShadeBlurEnabled: StateFlow<Boolean> = repository.isShadeBlurEnabled
+
     /** Whether notification row translucency is enabled via user setting. */
     val isTranslucentSupported: StateFlow<Boolean> = repository.isTranslucentSupported
 

@@ -88,7 +88,7 @@ constructor(
      */
     val isTransparencyEnabled: Boolean by
         if (Flags.notificationShadeBlur()) {
-                windowRootViewBlurInteractor.isBlurCurrentlySupported
+                windowRootViewBlurInteractor.isShadeBlurCurrentlySupported
             } else {
                 MutableStateFlow(false)
             }
