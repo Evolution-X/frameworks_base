@@ -16,6 +16,7 @@
 
 package com.android.systemui.statusbar.quickactions.media.domain.interactor
 
+import com.android.systemui.media.controls.shared.MediaSeekBarStyle
 import android.app.PendingIntent
 import android.content.Context
 import android.database.ContentObserver
@@ -174,12 +175,10 @@ constructor(
                 }
         }
 
-    val mediaUseWaveform: StateFlow<Boolean> =
-        DynamicIslandFeatureSettings.observeDynamicIslandFeatureEnabled(
-            context,
-            Settings.System.MEDIA_WAVEFORM_SEEKBAR,
-            false,
-        ).stateIn(backgroundScope, SharingStarted.WhileSubscribed(), false)
+    /** The media seek bar style (Settings.System.MEDIA_WAVEFORM_SEEKBAR, now an int). */
+    val mediaSeekBarStyle: StateFlow<MediaSeekBarStyle> =
+        MediaSeekBarStyle.observe(context)
+            .stateIn(backgroundScope, SharingStarted.WhileSubscribed(), MediaSeekBarStyle.DEFAULT)
 
     /** The currently active [MediaControlChipModel] */
     val mediaControlChipModel: StateFlow<MediaControlChipModel?> =
