@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.android.systemui.statusbar.quickactions.ui
+package com.android.systemui.statusbar.quickactions.popups.ui.binder
 
 import android.content.Context
 import android.graphics.PixelFormat
@@ -39,8 +39,8 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.android.compose.theme.PlatformTheme
-import com.android.systemui.statusbar.quickactions.ui.compose.DynamicIslandCutoutEdge
-import com.android.systemui.statusbar.quickactions.ui.compose.DynamicIslandSideEdgeLayout
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.DynamicIslandCutoutEdge
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.DynamicIslandSideEdgeLayout
 
 /**
  * Hosts the Dynamic Island in its own window when the camera cutout is on the left or right edge
