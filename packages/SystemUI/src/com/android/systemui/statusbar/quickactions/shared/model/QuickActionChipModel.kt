@@ -16,6 +16,7 @@
 
 package com.android.systemui.statusbar.quickactions.shared.model
 
+import com.android.systemui.media.controls.shared.MediaSeekBarStyle
 import android.content.Context
 import android.graphics.RectF
 import androidx.compose.ui.graphics.Color
@@ -98,7 +99,7 @@ sealed interface PopupContentModel {
 
     data class Media(
         val model: MediaControlChipModel,
-        val useWaveform: Boolean = false,
+        val seekBarStyle: MediaSeekBarStyle = MediaSeekBarStyle.DEFAULT,
     ) : PopupContentModel
 
     data class ScreenRecord(val model: ScreenRecordPopupModel) : PopupContentModel
