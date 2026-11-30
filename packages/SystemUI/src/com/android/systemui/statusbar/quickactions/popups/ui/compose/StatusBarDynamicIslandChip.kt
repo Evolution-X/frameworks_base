@@ -223,6 +223,12 @@ fun StatusBarDynamicIslandChip(
                             )
                             // The tint is inside the capsule, not a box over its rounded ends.
                             .background(cosArtTint, RoundedCornerShape(50))
+                            .islandStatusGlow(
+                                viewModel.statusGlowKey(),
+                                IslandGlowCorner,
+                                capsule = true,
+                                clipToCapsule = true,
+                            )
                     } else {
                         Modifier.defaultMinSize(minHeight = 32.dp * heightScale)
                             .widthIn(
