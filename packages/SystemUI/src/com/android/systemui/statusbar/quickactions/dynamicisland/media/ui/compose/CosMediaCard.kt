@@ -85,7 +85,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private object CosMediaCard {
+internal object CosMediaCard {
     val Corner = 26.dp
     val ArtSize = 44.dp
     val ArtCorner = 10.dp
