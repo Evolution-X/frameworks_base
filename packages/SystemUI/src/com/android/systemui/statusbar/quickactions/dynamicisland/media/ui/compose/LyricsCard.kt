@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.android.systemui.statusbar.quickactions.media.ui.compose
+package com.android.systemui.statusbar.quickactions.dynamicisland.media.ui.compose
 
 import android.os.SystemClock
 import androidx.compose.animation.core.animateFloatAsState
@@ -46,7 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.android.systemui.statusbar.quickactions.media.shared.model.MediaControlChipModel
-import com.android.systemui.statusbar.quickactions.ui.compose.PopupSurface
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.PopupSurface
 import kotlinx.coroutines.delay
 
 private val PopupShape = RoundedCornerShape(34.dp)

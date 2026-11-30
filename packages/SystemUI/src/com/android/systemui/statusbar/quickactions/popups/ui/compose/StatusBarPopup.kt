@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.android.systemui.statusbar.quickactions.ui.compose
+package com.android.systemui.statusbar.quickactions.popups.ui.compose
 
 import android.view.ViewTreeObserver
 import android.view.WindowManager
@@ -74,7 +74,7 @@ import com.android.systemui.statusbar.quickactions.alarm.ui.compose.AlarmPopup
 import com.android.systemui.statusbar.quickactions.charging.ui.compose.ChargingPopup
 import com.android.systemui.statusbar.quickactions.flashlight.ui.compose.FlashlightPopup
 import com.android.systemui.statusbar.quickactions.livescore.ui.compose.LiveScorePopup
-import com.android.systemui.statusbar.quickactions.media.ui.compose.LyricsCard
+import com.android.systemui.statusbar.quickactions.dynamicisland.media.ui.compose.LyricsCard
 import com.android.systemui.statusbar.quickactions.media.ui.compose.MediaControlPopup
 import com.android.systemui.statusbar.quickactions.screenrecord.ui.compose.ScreenRecordPopup
 import com.android.systemui.statusbar.quickactions.shared.model.PopupContentModel

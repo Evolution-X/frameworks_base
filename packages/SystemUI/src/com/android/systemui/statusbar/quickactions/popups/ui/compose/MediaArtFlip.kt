@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-package com.android.systemui.statusbar.quickactions.ui.compose
+package com.android.systemui.statusbar.quickactions.popups.ui.compose
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
