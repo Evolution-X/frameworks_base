@@ -22,7 +22,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -30,10 +29,10 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -356,6 +355,7 @@ constructor(
         explicitFocusRequested = focusable && desiredState.needed
         applyWindowState()
     }
+
 }
 
 @Composable
@@ -368,9 +368,12 @@ private fun OverlayContent(viewModel: AxDynamicBarChipViewModel, statusBarHeight
         else with(density) { statusBarHeightPx.toDp() } + largeScreenExtra
     val chipState by viewModel.chipState.collectAsStateWithLifecycle()
     val isExpanded by viewModel.isExpanded.collectAsStateWithLifecycle()
-    val uiState by viewModel.interactor.uiState.collectAsStateWithLifecycle()
-    val isOnKeyguard by viewModel.isOnKeyguard.collectAsStateWithLifecycle()
-    val notifAlert = uiState.notificationAlert
+    val alertFlow = remember(viewModel) {
+        viewModel.interactor.uiState.map { it.notificationAlert }.distinctUntilChanged()
+    }
+    val notifAlert by alertFlow.collectAsStateWithLifecycle(
+        initialValue = viewModel.interactor.uiState.value.notificationAlert
+    )
     val compactNotifs by viewModel.interactor.settings.compactNotifications.collectAsStateWithLifecycle()
     val morphEnabled by viewModel.chipMorphEnabled.collectAsStateWithLifecycle()
     val chipBounds by viewModel.chipBoundsOnScreen.collectAsStateWithLifecycle()
@@ -392,9 +395,20 @@ private fun OverlayContent(viewModel: AxDynamicBarChipViewModel, statusBarHeight
         notifVisible.targetState = showNotif
     }
 
-    LaunchedEffect(chipState) {
-        val filtered = chipState?.allEvents?.filter { it !is IslandEvent.AospChip }
-        if (filtered.isNullOrEmpty() && isExpanded) {
+    LaunchedEffect(notifAlert, notifVisible.targetState, notifVisible.currentState, notifVisible.isIdle) {
+        if (!morphEnabled && notifAlert == null && !notifVisible.targetState && notifVisible.isIdle &&
+            !notifVisible.currentState
+        ) {
+            lastAlert.value = null
+        }
+    }
+
+    val expandableEvents by remember {
+        derivedStateOf { chipState?.allEvents?.filter { it !is IslandEvent.AospChip }.orEmpty() }
+    }
+    val hasExpandableEvents = expandableEvents.isNotEmpty()
+    LaunchedEffect(hasExpandableEvents, isExpanded) {
+        if (!hasExpandableEvents && isExpanded) {
             viewModel.statusBarExpansion.collapse()
         }
     }
@@ -462,7 +476,7 @@ private fun OverlayContent(viewModel: AxDynamicBarChipViewModel, statusBarHeight
             contentAlignment = Alignment.TopCenter,
         ) {
             chipState?.let { state ->
-                val filtered = state.allEvents.filter { it !is IslandEvent.AospChip }
+                val filtered = expandableEvents
                 if (filtered.isEmpty()) return@let
                 Box(
                     modifier =

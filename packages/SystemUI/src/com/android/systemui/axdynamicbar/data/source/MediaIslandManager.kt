@@ -2,6 +2,7 @@ package com.android.systemui.axdynamicbar.data.source
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.Icon as DrawableIcon
@@ -15,6 +16,7 @@ import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.SystemClock
 import android.util.Log
+import android.util.LruCache
 import com.android.systemui.axdynamicbar.model.IslandEvent
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
@@ -69,6 +71,8 @@ constructor(
         context.getSystemService(SystemMediaSessionManager::class.java)
     }
 
+    private val customActionIconCache = LruCache<String, Drawable>(16)
+
     @Volatile private var activeMediaController: MediaController? = null
     @Volatile private var activeControllerCallback: ControllerCallback? = null
 
@@ -109,13 +113,19 @@ constructor(
         override fun onMediaColorsChanged(color: Int) {}
 
         override fun onAlbumArtChanged(drawable: Drawable?) {
-            if (!listening || sessionAlbumArt === drawable) return
+            if (!listening || sameArtwork(sessionAlbumArt, drawable)) return
+            // Some players resend the cover with every update; a new drawable of the same pixels
+            // would crossfade the chip icon.
+            if (sameArtwork(_mediaEvent.value?.albumArt, drawable)) {
+                sessionAlbumArt = _mediaEvent.value?.albumArt
+                return
+            }
             sessionAlbumArt = drawable
             _mediaEvent.update { event -> event?.copy(albumArt = drawable) }
         }
 
         override fun onAppIconChanged(drawable: Drawable) {
-            if (!listening) return
+            if (!listening || sessionAppIcon === drawable) return
             sessionAppIcon = drawable
             _mediaEvent.update { event -> event?.copy(appIcon = drawable) }
         }
@@ -132,6 +142,25 @@ constructor(
                     event.copy(track = normalizedTrack, artist = normalizedArtist)
                 }
             }
+        }
+    }
+
+    private fun sameArtwork(a: Drawable?, b: Drawable?): Boolean {
+        if (a === b) return true
+        val x = (a as? BitmapDrawable)?.bitmap ?: return false
+        val y = (b as? BitmapDrawable)?.bitmap ?: return false
+        return sameBitmap(x, y)
+    }
+
+    private fun sameBitmap(a: Bitmap, b: Bitmap): Boolean {
+        if (a === b) return true
+        if (a.isRecycled || b.isRecycled) return false
+        if (a.width != b.width || a.height != b.height) return false
+        if (a.width > 1024 || a.height > 1024) return false
+        return try {
+            a.sameAs(b)
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -309,11 +338,17 @@ constructor(
         ps?.customActions?.take(2)?.mapNotNull { ca ->
             val lbl = ca.name?.toString()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
             val act = ca.action?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-            val icon = try {
+            val icon =
                 if (ca.icon != 0 && pkg != null) {
-                    DrawableIcon.createWithResource(pkg, ca.icon).loadDrawable(context)
+                    val key = "$pkg:${ca.icon}"
+                    customActionIconCache.get(key)
+                        ?: try {
+                            DrawableIcon.createWithResource(pkg, ca.icon).loadDrawable(context)
+                                ?.also { customActionIconCache.put(key, it) }
+                        } catch (_: Exception) {
+                            null
+                        }
                 } else null
-            } catch (_: Exception) { null }
             IslandEvent.MediaCustomAction(label = lbl, action = act, icon = icon)
         } ?: emptyList()
 
@@ -333,11 +368,14 @@ constructor(
                 val rawDuration = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
                 val duration = if (rawDuration > 0L) rawDuration else UNKNOWN_DURATION
 
+                val bound = activeMediaController
                 val controller =
-                    if (metadata != null) {
-                        findController(track, artist, null).also { setActiveController(it) }
+                    if (metadata == null) {
+                        bound
+                    } else if (bound != null && matchesTrack(bound, track, artist)) {
+                        bound
                     } else {
-                        activeMediaController
+                        findController(track, artist, null).also { setActiveController(it) }
                     }
                 val ps = controller?.playbackState
                 val pkg = controller?.packageName
@@ -452,6 +490,7 @@ constructor(
         activeMediaPackage = null
         sessionAlbumArt = null
         sessionAppIcon = null
+        customActionIconCache.evictAll()
     }
 
     fun clear() {

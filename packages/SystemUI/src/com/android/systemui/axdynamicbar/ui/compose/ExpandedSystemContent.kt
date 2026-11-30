@@ -28,7 +28,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.BluetoothDisabled
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Vibration
@@ -52,7 +51,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.systemui.axdynamicbar.shared.IslandActions
 import com.android.systemui.axdynamicbar.model.IslandEvent
@@ -174,20 +172,10 @@ internal fun BluetoothExpanded(event: IslandEvent.Bluetooth, interactor: IslandA
     val earbuds =
         listOfNotNull(
             event.leftBatteryLevel?.let {
-                BudBattery(
-                    R.string.ax_dynamic_bar_left_earbud,
-                    it,
-                    mirror = false,
-                    charging = event.leftCharging,
-                )
+                BudBattery(R.string.ax_dynamic_bar_left_earbud, it, mirror = false)
             },
             event.rightBatteryLevel?.let {
-                BudBattery(
-                    R.string.ax_dynamic_bar_right_earbud,
-                    it,
-                    mirror = true,
-                    charging = event.rightCharging,
-                )
+                BudBattery(R.string.ax_dynamic_bar_right_earbud, it, mirror = true)
             },
         )
     val showSingleBattery = earbuds.isEmpty() && event.caseBatteryLevel == null
@@ -257,7 +245,6 @@ internal fun BluetoothExpanded(event: IslandEvent.Bluetooth, interactor: IslandA
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                     )
-                    if (event.caseCharging) ChargingBolt(IslandTone.POSITIVE.tint, size = 12.dp)
                     Text(
                         "$level%",
                         color = batteryLevelColor(level),
@@ -283,22 +270,7 @@ internal fun BluetoothExpanded(event: IslandEvent.Bluetooth, interactor: IslandA
     )
 }
 
-private data class BudBattery(
-    val labelRes: Int,
-    val level: Int,
-    val mirror: Boolean,
-    val charging: Boolean,
-)
-
-@Composable
-private fun ChargingBolt(tint: Color, size: Dp) {
-    Icon(
-        imageVector = Icons.Filled.Bolt,
-        contentDescription = stringResource(R.string.ax_dynamic_bar_charging),
-        tint = tint,
-        modifier = Modifier.size(size),
-    )
-}
+private data class BudBattery(val labelRes: Int, val level: Int, val mirror: Boolean)
 
 @Composable
 private fun BluetoothEarbudBatteries(batteries: List<BudBattery>) {
@@ -334,19 +306,13 @@ private fun BluetoothEarbudBatteries(batteries: List<BudBattery>) {
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (battery.charging) ChargingBolt(IslandTone.POSITIVE.tint, size = 16.dp)
-                        Text(
-                            text = "${battery.level}%",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = batteryLevelColor(battery.level),
-                            maxLines = 1,
-                        )
-                    }
+                    Text(
+                        text = "${battery.level}%",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = batteryLevelColor(battery.level),
+                        maxLines = 1,
+                    )
                 }
             }
         }
