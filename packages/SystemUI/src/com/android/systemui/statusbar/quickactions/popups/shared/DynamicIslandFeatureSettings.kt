@@ -58,6 +58,7 @@ object DynamicIslandFeatureSettings {
     const val OFFSET_Y_DP10 = "status_bar_dynamic_island_offset_y_dp10"
     const val LANDSCAPE_TOP = "status_bar_dynamic_island_landscape_top"
     const val COLOROS_STYLE = "status_bar_dynamic_island_coloros_style"
+    const val STATUS_GLOW = "status_bar_dynamic_island_status_glow"
     private const val OFFSET_DP10_LIMIT = 200
 
     const val SCALE_MIN = 0.7f
