@@ -103,7 +103,6 @@ private fun hiddenAxDynamicBarChipViewModel(): AxDynamicBarChipViewModel {
     val interactor =
         mock<AxDynamicBarInteractor>().apply {
             whenever(this.settings).thenReturn(settings)
-            whenever(this.mediaControlChipModel).thenReturn(MutableStateFlow(null))
         }
     val expansion = mock<AxDynamicBarKeyguardExpansion>()
     return mock<AxDynamicBarChipViewModel>().apply {

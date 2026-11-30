@@ -2,7 +2,6 @@
 
 package com.android.systemui.axdynamicbar.ui.compose
 
-import android.app.PendingIntent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -324,7 +323,7 @@ internal fun CallExpanded(event: IslandEvent.Call, interactor: IslandActions) {
             }
 
             // Call timer for active calls
-            if (event.connected && event.callStartTimeMs > 0L) {
+            if (!isIncoming && event.callStartTimeMs > 0L) {
                 CallElapsedTimer(event.callStartTimeMs, accent)
             }
         }
@@ -338,28 +337,24 @@ internal fun CallExpanded(event: IslandEvent.Call, interactor: IslandActions) {
             )
         }
 
-        val speaker = event.controls.speaker
-        val mute = event.controls.mute
-        if (!isIncoming && (speaker != null || mute != null)) {
+        if (!isIncoming && (event.speaker != null || event.mute != null)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(SpaceLg),
             ) {
-                speaker?.let {
+                event.speaker?.let {
                     CallToggleButton(
-                        on = event.controls.speakerOn == true,
-                        intent = it,
-                        label = stringResource(R.string.dynamic_island_call_speaker),
+                        toggle = it,
+                        label = stringResource(R.string.ax_dynamic_bar_call_speaker),
                         icon = Icons.Filled.VolumeUp,
                         tone = tone,
                         modifier = Modifier.weight(1f),
                     )
                 }
-                mute?.let {
+                event.mute?.let {
                     CallToggleButton(
-                        on = event.controls.muted == true,
-                        intent = it,
-                        label = stringResource(R.string.dynamic_island_call_mute),
+                        toggle = it,
+                        label = stringResource(R.string.ax_dynamic_bar_call_mute),
                         icon = Icons.Filled.MicOff,
                         tone = tone,
                         modifier = Modifier.weight(1f),
@@ -411,25 +406,24 @@ internal fun CallExpanded(event: IslandEvent.Call, interactor: IslandActions) {
 // Lit while on; flips at once and settles on the state the next notification update reports.
 @Composable
 private fun CallToggleButton(
-    on: Boolean,
-    intent: PendingIntent,
+    toggle: IslandEvent.CallToggle,
     label: String,
     icon: ImageVector,
     tone: IslandTone,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    var lit by remember(on) { mutableStateOf(on) }
+    var on by remember(toggle) { mutableStateOf(toggle.on) }
     ExpressivePillButton(
         label = label,
         icon = icon,
-        contentColor = if (lit) tone.onTint else OnCardText,
-        backgroundColor = if (lit) tone.tint else ActionBg,
+        contentColor = if (on) tone.onTint else OnCardText,
+        backgroundColor = if (on) tone.tint else ActionBg,
         modifier = modifier,
         onClick = {
             try {
-                intent.sendWithBal(context)
-                lit = !lit
+                toggle.intent.sendWithBal(context)
+                on = !on
             } catch (_: Exception) {}
         },
     )

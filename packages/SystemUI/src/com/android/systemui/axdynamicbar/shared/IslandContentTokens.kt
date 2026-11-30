@@ -8,15 +8,14 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
-import kotlin.math.min
 import com.android.axion.blur.AxBlurSurfaceDefaults
 import com.android.axion.blur.axBlurBackground
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -488,9 +487,7 @@ internal fun ActionChip(
         onClick = onClick,
         shape = ShapeChip,
         color = bg,
-        modifier = modifier
-            .pressScale(interaction)
-            .border(1.2.dp, color.copy(alpha = 0.12f), ShapeChip),
+        modifier = modifier.pressScale(interaction),
         interactionSource = interaction,
     ) {
         Row(
@@ -646,9 +643,7 @@ internal fun ExpressivePillButton(
         onClick = onClick,
         shape = RoundedCornerShape(percent = 50),
         color = backgroundColor,
-        modifier = modifier
-            .pressScale(interaction)
-            .border(1.2.dp, contentColor.copy(alpha = 0.12f), RoundedCornerShape(percent = 50)),
+        modifier = modifier.pressScale(interaction),
         interactionSource = interaction,
     ) {
         Row(
@@ -721,36 +716,47 @@ internal fun Drawable.toScaledBitmap(sizeDp: Dp): ImageBitmap {
     return remember(this, px) { toBitmap(px, px).asImageBitmap() }
 }
 
-/** Center-crop to a square, then scale. Use for album art, including small icon slots. */
+/**
+ * Square, centre-cropped bitmap of this drawable. Album art and artwork are rarely square, and
+ * [toScaledBitmap] stretches them to fit; `ContentScale.Crop` can't undo a stretch that already
+ * happened in the bitmap.
+ */
 @Composable
 internal fun Drawable.toSquareScaledBitmap(sizeDp: Dp): ImageBitmap {
-    val px = with(LocalDensity.current) { sizeDp.roundToPx() }
-    return remember(this, px) { cropToSquareThenScale(px).asImageBitmap() }
+    val px = with(LocalDensity.current) { sizeDp.roundToPx() }.coerceAtLeast(1)
+    return remember(this, px) { centerCropSquare(this, px).asImageBitmap() }
 }
 
-private fun Drawable.cropToSquareThenScale(px: Int): Bitmap {
-    val w = intrinsicWidth
-    val h = intrinsicHeight
-    if (w <= 0 || h <= 0) return toBitmap(px, px)
-    val raw = (this as? BitmapDrawable)?.bitmap?.takeUnless { it.isRecycled } ?: toBitmap(w, h)
-    val src =
-        if (raw.config == Bitmap.Config.HARDWARE) {
-            raw.copy(Bitmap.Config.ARGB_8888, false) ?: return toBitmap(px, px)
-        } else {
-            raw
-        }
-    val side = min(src.width, src.height)
-    if (side <= 0) return toBitmap(px, px)
-    val square =
-        if (src.width == src.height) src
-        else Bitmap.createBitmap(src, (src.width - side) / 2, (src.height - side) / 2, side, side)
-    return if (square.width == px && square.height == px) square
-    else Bitmap.createScaledBitmap(square, px, px, true)
+private fun centerCropSquare(drawable: Drawable, px: Int): Bitmap {
+    if (drawable is BitmapDrawable && drawable.bitmap != null) {
+        val src = drawable.bitmap
+        val side = minOf(src.width, src.height)
+        val left = (src.width - side) / 2
+        val top = (src.height - side) / 2
+        val out = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        Canvas(out).drawBitmap(src, Rect(left, top, left + side, top + side), Rect(0, 0, px, px), null)
+        return out
+    }
+    val w = drawable.intrinsicWidth
+    val h = drawable.intrinsicHeight
+    if (w <= 0 || h <= 0) return drawable.toBitmap(px, px)
+    val scale = maxOf(px.toFloat() / w, px.toFloat() / h)
+    val dw = (w * scale).toInt()
+    val dh = (h * scale).toInt()
+    val out = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+    // Bounds are shared drawable state; restore them so other users of this drawable are unaffected.
+    val oldBounds = Rect(drawable.bounds)
+    drawable.setBounds((px - dw) / 2, (px - dh) / 2, (px - dw) / 2 + dw, (px - dh) / 2 + dh)
+    drawable.draw(Canvas(out))
+    drawable.bounds = oldBounds
+    return out
 }
 
-internal fun chipProgressFor(event: IslandEvent, includeMediaProgress: Boolean = false): Float? =
+internal fun chipProgressFor(event: IslandEvent): Float? =
     when (event) {
-        is IslandEvent.Media -> if (includeMediaProgress) event.progress.coerceIn(0f, 1f) else null
+        is IslandEvent.Media ->
+            if (event.duration > 0) (event.position.toFloat() / event.duration).coerceIn(0f, 1f)
+            else null
         is IslandEvent.PromotedOngoing ->
             if (event.progress >= 0f) event.progress.coerceIn(0f, 1f) else null
         is IslandEvent.Notification ->
