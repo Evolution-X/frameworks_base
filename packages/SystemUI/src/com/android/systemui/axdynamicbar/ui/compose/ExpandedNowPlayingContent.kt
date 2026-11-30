@@ -16,7 +16,6 @@
 
 package com.android.systemui.axdynamicbar.ui.compose
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,10 +26,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,7 +40,8 @@ internal fun NowPlayingExpanded(event: IslandEvent.NowPlaying, interactor: Islan
     val context = LocalContext.current
     val tone = toneFor(event)
     val tint = tone.tint
-    val inline = rememberActionsFitInline(event.actions.map { it.action })
+    val actionList = remember(event.actions) { event.actions.map { it.action } }
+    val inline = rememberActionsFitInline(actionList)
 
     val actionButtons: @Composable () -> Unit = {
         event.actions.forEach { notifAction ->
@@ -61,18 +60,7 @@ internal fun NowPlayingExpanded(event: IslandEvent.NowPlaying, interactor: Islan
 
     ExpandedCardLayout(
         accentColor = tint,
-        iconSize = if (event.albumArt != null) SizeCompactIcon else SizeIconBadge,
-        iconBackground = event.albumArt == null,
-        icon = {
-            event.albumArt?.let { art ->
-                Image(
-                    bitmap = art.toSquareScaledBitmap(SizeCompactIcon),
-                    contentDescription = null,
-                    modifier = Modifier.size(SizeCompactIcon).clip(ShapeCompact),
-                    contentScale = ContentScale.Crop,
-                )
-            } ?: Icon(Icons.Filled.MusicNote, null, tint = tint, modifier = Modifier.size(16.dp))
-        },
+        icon = { Icon(Icons.Filled.MusicNote, null, tint = tint, modifier = Modifier.size(16.dp)) },
         title = {
             Text(
                 event.songTitle,

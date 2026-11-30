@@ -51,6 +51,7 @@ import com.android.systemui.user.ui.viewmodel.StatusBarUserChipViewModel;
 import com.android.systemui.util.leak.RotationUtils;
 
 import java.util.Objects;
+import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
 
 public class PhoneStatusBarView extends FrameLayout {
@@ -76,6 +77,10 @@ public class PhoneStatusBarView extends FrameLayout {
     private float mFontScale;
     private StatusBarLongPressGestureDetector mStatusBarLongPressGestureDetector;
     private final Region mTouchableRegion = Region.obtain();
+
+    private int mIslandWidth = 0;
+    private BiPredicate<Float, Float> mIslandHitTest;
+    private float mIslandDownY = Float.NaN;
 
     private int mStatusBarPaddingStart = 0;
     private int mStatusBarPaddingTop = 0;
@@ -317,6 +322,15 @@ public class PhoneStatusBarView extends FrameLayout {
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent event) {
+        // Upward drags that start on the island belong to it, not the shade.
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            mIslandDownY = mIslandHitTest != null
+                    && mIslandHitTest.test(event.getRawX(), event.getRawY())
+                    ? event.getY() : Float.NaN;
+        } else if (event.getActionMasked() == MotionEvent.ACTION_MOVE
+                && event.getY() < mIslandDownY) {
+            return false;
+        }
         return mTouchEventHandler != null
                 ? mTouchEventHandler.onInterceptTouchEvent(event)
                 : super.onInterceptTouchEvent(event);
@@ -406,6 +420,22 @@ public class PhoneStatusBarView extends FrameLayout {
         bounds.right = bounds.right - mCutoutSideNudge;
         lp.width = bounds.width();
         lp.height = bounds.height();
+        if (mIslandWidth > 0) {
+            int gap = Math.round(8 * getResources().getDisplayMetrics().density);
+            lp.width = Math.max(lp.width, mIslandWidth + gap);
+        }
+    }
+
+    /** Keeps the side icons clear of the Dynamic Bar island while it is showing. */
+    public void setIslandWidth(int width) {
+        if (mIslandWidth == width) return;
+        mIslandWidth = width;
+        updateCutoutLocation();
+        if (mCutoutSpace != null) mCutoutSpace.requestLayout();
+    }
+
+    public void setIslandHitTest(BiPredicate<Float, Float> hitTest) {
+        mIslandHitTest = hitTest;
     }
 
     private void updateSafeInsets() {

@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -45,6 +44,7 @@ import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -66,7 +66,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -94,71 +93,6 @@ import kotlin.math.sin
 import java.lang.Math.toRadians
 import kotlinx.coroutines.delay
 
-private val CircleChipSize = 28.dp
-private val CircleChipStroke = 2.5.dp
-private val CircleChipIconSize = 16.dp
-
-@Composable
-internal fun CircleChip(
-    event: IslandEvent,
-    accent: Color,
-    contentColor: Color,
-    progress: Float?,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier.size(CircleChipSize),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(modifier = Modifier.matchParentSize()) {
-            val strokePx = CircleChipStroke.toPx()
-            val inset = strokePx / 2f
-            val ringSize = Size(size.width - strokePx, size.height - strokePx)
-            val topLeft = Offset(inset, inset)
-
-            drawCircle(
-                color = accent.copy(alpha = 0.4f),
-                radius = (size.minDimension - strokePx) / 2f,
-            )
-
-            if (progress != null) {
-                drawArc(
-                    color = lerp(accent, contentColor, 0.2f).copy(alpha = 0.7f),
-                    startAngle = -90f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    style = Stroke(strokePx, cap = StrokeCap.Round),
-                    topLeft = topLeft,
-                    size = ringSize,
-                )
-                drawArc(
-                    color = lerp(accent, contentColor, 0.6f).copy(alpha = 1f),
-                    startAngle = -90f,
-                    sweepAngle = 360f * progress.coerceIn(0f, 1f),
-                    useCenter = false,
-                    style = Stroke(strokePx, cap = StrokeCap.Round),
-                    topLeft = topLeft,
-                    size = ringSize,
-                )
-            } else {
-                drawArc(
-                    color = accent.copy(alpha = 0.5f),
-                    startAngle = -90f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    style = Stroke(strokePx, cap = StrokeCap.Round),
-                    topLeft = topLeft,
-                    size = ringSize,
-                )
-            }
-        }
-
-        Box(modifier = Modifier.size(CircleChipIconSize), contentAlignment = Alignment.Center) {
-            PillEventIcon(event, tint = contentColor, animated = false)
-        }
-    }
-}
-
 @Composable
 internal fun PillEventIcon(
     event: IslandEvent,
@@ -174,7 +108,7 @@ internal fun PillEventIcon(
         is IslandEvent.Media -> MediaPillIcon(event)
         is IslandEvent.PromotedOngoing -> PromotedOngoingPillIcon(event, tint)
         is IslandEvent.Sports -> SportsPillIcon(event)
-        is IslandEvent.NowPlaying -> NowPlayingPillIcon(event, tint ?: toneFor(event).tint)
+        is IslandEvent.NowPlaying -> AnimatedNowPlayingIcon(tint ?: toneFor(event).tint)
         is IslandEvent.Bluetooth ->
             event.deviceImage?.let { BluetoothArtworkIcon(it) }
                 ?: AnimatedBluetoothIcon(tint ?: toneFor(event).tint)
@@ -369,6 +303,7 @@ private fun AnimatedTrophyIcon(color: Color) {
         animationSpec = infiniteRepeatable(tween(1200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "trophy_shimmer",
     )
+    val cupPath = remember { Path() }
 
     Canvas(modifier = Modifier.size(SizeBadge)) {
         val w = size.width
@@ -381,7 +316,8 @@ private fun AnimatedTrophyIcon(color: Color) {
         val cupBot = h * 0.58f
         val cupLeft = w * 0.25f
         val cupRight = w * 0.75f
-        val cupPath = Path().apply {
+        cupPath.apply {
+            rewind()
             moveTo(cupLeft, cupTop)
             lineTo(cupRight, cupTop)
             lineTo(cupRight - w * 0.05f, cupBot)
@@ -417,15 +353,19 @@ private fun MediaPillIcon(event: IslandEvent.Media, animated: Boolean = true) {
     }
         ?: Box(
             modifier =
-                Modifier.size(16.dp).clip(CircleShape).background(toneFor(event).tint.copy(alpha = 0.42f)),
+                Modifier.size(16.dp).clip(CircleShape).background(toneFor(event).tint.copy(alpha = AlphaSubtle + 0.05f)),
             contentAlignment = Alignment.Center,
         ) {
-            WaveformAnimation(
-                toneFor(event).tint,
-                Modifier.size(10.dp),
-                isAnimating = animated && event.isPlaying,
-                barCount = 3,
-            )
+            if (animated) {
+                WaveformAnimation(
+                    toneFor(event).tint,
+                    Modifier.size(10.dp),
+                    isAnimating = event.isPlaying,
+                    barCount = 3,
+                )
+            } else {
+                Icon(Icons.Filled.MusicNote, null, tint = toneFor(event).tint, modifier = Modifier.size(10.dp))
+            }
         }
 }
 
@@ -458,18 +398,6 @@ private fun AnimatedHotspotIcon(color: Color) {
         }
         drawCircle(color, radius = size.minDimension * 0.1f, center = Offset(cx, cy))
     }
-}
-
-@Composable
-private fun NowPlayingPillIcon(event: IslandEvent.NowPlaying, color: Color) {
-    event.albumArt?.let { art ->
-        Image(
-            bitmap = art.toSquareScaledBitmap(16.dp),
-            contentDescription = null,
-            modifier = Modifier.size(16.dp).clip(RoundedCornerShape(4.dp)),
-            contentScale = ContentScale.Crop,
-        )
-    } ?: AnimatedNowPlayingIcon(color)
 }
 
 @Composable
@@ -1109,9 +1037,11 @@ private fun KeyguardIndicationIcon(event: IslandEvent.KeyguardIndication, tint: 
         IslandEvent.KeyguardIndication.IndicationType.TRUST -> {
             
             val color = tint ?: toneFor(event).tint
+            val path = remember { Path() }
             Canvas(modifier = Modifier.size(SizeBadge)) {
                 val w = size.width; val h = size.height
-                val path = Path().apply {
+                path.apply {
+                    rewind()
                     moveTo(w * 0.5f, h * 0.05f)
                     lineTo(w * 0.9f, h * 0.25f)
                     lineTo(w * 0.85f, h * 0.65f)
@@ -1206,7 +1136,7 @@ internal fun PillEventText(
 ) {
     when (event) {
         is IslandEvent.AudioRecording -> AudioRecText(event, modifier, overrideColor)
-        is IslandEvent.Media -> MediaTitleText(event, modifier, overrideColor)
+        is IslandEvent.Media -> MediaText(event, modifier, overrideColor)
         is IslandEvent.PromotedOngoing -> PromotedOngoingText(event, modifier, overrideColor)
         is IslandEvent.Sports -> SportsText(event, modifier, overrideColor)
         is IslandEvent.NowPlaying -> MarqueeLabel(
@@ -1286,10 +1216,11 @@ private fun AospChipText(event: IslandEvent.AospChip, modifier: Modifier, overri
 
 @Composable
 private fun AospChipTimerText(content: OngoingActivityChipModel.Content.Timer, color: Color, modifier: Modifier) {
+    val formatter = remember(content.format) { content.format.toFormatter() }
     val text =
         rememberChronometerText(
             chronometer = content.value,
-            formatter = content.format.toFormatter(),
+            formatter = formatter,
             timeSource = content.timeSource,
         )
     if (text != null) ChronometerLabel(text, color, modifier)
@@ -1390,26 +1321,12 @@ private fun AudioRecText(event: IslandEvent.AudioRecording, modifier: Modifier, 
 }
 
 @Composable
-private fun MediaTitleText(event: IslandEvent.Media, modifier: Modifier, overrideColor: Color? = null) {
-    val color = (overrideColor ?: toneFor(event).tint).copy(
-        alpha = if (event.isPlaying) 1f else AlphaHint
-    )
-    val title = event.track.ifEmpty {
-        event.artist.ifEmpty { "Music" }
-    }
-    Text(
-        text = title,
-        color = color,
-        style = PillPrimary,
-        maxLines = 1,
-        overflow = TextOverflow.Clip,
-        modifier = modifier
-            .widthIn(max = 90.dp)
-            .basicMarquee(
-                initialDelayMillis = 3_000,
-                repeatDelayMillis = 5_000,
-            ),
-    )
+private fun MediaText(event: IslandEvent.Media, modifier: Modifier, overrideColor: Color? = null) {
+    val baseColor = overrideColor ?: toneFor(event).tint
+    val alpha = if (event.isPlaying) 1f else AlphaHint
+    val color = baseColor.copy(alpha = alpha)
+    val text = if (event.artist.isNotBlank()) "${event.track} - ${event.artist}" else event.track
+    MarqueeLabel(text, color, modifier.widthIn(max = 66.dp))
 }
 
 @Composable
@@ -1477,7 +1394,8 @@ private fun StopwatchText(event: IslandEvent.Stopwatch, modifier: Modifier, over
 
 @Composable
 private fun CallTimerText(event: IslandEvent.Call, modifier: Modifier, overrideColor: Color? = null) {
-    if (event.connected) {
+    val isActive = event.callType == "Phone:active"
+    if (isActive) {
         val text =
             rememberChronometerText(
                 Chronometer.Running(eventTimeFor(event.callStartTimeMs), isCountdown = false)
@@ -1485,10 +1403,7 @@ private fun CallTimerText(event: IslandEvent.Call, modifier: Modifier, overrideC
         val color = overrideColor ?: toneFor(event).tint
         ChronometerLabel(text ?: "00:00", color, modifier)
     } else {
-        val label =
-            if (event.callType == "Phone:incoming") R.string.ax_dynamic_bar_incoming_call
-            else R.string.ax_dynamic_bar_call
-        MarqueeLabel(stringResource(label), overrideColor ?: toneFor(event).tint, modifier)
+        MarqueeLabel(stringResource(R.string.ax_dynamic_bar_incoming_call), overrideColor ?: toneFor(event).tint, modifier)
     }
 }
 
