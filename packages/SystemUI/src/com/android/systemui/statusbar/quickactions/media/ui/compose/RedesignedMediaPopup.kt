@@ -100,6 +100,8 @@ fun RedesignedMediaPopup(
         shape = RoundedCornerShape(28.dp),
         modifier = modifier.widthIn(max = maxWidth),
         applyCardPadding = false,
+        // The card draws its text and controls white, so its surface stays dark in light theme.
+        forceDark = true,
     ) {
     AndroidView(
         factory = { RedesignedMediaView(it) },

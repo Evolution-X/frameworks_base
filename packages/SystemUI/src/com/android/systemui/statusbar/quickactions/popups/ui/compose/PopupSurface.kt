@@ -126,6 +126,7 @@ fun PopupSurface(
     shadowElevation: Dp = 12.dp,
     colorMode: Int = rememberPopupColorMode(),
     applyCardPadding: Boolean = true,
+    forceDark: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val cardPadding = if (applyCardPadding) LocalIslandCardPadding.current else 0.dp
@@ -155,6 +156,15 @@ fun PopupSurface(
                     .liquidGlassRim(shape)
                     .clip(shape)
         ) {
+            CompositionLocalProvider(LocalContentColor provides Color.White) { body() }
+        }
+        return
+    }
+    if (forceDark && colorMode != POPUP_COLOR_MODE_SOLID_BLACK) {
+        // Content drawn white in both themes (Lunaris' redesigned media card): keep the blur but
+        // always tint it dark, as Lunaris' RedesignedMediaPopupBackground does, so the white text
+        // stays readable over a light theme and a light app.
+        Box(modifier = modifier.plainBlurBehind(shape, tint = DarkPopupTint).clip(shape)) {
             CompositionLocalProvider(LocalContentColor provides Color.White) { body() }
         }
         return
@@ -197,6 +207,9 @@ private fun atLeastAlpha(color: Int, alpha: Int): Int =
     if ((color ushr 24) >= alpha) color else (color and 0x00FFFFFF) or (alpha shl 24)
 
 private const val GlassTint = 0x99000000.toInt()
+// Lunaris' redesigned media tint (0x0E0E10) at the island glass alpha that keeps white text
+// readable over a white app.
+private const val DarkPopupTint = 0x990E0E10.toInt()
 private const val HeavyGlassTint = 0xB3000000.toInt()
 private val PopupBlurRadius = 34.dp
 private val GlassNoBlurFill = Color(0xE62C2C2E)
