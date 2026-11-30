@@ -16,6 +16,7 @@
 
 package com.android.systemui.statusbar.quickactions.media.ui.compose
 
+import com.android.systemui.media.controls.shared.MediaSeekBarStyle
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
@@ -154,12 +155,13 @@ fun MediaControlPopup(
 @Composable
 fun MediaControlPopup(
     model: MediaControlChipModel,
-    useWaveform: Boolean = false,
+    seekBarStyle: MediaSeekBarStyle = MediaSeekBarStyle.DEFAULT,
     modifier: Modifier = Modifier,
 ) {
+    val useWaveform = seekBarStyle == MediaSeekBarStyle.WAVEFORM
     // The ColorOS island style has its own card; the lyrics card below it is unaffected.
     if (islandGlassCards()) {
-        CosMediaCard(model = model, modifier = modifier)
+        CosMediaCard(model = model, modifier = modifier, seekBarStyle = seekBarStyle)
         return
     }
     val artworkDrawable =

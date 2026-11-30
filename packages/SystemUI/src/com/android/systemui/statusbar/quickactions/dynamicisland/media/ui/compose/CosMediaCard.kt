@@ -16,6 +16,8 @@
 
 package com.android.systemui.statusbar.quickactions.dynamicisland.media.ui.compose
 
+import com.android.systemui.media.controls.shared.MediaSeekBarStyle
+import com.android.systemui.media.controls.ui.composable.StyledMediaSeekBar
 import android.content.Context
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
@@ -133,14 +135,18 @@ private fun rememberCosLottie(name: String): LottieComposition? {
  * artwork. Only shown with the ColorOS island style on.
  */
 @Composable
-fun CosMediaCard(model: MediaControlChipModel, modifier: Modifier = Modifier) {
+fun CosMediaCard(
+    model: MediaControlChipModel,
+    modifier: Modifier = Modifier,
+    seekBarStyle: MediaSeekBarStyle = MediaSeekBarStyle.DEFAULT,
+) {
     val artwork = remember(model.artworkIcon) { (model.artworkIcon as? UiIcon.Loaded)?.drawable }
     val tint = rememberCosArtTint(artwork)
     PopupSurface(
         shape = RoundedCornerShape(CosMediaCard.Corner),
         modifier = modifier.widthIn(min = 320.dp, max = 400.dp),
     ) {
-        CosMediaCardContent(model, artwork, Modifier.background(tint))
+        CosMediaCardContent(model, artwork, Modifier.background(tint), seekBarStyle)
     }
 }
 
@@ -149,6 +155,7 @@ private fun CosMediaCardContent(
     model: MediaControlChipModel,
     artwork: android.graphics.drawable.Drawable?,
     modifier: Modifier,
+    seekBarStyle: MediaSeekBarStyle = MediaSeekBarStyle.DEFAULT,
 ) {
     Column(modifier = modifier.padding(bottom = CosMediaCard.Margin)) {
         Row(
@@ -191,6 +198,8 @@ private fun CosMediaCardContent(
                     Modifier.fillMaxWidth()
                         .padding(horizontal = CosMediaCard.Margin)
                         .padding(top = 6.dp),
+                style = seekBarStyle,
+                artwork = artwork,
             )
         }
 
@@ -309,7 +318,36 @@ private fun rememberTickingPositionMs(model: MediaControlChipModel, frozen: Bool
 }
 
 @Composable
-private fun CosSeekBar(model: MediaControlChipModel, glow: Int, modifier: Modifier = Modifier) {
+private fun CosSeekBar(
+    model: MediaControlChipModel,
+    glow: Int,
+    modifier: Modifier = Modifier,
+    style: MediaSeekBarStyle = MediaSeekBarStyle.DEFAULT,
+    artwork: android.graphics.drawable.Drawable? = null,
+) {
+    if (style != MediaSeekBarStyle.DEFAULT) {
+        // The media seek bar styles replace the plain ColorOS line.
+        var scrubbing by remember { mutableStateOf(false) }
+        val seekTo = model.seekTo
+        Row(modifier.heightIn(min = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            CosTime(model.positionMs)
+            StyledMediaSeekBar(
+                style = style,
+                artwork = artwork,
+                positionMs = model.positionMs,
+                durationMs = model.durationMs,
+                isPlaying = model.isPlaying,
+                isScrubbing = scrubbing,
+                modifier = Modifier.weight(1f).height(34.dp).padding(horizontal = 4.dp),
+                interactive = model.canBeScrubbed && seekTo != null,
+                onScrubStart = { scrubbing = true },
+                onScrubStop = { scrubbing = false },
+                onSeek = { seekTo?.invoke(it) },
+            )
+            CosTime(model.durationMs)
+        }
+        return
+    }
     var dragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
     val duration = model.durationMs.coerceAtLeast(1L)
