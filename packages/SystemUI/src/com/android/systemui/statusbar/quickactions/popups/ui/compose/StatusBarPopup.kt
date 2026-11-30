@@ -608,7 +608,7 @@ internal fun IslandPopupContent(
     when (val popupContent = viewModel.popupContent) {
         is PopupContentModel.Media -> {
             val model = popupContent.model
-            val useWaveform = popupContent.useWaveform
+            val seekBarStyle = popupContent.seekBarStyle
             val hasLyrics = !model.lyrics.isNullOrBlank() || !model.syncedLyrics.isNullOrBlank()
             if (hasLyrics) {
                 Column(
@@ -617,13 +617,13 @@ internal fun IslandPopupContent(
                 ) {
                     MediaControlPopup(
                         model = model,
-                        useWaveform = useWaveform,
+                        seekBarStyle = seekBarStyle,
                         modifier = cardModifier,
                     )
                     LyricsCard(model = model, modifier = cardModifier)
                 }
             } else {
-                MediaControlPopup(model = model, useWaveform = useWaveform)
+                MediaControlPopup(model = model, seekBarStyle = seekBarStyle)
             }
         }
         is PopupContentModel.ScreenRecord -> ScreenRecordPopup(model = popupContent.model)
