@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.android.systemui.statusbar.quickactions.ui.compose
+package com.android.systemui.statusbar.quickactions.popups.ui.compose
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable

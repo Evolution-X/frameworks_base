@@ -54,10 +54,10 @@ import com.android.systemui.res.R
 import com.android.systemui.statusbar.quickactions.charging.shared.model.ChargingDetail
 import com.android.systemui.statusbar.quickactions.charging.shared.model.ChargingPopupModel
 import com.android.systemui.statusbar.quickactions.popups.shared.model.PopupActionModel
-import com.android.systemui.statusbar.quickactions.ui.compose.IslandAccents
-import com.android.systemui.statusbar.quickactions.ui.compose.IslandGlyphBadge
-import com.android.systemui.statusbar.quickactions.ui.compose.PopupActionChips
-import com.android.systemui.statusbar.quickactions.ui.compose.PopupSurface
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.IslandAccents
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.IslandGlyphBadge
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.PopupActionChips
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.PopupSurface
 
 private val PopupShape = RoundedCornerShape(32.dp)
 

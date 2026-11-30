@@ -36,10 +36,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.android.systemui.common.ui.compose.Icon
 import com.android.systemui.statusbar.quickactions.livescore.shared.model.LiveScoreChipModel
-import com.android.systemui.statusbar.quickactions.ui.compose.IslandAccents
-import com.android.systemui.statusbar.quickactions.ui.compose.IslandGlyphBadge
-import com.android.systemui.statusbar.quickactions.ui.compose.PopupSurface
-import com.android.systemui.statusbar.quickactions.ui.compose.pressScale
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.IslandAccents
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.IslandGlyphBadge
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.PopupSurface
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.pressScale
 
 private val PopupShape = RoundedCornerShape(32.dp)
 
