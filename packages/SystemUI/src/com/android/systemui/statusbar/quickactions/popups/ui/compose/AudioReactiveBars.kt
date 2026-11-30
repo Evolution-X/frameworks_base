@@ -20,14 +20,10 @@ import android.graphics.drawable.Drawable
 import android.media.audiofx.Visualizer
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.InfiniteRepeatableSpec
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -36,7 +32,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +58,10 @@ import kotlinx.coroutines.withContext
 
 private const val BAR_COUNT = 4
 
+private const val STALE_SIGNAL_TIMEOUT_MS = 400L
+
+private const val IDLE_STEP_MS = 600L
+
 private val PausedRestLevels = floatArrayOf(0.20f, 0.35f, 0.35f, 0.20f)
 
 private val BeatSpring = spring<Float>(
@@ -75,25 +74,13 @@ private val SettleSpring = spring<Float>(
     stiffness = 140f,
 )
 
-private data class BarWaveConfig(
-    val minLevel: Float,
-    val maxLevel: Float,
-    val durationMs: Int,
-    val phaseOffsetMs: Int,
-)
+private data class IdleConfig(val minLevel: Float, val maxLevel: Float)
 
 private val IdleConfigs = arrayOf(
-    BarWaveConfig(minLevel = 0.14f, maxLevel = 0.26f, durationMs = 2600, phaseOffsetMs = 300),
-    BarWaveConfig(minLevel = 0.22f, maxLevel = 0.42f, durationMs = 2200, phaseOffsetMs = 0),
-    BarWaveConfig(minLevel = 0.22f, maxLevel = 0.42f, durationMs = 2200, phaseOffsetMs = 150),
-    BarWaveConfig(minLevel = 0.14f, maxLevel = 0.26f, durationMs = 2600, phaseOffsetMs = 450),
-)
-
-private val PlayingConfigs = arrayOf(
-    BarWaveConfig(minLevel = 0.22f, maxLevel = 0.88f, durationMs = 380, phaseOffsetMs = 0),
-    BarWaveConfig(minLevel = 0.35f, maxLevel = 1.00f, durationMs = 470, phaseOffsetMs = 140),
-    BarWaveConfig(minLevel = 0.28f, maxLevel = 0.95f, durationMs = 340, phaseOffsetMs = 70),
-    BarWaveConfig(minLevel = 0.18f, maxLevel = 0.82f, durationMs = 430, phaseOffsetMs = 210),
+    IdleConfig(minLevel = 0.14f, maxLevel = 0.26f),
+    IdleConfig(minLevel = 0.22f, maxLevel = 0.42f),
+    IdleConfig(minLevel = 0.22f, maxLevel = 0.42f),
+    IdleConfig(minLevel = 0.14f, maxLevel = 0.26f),
 )
 
 @Composable
@@ -108,7 +95,6 @@ fun AudioReactiveBars(
     startPadding: Dp = 0.dp,
 ) {
     var rawAccentColor by remember { mutableStateOf<Color?>(null) }
-    var lastAudioCaptureMs by remember { mutableStateOf(0L) }
 
     LaunchedEffect(artworkDrawable) {
         rawAccentColor = null
@@ -147,6 +133,9 @@ fun AudioReactiveBars(
         List(BAR_COUNT) { i -> Animatable(PausedRestLevels[i]) }
     }
 
+    var lastCaptureUptimeMs by remember { mutableStateOf(0L) }
+    var reactiveActive by remember { mutableStateOf(false) }
+
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     DisposableEffect(isPlaying) {
@@ -165,8 +154,6 @@ fun AudioReactiveBars(
                         val safe = waveform ?: return
                         if (safe.isEmpty()) return
 
-                        lastAudioCaptureMs = android.os.SystemClock.elapsedRealtime()
-
                         val half = safe.size / 2
                         val windowSize = half / (BAR_COUNT / 2)
                         val leftBands =
@@ -184,6 +171,7 @@ fun AudioReactiveBars(
                             )
 
                         mainHandler.post {
+                            lastCaptureUptimeMs = SystemClock.uptimeMillis()
                             for (i in mirrored.indices) {
                                 rawLevels[i] =
                                     (rawLevels[i] * 0.55f + mirrored[i] * 0.45f)
@@ -227,7 +215,7 @@ fun AudioReactiveBars(
         snapshotFlow { rawLevels.toList() to isPlaying }
             .distinctUntilChanged()
             .collect { (targets, playing) ->
-                val spec = if (playing) BeatSpring else SettleSpring
+                val spec = if (playing && reactiveActive) BeatSpring else SettleSpring
                 coroutineScope {
                     targets.forEachIndexed { index, target ->
                         launch {
@@ -238,11 +226,37 @@ fun AudioReactiveBars(
             }
     }
 
-    // Only the wave set for the current mode runs. Both used to be composed and read on every
-    // draw, so the set the current mode never showed kept animating and invalidating the chip.
-    val idleFloats = rememberWaveLevels(active = !isPlaying, configs = IdleConfigs, label = "idle")
-    val playingFloats =
-        rememberWaveLevels(active = isPlaying, configs = PlayingConfigs, label = "playing")
+    // Idle motion is stepped, not animated each frame, and only while playing without a capture
+    // signal. A paused chip holds still, so nothing requests frames and redraws the status bar.
+    LaunchedEffect(isPlaying, reactiveActive) {
+        if (!isPlaying) {
+            PausedRestLevels.forEachIndexed { i, v -> rawLevels[i] = v }
+            return@LaunchedEffect
+        }
+        if (reactiveActive) return@LaunchedEffect
+        var high = false
+        while (true) {
+            for (i in 0 until BAR_COUNT) {
+                val cfg = IdleConfigs[i]
+                val up = if (i % 2 == 0) high else !high
+                rawLevels[i] = if (up) cfg.maxLevel else cfg.minLevel
+            }
+            high = !high
+            kotlinx.coroutines.delay(IDLE_STEP_MS)
+        }
+    }
+
+    LaunchedEffect(isPlaying) {
+        if (!isPlaying) {
+            reactiveActive = false
+            return@LaunchedEffect
+        }
+        while (true) {
+            reactiveActive =
+                (SystemClock.uptimeMillis() - lastCaptureUptimeMs) < STALE_SIGNAL_TIMEOUT_MS
+            kotlinx.coroutines.delay(120L)
+        }
+    }
 
     val totalWidth = barWidth * BAR_COUNT + spacing * (BAR_COUNT - 1)
 
@@ -258,19 +272,7 @@ fun AudioReactiveBars(
         val radius = CornerRadius(barPx / 2f, barPx / 2f)
 
         for (index in 0 until BAR_COUNT) {
-            val springLevel = animatedLevels[index].value
-            val idleLevel = idleFloats?.get(index)?.value ?: PausedRestLevels[index]
-            val playingLevel = playingFloats?.get(index)?.value ?: PausedRestLevels[index]
-
-            val hasActiveHardwareCapture =
-                isPlaying && (android.os.SystemClock.elapsedRealtime() - lastAudioCaptureMs < 1200L)
-
-            val level =
-                when {
-                    !isPlaying -> idleLevel
-                    hasActiveHardwareCapture -> springLevel
-                    else -> playingLevel
-                }.coerceIn(0.08f, 1f)
+            val level = animatedLevels[index].value.coerceIn(0.08f, 1f)
 
             val barH = maxH * level
             val left = index * (barPx + spacingPx)
@@ -297,40 +299,6 @@ fun AudioReactiveBars(
                 cornerRadius = radius,
             )
         }
-    }
-}
-
-/**
- * Per-bar looping levels for [configs], or null while [active] is false. Nothing is animated, and
- * so nothing requests frames, while the set is not in use.
- */
-@Composable
-private fun rememberWaveLevels(
-    active: Boolean,
-    configs: Array<BarWaveConfig>,
-    label: String,
-): List<State<Float>>? {
-    if (!active) return null
-    val transition = rememberInfiniteTransition(label = "visualizer_$label")
-    return List(BAR_COUNT) { index ->
-        val cfg = configs[index]
-        val start = if (index % 2 == 0) cfg.minLevel else cfg.maxLevel
-        val end = if (index % 2 == 0) cfg.maxLevel else cfg.minLevel
-        transition.animateFloat(
-            initialValue = start,
-            targetValue = end,
-            animationSpec =
-                InfiniteRepeatableSpec(
-                    animation =
-                        tween(
-                            durationMillis = cfg.durationMs,
-                            delayMillis = cfg.phaseOffsetMs,
-                            easing = FastOutSlowInEasing,
-                        ),
-                    repeatMode = RepeatMode.Reverse,
-                ),
-            label = "${label}_$index",
-        )
     }
 }
 
