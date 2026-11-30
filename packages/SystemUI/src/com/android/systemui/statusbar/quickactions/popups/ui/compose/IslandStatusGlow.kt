@@ -15,6 +15,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
@@ -28,13 +33,16 @@ import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFe
  * Runs the light of the ColorOS media card once round the edge of the island each time [trigger]
  * changes, which is also when the island first shows. The same [ColorOSEdgeSweep] the card uses,
  * with [capsule] to follow the soft ends of the island instead of a rounded rectangle of [corner].
- * Nothing is drawn while the status glow switch of the island is off.
+ * With [clipToCapsule] the light is cut at a capsule of the size of the modified box, for an
+ * island that is not clipped itself, as the ColorOS one is. Nothing is drawn while the status
+ * glow switch of the island is off.
  */
 @Composable
 internal fun Modifier.islandStatusGlow(
     trigger: Any?,
     corner: Dp,
     capsule: Boolean = false,
+    clipToCapsule: Boolean = false,
     startAngle: Float = 0.25f,
 ): Modifier {
     if (!rememberIslandStatusGlow()) return this
@@ -53,14 +61,34 @@ internal fun Modifier.islandStatusGlow(
         val p = progress.value
         if (p < 1f) {
             sweep.setProgress(p)
-            drawIntoCanvas {
-                sweep.draw(
-                    it.nativeCanvas,
-                    size.width.toInt(),
-                    size.height.toInt(),
-                    minOf(corner.toPx(), size.minDimension / 2),
-                    capsule,
-                )
+            val radius = minOf(corner.toPx(), size.minDimension / 2)
+            val drawSweep: DrawScope.() -> Unit = {
+                drawIntoCanvas {
+                    sweep.draw(
+                        it.nativeCanvas,
+                        size.width.toInt(),
+                        size.height.toInt(),
+                        radius,
+                        capsule,
+                    )
+                }
+            }
+            if (clipToCapsule) {
+                val shape =
+                    Path().apply {
+                        addRoundRect(
+                            RoundRect(
+                                0f,
+                                0f,
+                                size.width,
+                                size.height,
+                                CornerRadius(size.minDimension / 2),
+                            )
+                        )
+                    }
+                clipPath(shape) { drawSweep() }
+            } else {
+                drawSweep()
             }
         }
     }
