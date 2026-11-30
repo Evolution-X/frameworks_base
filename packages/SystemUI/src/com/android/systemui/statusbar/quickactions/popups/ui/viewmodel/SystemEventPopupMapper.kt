@@ -19,7 +19,7 @@ package com.android.systemui.statusbar.quickactions.popups.ui.viewmodel
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
-import com.android.systemui.axdynamicbar.model.IslandEvent
+import com.android.systemui.islandevents.model.IslandEvent
 import com.android.systemui.common.shared.model.ContentDescription
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.dagger.qualifiers.Application

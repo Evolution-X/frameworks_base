@@ -19,9 +19,9 @@ package com.android.systemui.statusbar.quickactions.popups.ui.viewmodel
 import android.content.Context
 import android.provider.Settings
 import androidx.compose.runtime.getValue
-import com.android.systemui.axdynamicbar.data.source.ConnectivityIslandManager
-import com.android.systemui.axdynamicbar.data.source.NotificationIslandManager
-import com.android.systemui.axdynamicbar.model.IslandEvent
+import com.android.systemui.islandevents.data.source.ConnectivityIslandManager
+import com.android.systemui.islandevents.data.source.NotificationIslandManager
+import com.android.systemui.islandevents.model.IslandEvent
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.lifecycle.HydratedActivatable
 import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings
@@ -119,9 +119,9 @@ constructor(
                     if (SystemEventFeature.VPN in enabled) connectivity.startVpn()
                     else connectivity.stopVpn()
                     if (SystemEventFeature.CALLS in enabled) {
-                        notifications.startListening(this@SystemEventPopupChipsViewModel)
+                        notifications.startListening()
                     } else {
-                        notifications.stopListening(this@SystemEventPopupChipsViewModel)
+                        notifications.stopListening()
                     }
                 }
             }
@@ -160,7 +160,7 @@ constructor(
             connectivity.stopBluetooth()
             connectivity.stopHotspot()
             connectivity.stopVpn()
-            notifications.stopListening(this@SystemEventPopupChipsViewModel)
+            notifications.stopListening()
         }
     }
 
