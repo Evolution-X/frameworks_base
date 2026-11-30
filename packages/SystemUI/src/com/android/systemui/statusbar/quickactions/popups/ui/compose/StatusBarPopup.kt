@@ -16,7 +16,6 @@
 
 package com.android.systemui.statusbar.quickactions.popups.ui.compose
 
-import com.android.systemui.media.controls.shared.MediaSeekBarStyle
 import com.android.systemui.statusbar.quickactions.media.ui.compose.RedesignedMediaPopup
 import android.view.ViewTreeObserver
 import android.view.WindowManager
@@ -630,7 +629,6 @@ internal fun IslandPopupContent(
             val model = popupContent.model
             val seekBarStyle = popupContent.seekBarStyle
             val redesigned = popupContent.useRedesignedMedia
-            val useWaveform = seekBarStyle == MediaSeekBarStyle.WAVEFORM
             val hasLyrics = !model.lyrics.isNullOrBlank() || !model.syncedLyrics.isNullOrBlank()
             if (hasLyrics) {
                 Column(
@@ -640,7 +638,7 @@ internal fun IslandPopupContent(
                     if (redesigned) {
                         RedesignedMediaPopup(
                             model = model,
-                            useWaveform = useWaveform,
+                            seekBarStyle = seekBarStyle,
                             modifier = cardModifier,
                         )
                     } else {
@@ -657,7 +655,7 @@ internal fun IslandPopupContent(
                     )
                 }
             } else if (redesigned) {
-                RedesignedMediaPopup(model = model, useWaveform = useWaveform)
+                RedesignedMediaPopup(model = model, seekBarStyle = seekBarStyle)
             } else {
                 MediaControlPopup(model = model, seekBarStyle = seekBarStyle)
             }
