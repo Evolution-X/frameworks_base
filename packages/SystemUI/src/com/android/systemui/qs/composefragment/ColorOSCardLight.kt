@@ -304,6 +304,35 @@ internal object ColorOSLightShaders {
         }
         """
 
+    const val CAPSULE =
+        """
+        float softAbs(float x, float k) {
+            return sqrt(x * x + k * k);
+        }
+
+        float softMax(float a, float b, float k) {
+            float d = a - b;
+            return 0.5 * (a + b + sqrt(d * d + k * k));
+        }
+
+        float capsule(float2 p, float2 extent) {
+            bool tall = extent.x < extent.y;
+            float2 e = tall ? extent.yx : extent;
+            float2 q = tall ? p.yx : p;
+            q = float2(softAbs(q.x, 1.0), softAbs(q.y, 1.0));
+            float r = e.y;
+            float straight = max(e.x - r, 0.0);
+            float scale = r / 80.0;
+            float s = q.x - straight;
+            float hard = max(s, 0.0);
+            float soft = softMax(s, 0.0, 26.6 * scale);
+            float alongEnd = 1.0 - smoothstep(0.0, max(70.0 * scale, 1e-3), abs(s));
+            float acrossEnd = smoothstep(r - max(60.0 * scale, 1e-3), r, q.y);
+            float x = mix(hard, soft, clamp(alongEnd * acrossEnd, 0.0, 1.0));
+            return length(float2(x, q.y)) - r;
+        }
+        """
+
     const val PERIMETER_LIGHT =
         """
         float2 perimeterLight(float2 pos, float2 extent, float d, float turn, float4 bands,
