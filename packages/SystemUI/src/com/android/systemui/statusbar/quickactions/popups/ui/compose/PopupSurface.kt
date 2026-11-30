@@ -18,6 +18,7 @@ package com.android.systemui.statusbar.quickactions.popups.ui.compose
 
 import android.view.WindowManager
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -124,8 +125,14 @@ fun PopupSurface(
     modifier: Modifier = Modifier,
     shadowElevation: Dp = 12.dp,
     colorMode: Int = rememberPopupColorMode(),
+    applyCardPadding: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    val cardPadding = if (applyCardPadding) LocalIslandCardPadding.current else 0.dp
+    val body: @Composable () -> Unit =
+        if (cardPadding > 0.dp) {
+            { Box(Modifier.padding(cardPadding)) { content() } }
+        } else content
     if (liquidGlassEnabled() && colorMode != POPUP_COLOR_MODE_SOLID_BLACK) {
         // Liquid glass: frosted blur of what is behind, a dark tint and the glass rim, like the
         // ColorOS 17 live cards. Content is white in light and dark themes, so the tint must keep
@@ -148,7 +155,7 @@ fun PopupSurface(
                     .liquidGlassRim(shape)
                     .clip(shape)
         ) {
-            CompositionLocalProvider(LocalContentColor provides Color.White) { content() }
+            CompositionLocalProvider(LocalContentColor provides Color.White) { body() }
         }
         return
     }
@@ -158,7 +165,7 @@ fun PopupSurface(
                 CompositionLocalProvider(
                     LocalContentColor provides MaterialTheme.colorScheme.onSurface
                 ) {
-                    content()
+                    body()
                 }
             }
         }
@@ -169,7 +176,7 @@ fun PopupSurface(
                 shape = shape,
                 shadowElevation = shadowElevation,
                 modifier = modifier,
-            ) { content() }
+            ) { body() }
         }
         else -> {
             Surface(
@@ -179,7 +186,7 @@ fun PopupSurface(
                 // The island window clips the shadow into ghost edges.
                 shadowElevation = 0.dp,
                 modifier = modifier,
-            ) { content() }
+            ) { body() }
         }
     }
 }

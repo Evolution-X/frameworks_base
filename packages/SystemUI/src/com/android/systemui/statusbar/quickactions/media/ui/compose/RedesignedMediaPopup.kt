@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.android.systemui.common.shared.model.Icon
@@ -40,6 +41,7 @@ import com.android.systemui.media.controls.ui.view.WaveformSeekBar
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.quickactions.media.shared.model.MediaControlChipModel
 import com.android.systemui.statusbar.quickactions.media.ui.view.RedesignedMediaView
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.LocalIslandCardPadding
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.PopupSurface
 
 @Composable
@@ -93,9 +95,11 @@ fun RedesignedMediaPopup(
         }
     val reveal = Float.POSITIVE_INFINITY
     val maxWidth = if (LocalConfiguration.current.smallestScreenWidthDp >= 600) 380.dp else 420.dp
+    val inset = with(LocalDensity.current) { LocalIslandCardPadding.current.roundToPx() }
     PopupSurface(
         shape = RoundedCornerShape(28.dp),
         modifier = modifier.widthIn(max = maxWidth),
+        applyCardPadding = false,
     ) {
     AndroidView(
         factory = { RedesignedMediaView(it) },
@@ -116,6 +120,7 @@ fun RedesignedMediaPopup(
                 (bar.progressDrawable as? SquigglyProgress)?.animate =
                     playing && !scrubbing && bar.isEnabled
             }
+            view.inset = inset
             view.bind(state, reveal)
         },
         modifier =
