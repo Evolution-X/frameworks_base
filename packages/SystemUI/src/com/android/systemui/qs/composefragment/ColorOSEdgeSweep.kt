@@ -67,10 +67,20 @@ internal class ColorOSEdgeSweep {
         line.set(turn, LINE_INSET, lineWidth, lineLevel, lineLevel)
     }
 
-    fun draw(canvas: Canvas, width: Int, height: Int, cornerRadius: Float) {
+    /**
+     * With [capsule] the edge follows the soft ends of a capsule, as the island has, and
+     * [cornerRadius] is not used.
+     */
+    fun draw(
+        canvas: Canvas,
+        width: Int,
+        height: Int,
+        cornerRadius: Float,
+        capsule: Boolean = false,
+    ) {
         if (width <= 0 || height <= 0) return
-        glow.draw(canvas, width.toFloat(), height.toFloat(), cornerRadius)
-        line.draw(canvas, width.toFloat(), height.toFloat(), cornerRadius)
+        glow.draw(canvas, width.toFloat(), height.toFloat(), cornerRadius, capsule)
+        line.draw(canvas, width.toFloat(), height.toFloat(), cornerRadius, capsule)
     }
 
     private class Layer(curve: Float, curveMix: Float, spread: FloatArray) {
@@ -88,9 +98,10 @@ internal class ColorOSEdgeSweep {
             shader.setFloatUniform("uAlpha", nearAlpha.coerceIn(0f, 1f), farAlpha.coerceIn(0f, 1f))
         }
 
-        fun draw(canvas: Canvas, width: Float, height: Float, radius: Float) {
+        fun draw(canvas: Canvas, width: Float, height: Float, radius: Float, capsule: Boolean) {
             shader.setFloatUniform("uSize", width, height)
             shader.setFloatUniform("uRadius", radius)
+            shader.setFloatUniform("uCapsule", if (capsule) 1f else 0f)
             canvas.drawRect(0f, 0f, width, height, paint)
         }
     }
@@ -127,6 +138,7 @@ internal class ColorOSEdgeSweep {
             """
             uniform float2 uSize;
             uniform float uRadius;
+            uniform float uCapsule;
             uniform float uTurn;
             uniform float4 uBands;
             uniform float4 uSpread;
@@ -134,12 +146,15 @@ internal class ColorOSEdgeSweep {
             uniform float2 uCurve;
 
             ${ColorOSLightShaders.ROUNDED_BOX}
+            ${ColorOSLightShaders.CAPSULE}
             ${ColorOSLightShaders.PERIMETER_LIGHT}
 
             half4 main(float2 xy) {
                 float2 extent = uSize * 0.5;
                 float2 pos = xy - extent;
-                float d = roundedBox(pos, extent, clamp(uRadius, 0.0, min(extent.x, extent.y)));
+                float d = uCapsule > 0.5
+                    ? capsule(pos, extent)
+                    : roundedBox(pos, extent, clamp(uRadius, 0.0, min(extent.x, extent.y)));
                 float shape = smoothstep(0.0, -$ANTI_ALIAS, d);
                 if (shape <= 0.001 || d < -max(uBands.y, uBands.w)) {
                     return half4(0.0);
