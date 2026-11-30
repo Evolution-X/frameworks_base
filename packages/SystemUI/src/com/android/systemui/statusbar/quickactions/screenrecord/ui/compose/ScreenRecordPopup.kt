@@ -50,12 +50,12 @@ import androidx.compose.ui.res.stringResource
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.quickactions.popups.shared.model.PopupActionModel
 import com.android.systemui.statusbar.quickactions.screenrecord.shared.model.ScreenRecordPopupModel
-import com.android.systemui.statusbar.quickactions.ui.compose.IslandAccents
-import com.android.systemui.statusbar.quickactions.ui.compose.IslandGlassCard
-import com.android.systemui.statusbar.quickactions.ui.compose.IslandGlyphBadge
-import com.android.systemui.statusbar.quickactions.ui.compose.PopupSurface
-import com.android.systemui.statusbar.quickactions.ui.compose.islandGlassCards
-import com.android.systemui.statusbar.quickactions.ui.compose.rememberElapsedDurationText
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.IslandAccents
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.IslandGlassCard
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.IslandGlyphBadge
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.PopupSurface
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.islandGlassCards
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberElapsedDurationText
 private val PopupShape = RoundedCornerShape(32.dp)
 
 /** Expanded screen-recording status card for the dynamic island. */

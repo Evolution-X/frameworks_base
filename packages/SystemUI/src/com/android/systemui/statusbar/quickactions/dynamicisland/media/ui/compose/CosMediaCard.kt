@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.android.systemui.statusbar.quickactions.media.ui.compose
+package com.android.systemui.statusbar.quickactions.dynamicisland.media.ui.compose
 
 import android.content.Context
 import androidx.compose.animation.Crossfade
@@ -75,9 +75,10 @@ import com.android.systemui.common.ui.compose.Icon as UiIconView
 import com.android.systemui.media.controls.shared.model.MediaAction
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.quickactions.media.shared.model.MediaControlChipModel
-import com.android.systemui.statusbar.quickactions.ui.compose.PopupSurface
-import com.android.systemui.statusbar.quickactions.ui.compose.rememberAlbumArtAccent
-import com.android.systemui.statusbar.quickactions.ui.compose.rememberCosArtTint
+import com.android.systemui.statusbar.quickactions.media.ui.compose.cosSeekGlow
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.PopupSurface
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberAlbumArtAccent
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberCosArtTint
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

@@ -84,12 +84,13 @@ import com.android.systemui.media.remedia.ui.compose.MediaPresentationStyle
 import com.android.systemui.media.remedia.ui.compose.MediaUiBehavior
 import com.android.systemui.media.remedia.ui.viewmodel.MediaCarouselVisibility
 import com.android.systemui.res.R
+import com.android.systemui.statusbar.quickactions.dynamicisland.media.ui.compose.CosMediaCard
 import com.android.systemui.statusbar.quickactions.media.shared.model.MediaControlChipModel
 import com.android.systemui.statusbar.quickactions.media.ui.viewmodel.MediaControlPopupViewModel
-import com.android.systemui.statusbar.quickactions.ui.compose.MediaArtFlip
-import com.android.systemui.statusbar.quickactions.ui.compose.PopupSurface
-import com.android.systemui.statusbar.quickactions.ui.compose.islandGlassCards
-import com.android.systemui.statusbar.quickactions.ui.compose.rememberAlbumArtAccent
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.MediaArtFlip
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.PopupSurface
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.islandGlassCards
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberAlbumArtAccent
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest

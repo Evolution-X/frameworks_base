@@ -44,14 +44,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.android.systemui.common.ui.compose.Icon
 import com.android.systemui.statusbar.quickactions.stopwatch.shared.model.StopwatchPopupModel
-import com.android.systemui.statusbar.quickactions.ui.compose.IslandAccents
-import com.android.systemui.statusbar.quickactions.ui.compose.IslandGlassCard
-import com.android.systemui.statusbar.quickactions.ui.compose.IslandGlyphBadge
-import com.android.systemui.statusbar.quickactions.ui.compose.PopupActionChips
-import com.android.systemui.statusbar.quickactions.ui.compose.PopupSurface
-import com.android.systemui.statusbar.quickactions.ui.compose.islandGlassCards
-import com.android.systemui.statusbar.quickactions.ui.compose.pressScale
-import com.android.systemui.statusbar.quickactions.ui.compose.rememberElapsedDurationText
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.IslandAccents
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.IslandGlassCard
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.IslandGlyphBadge
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.PopupActionChips
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.PopupSurface
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.islandGlassCards
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.pressScale
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberElapsedDurationText
 
 private val PopupShape = RoundedCornerShape(32.dp)
 

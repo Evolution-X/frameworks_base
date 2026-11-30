@@ -50,13 +50,13 @@ import com.android.systemui.common.ui.compose.Icon as StatusBarIcon
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.quickactions.alarm.shared.model.AlarmPopupModel
 import com.android.systemui.statusbar.quickactions.popups.shared.model.PopupActionModel
-import com.android.systemui.statusbar.quickactions.ui.compose.IslandAccents
-import com.android.systemui.statusbar.quickactions.ui.compose.IslandGlassCard
-import com.android.systemui.statusbar.quickactions.ui.compose.IslandGlyphBadge
-import com.android.systemui.statusbar.quickactions.ui.compose.PopupActionChips
-import com.android.systemui.statusbar.quickactions.ui.compose.PopupSurface
-import com.android.systemui.statusbar.quickactions.ui.compose.islandGlassCards
-import com.android.systemui.statusbar.quickactions.ui.compose.pressScale
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.IslandAccents
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.IslandGlassCard
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.IslandGlyphBadge
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.PopupActionChips
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.PopupSurface
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.islandGlassCards
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.pressScale
 
 private val PopupShape = RoundedCornerShape(32.dp)
 

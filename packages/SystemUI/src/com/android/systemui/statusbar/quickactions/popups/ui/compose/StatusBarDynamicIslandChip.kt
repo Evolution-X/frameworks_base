@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.android.systemui.statusbar.quickactions.ui.compose
+package com.android.systemui.statusbar.quickactions.popups.ui.compose
 
 import android.view.DisplayCutout
 import android.view.View
