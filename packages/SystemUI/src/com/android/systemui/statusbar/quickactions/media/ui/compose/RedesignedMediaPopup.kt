@@ -29,25 +29,32 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.android.systemui.common.shared.model.Icon
+import com.android.systemui.media.controls.shared.MediaSeekBarStyle
 import com.android.systemui.media.controls.shared.model.MediaAction
 import com.android.systemui.media.controls.ui.drawable.SquigglyProgress
+import com.android.systemui.media.controls.ui.view.CometTrailSeekBar
+import com.android.systemui.media.controls.ui.view.CosSeekBar
+import com.android.systemui.media.controls.ui.view.GlowingSeekBar
+import com.android.systemui.media.controls.ui.view.GradientWaveSeekBar
 import com.android.systemui.media.controls.ui.view.WaveformSeekBar
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.quickactions.media.shared.model.MediaControlChipModel
 import com.android.systemui.statusbar.quickactions.media.ui.view.RedesignedMediaView
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.LocalIslandCardPadding
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.PopupSurface
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberAlbumArtAccent
 
 @Composable
 fun RedesignedMediaPopup(
     model: MediaControlChipModel,
-    useWaveform: Boolean,
+    seekBarStyle: MediaSeekBarStyle,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -63,6 +70,8 @@ fun RedesignedMediaPopup(
                 ?: appIcon
                 ?: context.getDrawable(com.android.internal.R.drawable.ic_audio_media)
         }
+    val accent =
+        rememberAlbumArtAccent(artwork, fallback = androidx.compose.ui.graphics.Color.White).toArgb()
     val state =
         remember(model, artwork, appIcon) {
             RedesignedMediaView.State(
@@ -109,11 +118,35 @@ fun RedesignedMediaPopup(
             view.seekDescription = { position, duration ->
                 context.getString(R.string.controls_media_seekbar_description, position, duration)
             }
-            view.setSeekBar(useWaveform, { createSeekBar(context, useWaveform) }) {
+            view.setSeekBar(seekBarStyle, { createSeekBar(context, seekBarStyle) }) {
                 bar,
                 playing,
                 scrubbing ->
                 when (bar) {
+                    is GradientWaveSeekBar -> {
+                        bar.setTrackColor(accent)
+                        bar.setArtwork(artwork)
+                        bar.isScrubbing = scrubbing
+                        bar.setPlaybackState(playing)
+                    }
+                    is GlowingSeekBar -> {
+                        bar.setBarColor(accent)
+                        bar.setArtwork(artwork)
+                        bar.isScrubbing = scrubbing
+                        bar.setPlaybackState(playing)
+                    }
+                    is CometTrailSeekBar -> {
+                        bar.setBarColor(accent)
+                        bar.setArtwork(artwork)
+                        bar.isScrubbing = scrubbing
+                        bar.setPlaybackState(playing)
+                    }
+                    is CosSeekBar -> {
+                        bar.setBarColor(accent)
+                        bar.setArtwork(artwork)
+                        bar.isScrubbing = scrubbing
+                        bar.setPlaybackState(playing)
+                    }
                     is WaveformSeekBar -> {
                         if (playing && !bar.isPlaying) bar.startWaveAnimation()
                         else if (!playing && bar.isPlaying) bar.stopWaveAnimation()
@@ -157,15 +190,19 @@ private fun MediaAction?.toViewAction(fallbackLabel: String? = null): Redesigned
         run = this?.action,
     )
 
-private fun createSeekBar(context: Context, useWaveform: Boolean): SeekBar =
-    when (useWaveform) {
-        true ->
+private fun createSeekBar(context: Context, style: MediaSeekBarStyle): SeekBar =
+    when (style) {
+        MediaSeekBarStyle.GRADIENT_WAVE -> GradientWaveSeekBar(context)
+        MediaSeekBarStyle.GLOWING -> GlowingSeekBar(context)
+        MediaSeekBarStyle.COMET_TRAIL -> CometTrailSeekBar(context)
+        MediaSeekBarStyle.COS -> CosSeekBar(context)
+        MediaSeekBarStyle.WAVEFORM ->
             WaveformSeekBar(context).apply {
                 followsMediaColors = false
                 setWaveformColor(Color.WHITE)
                 setThumbColor(Color.WHITE)
             }
-        false ->
+        MediaSeekBarStyle.DEFAULT ->
             SeekBar(context, null, 0, R.style.MediaPlayer_ProgressBar).apply {
                 thumbTintList = ColorStateList.valueOf(Color.WHITE)
                 progressTintList = ColorStateList.valueOf(Color.WHITE)
