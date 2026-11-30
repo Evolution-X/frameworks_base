@@ -15394,6 +15394,12 @@ public final class Settings {
                 "ax_dynamic_bar_lyrics_keep_screen_on";
 
         /**
+         * Whether the Dynamic Bar sits over a centred top camera cutout as an island
+         * @hide
+         */
+        public static final String AX_DYNAMIC_BAR_CENTER_ISLAND = "ax_dynamic_bar_center_island";
+
+        /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
          *
