@@ -112,7 +112,12 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
     ) : IslandEvent(priority = MEDIA_PLAYING_PRIORITY, id = "media") {
         override val priority: Int
             get() = if (isPlaying) MEDIA_PLAYING_PRIORITY else MEDIA_PAUSED_PRIORITY
-        override fun withoutDrawables() = copy(albumArt = null, appIcon = null)
+        override fun withoutDrawables() =
+            copy(
+                albumArt = null,
+                appIcon = null,
+                customActions = customActions.map { it.copy(icon = null) },
+            )
     }
 
     data class Bluetooth(
@@ -126,9 +131,6 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
         val leftBatteryLevel: Int? = null,
         val rightBatteryLevel: Int? = null,
         val caseBatteryLevel: Int? = null,
-        val leftCharging: Boolean = false,
-        val rightCharging: Boolean = false,
-        val caseCharging: Boolean = false,
     ) : IslandEvent(priority = 60, id = "bluetooth") {
         // deviceImage stays in the comparison. It arrives after the event is first published, and
         // drawable-only updates are otherwise dropped before they reach the bar.
@@ -248,13 +250,11 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
         val key: String,
         val sbn: StatusBarNotification? = null,
         val appIcon: Drawable? = null,
-        /** Album cover when available (notif largeIcon or metadata fallback). */
-        val albumArt: Drawable? = null,
         val actions: List<NotificationAction> = emptyList(),
         /** Tap target for events that do not come from a notification. */
         val contentIntent: PendingIntent? = null,
     ) : IslandEvent(priority = 42, id = "now_playing") {
-        override fun withoutDrawables() = copy(appIcon = null, albumArt = null)
+        override fun withoutDrawables() = copy(appIcon = null)
     }
 
     data class Timer(
@@ -359,22 +359,14 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
         val callType: String = "Phone:incoming",
         val callStartTimeMs: Long = System.currentTimeMillis(),
         val actions: List<NotificationAction> = emptyList(),
-        val connected: Boolean = false,
-        val controls: CallControls = CallControls(),
+        val speaker: CallToggle? = null,
+        val mute: CallToggle? = null,
     ) : IslandEvent(priority = 100, id = "call_${sbn.key}") {
         override fun withoutDrawables() = copy(appIcon = null, callerPhoto = null)
     }
 
-    /** The call's own buttons; a `null` state means the calling app doesn't offer it. */
-    data class CallControls(
-        val answer: android.app.PendingIntent? = null,
-        val decline: android.app.PendingIntent? = null,
-        val hangUp: android.app.PendingIntent? = null,
-        val speakerOn: Boolean? = null,
-        val speaker: android.app.PendingIntent? = null,
-        val muted: Boolean? = null,
-        val mute: android.app.PendingIntent? = null,
-    )
+    // A dialer switch offered on the call notification; on is the state it is in now.
+    data class CallToggle(val on: Boolean, val intent: PendingIntent)
 
     data class Notification(
         val sbn: StatusBarNotification,
@@ -398,6 +390,9 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
         val callStartTimeMs: Long = 0L,
         val createdAt: Long = System.currentTimeMillis(),
     ) : IslandEvent(priority = NOTIFICATION_STALE_PRIORITY, id = "notification_${sbn.key}") {
+        override fun withoutDrawables() =
+            copy(appIcon = null, senderIcon = null, notificationImage = null)
+
         override val priority: Int
             get() =
                 if (System.currentTimeMillis() - createdAt < NOTIFICATION_DECAY_MS)

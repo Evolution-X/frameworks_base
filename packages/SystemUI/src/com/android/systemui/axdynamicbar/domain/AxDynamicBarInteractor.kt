@@ -27,13 +27,12 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 @SysUISingleton
@@ -65,6 +64,10 @@ constructor(
 
     private val dismissedEventIds: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    private val _eventOwnerPackages = MutableStateFlow<Set<String>>(emptySet())
+    /** Apps owning a live event, which close into the island rather than their icon. */
+    val eventOwnerPackages: StateFlow<Set<String>> = _eventOwnerPackages.asStateFlow()
+
     override var onFocusableRequested: ((Boolean) -> Unit)? = null
 
     var onCollapseRequested: (() -> Unit)? = null
@@ -81,7 +84,6 @@ constructor(
     val qsExpansion: StateFlow<Float> = shadeInteractor.qsExpansion
     
     val legacyShadeExpansion: StateFlow<Float> = shadeRepository.legacyShadeExpansion
-    val mediaUseWaveform: StateFlow<Boolean> = settings.useWaveformSeekBar
     private val _isOnKeyguard = MutableStateFlow(false)
     val isOnKeyguard: StateFlow<Boolean> = _isOnKeyguard.asStateFlow()
     private val _isKeyguardFadingAway = MutableStateFlow(false)
@@ -153,10 +155,6 @@ constructor(
 
         applicationScope.launch {
             repository.notification.notificationFlow.collect { notification ->
-                // The manager is shared with the dynamic island, which can have it listening
-                // while the bar is off. The bar's own notification events are then not wanted,
-                // and the heads up is not suppressed, so showing the card would overlap it.
-                if (!settings.isNotificationEventsActive()) return@collect
                 repository.notification.coalesceNotification(notification)
                 showNotificationAlert(notification)
             }
@@ -275,10 +273,13 @@ constructor(
                 _isOnKeyguard,
                 repository.foregroundApp.packages,
             ) { raw, _, kg, foreground ->
-                raw.filter {
-                    settings.isEventEnabled(it) &&
-                        (kg || foreground.isEmpty() || it.ownerPackage() !in foreground)
-                } to kg
+                val enabled = raw.filter { settings.isEventEnabled(it) }
+                _eventOwnerPackages.value =
+                    if (kg) emptySet()
+                    else enabled.mapNotNullTo(HashSet()) { e ->
+                        e.ownerPackage()?.takeIf { e.id !in dismissedEventIds }
+                    }
+                enabled.filter { it.ownerPackage()?.let { p -> p in foreground && !kg } != true } to kg
             }.collect { (rawEvents, onKeyguard) ->
                 if (!settings.isEnabled.value) return@collect
                 dismissedEventIds.removeAll { id -> rawEvents.none { it.id == id } }
@@ -434,7 +435,9 @@ constructor(
             is IslandEvent.Stopwatch -> repository.notification.clearStopwatch()
             is IslandEvent.RingerMode -> repository.system.clearRinger()
             is IslandEvent.Vpn -> repository.connectivity.clearVpn()
-            is IslandEvent.Clipboard -> repository.system.clearClipboard()
+            // Dismissing (manually or via auto-dismiss) only hides the chip; the stash survives.
+            // "Clear all" in the expanded card removes the stash entries explicitly.
+            is IslandEvent.Clipboard -> repository.system.dismissClipboardEvent()
             is IslandEvent.Notification -> repository.notification.dismissNotification(event)
             is IslandEvent.AppSwitch -> repository.appTracking.clear()
             is IslandEvent.Torch -> {

@@ -9,12 +9,9 @@ import android.view.MotionEvent
 import android.widget.SeekBar
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -65,13 +62,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -110,11 +106,7 @@ import com.android.systemui.media.controls.ui.drawable.SquigglyProgress
 import com.android.systemui.res.R
 import kotlin.math.cos
 import kotlin.math.sin
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.launch
 
 private val KeyguardSeekBarHeight = 28.dp
 
@@ -330,16 +322,7 @@ private fun KeyguardMediaPanel(event: IslandEvent.Media, interactor: IslandActio
                     .fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
-                AnimatedContent(
-                    targetState = event.albumArt,
-                    transitionSpec = {
-                        fadeIn(motionScheme.defaultEffectsSpec()) togetherWith
-                            fadeOut(motionScheme.fastEffectsSpec()) using
-                            SizeTransform(clip = false)
-                    },
-                    contentKey = { it?.hashCode() ?: 0 },
-                    label = "kg_media_album_art",
-                ) { art ->
+                MediaArtFlip(artwork = event.albumArt) { art ->
                     // aspectRatio alone: full width when there is room, otherwise bounded by the
                     // height the column can spare — always square, never cropped by the panel.
                     if (art != null) {
@@ -502,12 +485,6 @@ private fun KeyguardMediaPanel(event: IslandEvent.Media, interactor: IslandActio
 
                     Spacer(Modifier.height(SpaceMd))
 
-                    var customAction1ToggleCount by remember { mutableIntStateOf(0) }
-                    var prevToggleCount by remember { mutableIntStateOf(0) }
-                    var playPauseToggleCount by remember { mutableIntStateOf(0) }
-                    var nextToggleCount by remember { mutableIntStateOf(0) }
-                    var customAction2ToggleCount by remember { mutableIntStateOf(0) }
-
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.Center,
@@ -518,9 +495,8 @@ private fun KeyguardMediaPanel(event: IslandEvent.Media, interactor: IslandActio
                                 event.customActions.firstOrNull()?.let {
                                     interactor.sendCustomAction(it.action)
                                 }
-                                customAction1ToggleCount++
                             },
-                            modifier = Modifier.size(SizeButtonLg).squishAnimation(customAction1ToggleCount),
+                            modifier = Modifier.size(SizeButtonLg),
                         ) {
                             val ca = event.customActions.firstOrNull()
                             if (ca != null) {
@@ -533,11 +509,8 @@ private fun KeyguardMediaPanel(event: IslandEvent.Media, interactor: IslandActio
                         Spacer(Modifier.width(SpaceSm))
 
                         MediaIconButton(
-                            onClick = {
-                                interactor.skipPrev()
-                                prevToggleCount++
-                            },
-                            modifier = Modifier.size(SizeButtonLg).squishAnimation(prevToggleCount),
+                            onClick = { interactor.skipPrev() },
+                            modifier = Modifier.size(SizeButtonLg),
                         ) {
                             Icon(Icons.Filled.SkipPrevious, stringResource(R.string.ax_dynamic_bar_previous), tint = OnCardText, modifier = Modifier.size(SizeIconMd))
                         }
@@ -546,14 +519,8 @@ private fun KeyguardMediaPanel(event: IslandEvent.Media, interactor: IslandActio
 
                         val playInteraction = remember { MutableInteractionSource() }
                         Surface(
-                            onClick = {
-                                interactor.togglePlayPause()
-                                playPauseToggleCount++
-                            },
-                            modifier = Modifier
-                                .pressScale(playInteraction)
-                                .size(SizeButtonLg)
-                                .squishAnimation(playPauseToggleCount),
+                            onClick = { interactor.togglePlayPause() },
+                            modifier = Modifier.pressScale(playInteraction).size(SizeButtonLg),
                             shape = CircleShape,
                             color = colors.accent.copy(alpha = AlphaAccent),
                             interactionSource = playInteraction,
@@ -580,11 +547,8 @@ private fun KeyguardMediaPanel(event: IslandEvent.Media, interactor: IslandActio
                         Spacer(Modifier.width(SpaceSm))
 
                         MediaIconButton(
-                            onClick = {
-                                interactor.skipNext()
-                                nextToggleCount++
-                            },
-                            modifier = Modifier.size(SizeButtonLg).squishAnimation(nextToggleCount),
+                            onClick = { interactor.skipNext() },
+                            modifier = Modifier.size(SizeButtonLg),
                         ) {
                             Icon(Icons.Filled.SkipNext, stringResource(R.string.ax_dynamic_bar_next), tint = OnCardText, modifier = Modifier.size(SizeIconMd))
                         }
@@ -596,9 +560,8 @@ private fun KeyguardMediaPanel(event: IslandEvent.Media, interactor: IslandActio
                                 event.customActions.getOrNull(1)?.let {
                                     interactor.sendCustomAction(it.action)
                                 }
-                                customAction2ToggleCount++
                             },
-                            modifier = Modifier.size(SizeButtonLg).squishAnimation(customAction2ToggleCount),
+                            modifier = Modifier.size(SizeButtonLg),
                         ) {
                             val ca = event.customActions.getOrNull(1)
                             if (ca != null) {
@@ -757,35 +720,38 @@ private fun KeyguardMediaSeekBar(
             },
             update = { bar ->
                 val target = (displayFraction * 10_000f).toInt().coerceIn(0, 10_000)
-                bar.progress = target
-
-                // Re-tint thumb for accent color changes (e.g. track switch)
-                (bar.thumb as? GradientDrawable)?.setColor(accentArgb)
+                if (bar.progress != target) bar.progress = target
 
                 val alpha = if (isPlaying) 255 else (255 * 0.55f).toInt()
-                bar.thumb?.alpha = alpha
+                val style = KeyguardSeekBarStyle(accentArgb, trackAlphaArgb, alpha, isPlaying && !isScrubbing)
+                if (bar.tag != style) {
+                    (bar.thumb as? GradientDrawable)?.setColor(accentArgb)
 
-                val layer = bar.progressDrawable as? LayerDrawable
+                    bar.thumb?.alpha = alpha
 
-                // Re-tint track colors
-                layer?.findDrawableByLayerId(android.R.id.background)
-                    ?.setTint(trackAlphaArgb)
-                layer?.findDrawableByLayerId(android.R.id.secondaryProgress)
-                    ?.setTint(
-                        com.android.internal.graphics.ColorUtils
-                            .setAlphaComponent(accentArgb, 60)
-                    )
+                    val layer = bar.progressDrawable as? LayerDrawable
 
-                val squiggle = layer
-                    ?.findDrawableByLayerId(android.R.id.progress) as? SquigglyProgress
+                    // Re-tint track colors
+                    layer?.findDrawableByLayerId(android.R.id.background)
+                        ?.setTint(trackAlphaArgb)
+                    layer?.findDrawableByLayerId(android.R.id.secondaryProgress)
+                        ?.setTint(
+                            com.android.internal.graphics.ColorUtils
+                                .setAlphaComponent(accentArgb, 60)
+                        )
 
-                squiggle?.apply {
-                    setTint(accentArgb)
-                    setAlpha(alpha)
-                    animate = isPlaying && !isScrubbing
+                    val squiggle = layer
+                        ?.findDrawableByLayerId(android.R.id.progress) as? SquigglyProgress
+
+                    squiggle?.apply {
+                        setTint(accentArgb)
+                        setAlpha(alpha)
+                        animate = isPlaying && !isScrubbing
+                    }
+
+                    layer?.alpha = alpha
+                    bar.tag = style
                 }
-
-                layer?.alpha = alpha
             },
             modifier = Modifier.fillMaxWidth().height(KeyguardSeekBarHeight),
             onRelease = { bar ->
@@ -1141,45 +1107,9 @@ private fun KeyguardGenericPanel(
     }
 }
 
-@Composable
-private fun Modifier.squishAnimation(toggleCount: Int): Modifier {
-    val scaleX = remember { Animatable(1f, visibilityThreshold = 0.01f) }
-    val scaleY = remember { Animatable(1f, visibilityThreshold = 0.01f) }
-    val currentToggleCount by rememberUpdatedState(toggleCount)
-    LaunchedEffect(Unit) {
-        snapshotFlow { currentToggleCount }
-            .drop(1)
-            .collectLatest {
-                scaleX.snapTo(1f)
-                scaleY.snapTo(1f)
-                coroutineScope {
-                    launch {
-                        scaleX.animateTo(
-                            targetValue = 1f,
-                            animationSpec = keyframes {
-                                durationMillis = 400
-                                1.066f at 120 using FastOutSlowInEasing
-                                0.967f at 260
-                                1f at 400
-                            },
-                        )
-                    }
-                    launch {
-                        scaleY.animateTo(
-                            targetValue = 1f,
-                            animationSpec = keyframes {
-                                durationMillis = 400
-                                0.945f at 120 using FastOutSlowInEasing
-                                1.033f at 260
-                                1f at 400
-                            },
-                        )
-                    }
-                }
-            }
-    }
-    return this.graphicsLayer {
-        this.scaleX = scaleX.value
-        this.scaleY = scaleY.value
-    }
-}
+private data class KeyguardSeekBarStyle(
+    val accent: Int,
+    val track: Int,
+    val alpha: Int,
+    val animate: Boolean,
+)
