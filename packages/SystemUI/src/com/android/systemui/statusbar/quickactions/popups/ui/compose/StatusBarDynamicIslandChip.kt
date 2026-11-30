@@ -270,6 +270,15 @@ fun StatusBarDynamicIslandChip(
                 index == 0 &&
                     (viewModel.popupContent is PopupContentModel.Media ||
                         viewModel.popupContent is PopupContentModel.LiveScore)
+            // The ColorOS capsule shows the album art as a disc that shakes with the track.
+            val cosArtwork =
+                (cosMedia?.artworkIcon as? IconModel.Loaded)?.drawable?.takeIf { isArtworkLike }
+            if (cosArtwork != null) {
+                UprightContent {
+                    CosCapsuleArtwork(cosArtwork, cosMedia?.artworkIcon, CosIsland.IconSize)
+                }
+                return@forEachIndexed
+            }
             UprightContent {
                 Icon(
                     icon = chipIcon.icon,
@@ -350,7 +359,11 @@ fun StatusBarDynamicIslandChip(
                     remember(popupContent.model.artworkIcon) {
                         (popupContent.model.artworkIcon as? IconModel.Loaded)?.drawable
                     }
-                if (popupContent.model.isPlaying) {
+                if (cos) {
+                    UprightContent {
+                        CosVoicePrint(playing = popupContent.model.isPlaying, size = CosIsland.IconSize)
+                    }
+                } else if (popupContent.model.isPlaying) {
                     UprightContent {
                         AudioReactiveBars(
                             isPlaying = true,
