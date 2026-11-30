@@ -121,6 +121,15 @@ internal class RedesignedMediaView(context: Context) : ViewGroup(context) {
             addView(this)
         }
 
+    /** Extra padding around the content; the artwork background still fills the card. */
+    var inset = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+            invalidate()
+        }
+
     fun setSeekBar(
         style: Any,
         factory: () -> SeekBar,
@@ -259,7 +268,8 @@ internal class RedesignedMediaView(context: Context) : ViewGroup(context) {
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val width = resolveSize(dp(420f), widthMeasureSpec)
+        val outerWidth = resolveSize(dp(420f), widthMeasureSpec)
+        val width = (outerWidth - inset * 2).coerceAtLeast(1)
         val textWidth = (width - dp(148f)).coerceAtLeast(1)
         title.measure(
             MeasureSpec.makeMeasureSpec(textWidth, MeasureSpec.EXACTLY),
@@ -278,8 +288,8 @@ internal class RedesignedMediaView(context: Context) : ViewGroup(context) {
         seekCenterY = 18f * density + headerHeight + 23f * density
         controlsTop = seekCenterY + 17f * density
         setMeasuredDimension(
-            width,
-            resolveSize((controlsTop + 66f * density).roundToInt(), heightMeasureSpec),
+            outerWidth,
+            resolveSize((controlsTop + 66f * density).roundToInt() + inset * 2, heightMeasureSpec),
         )
         val timeWidth =
             maxOf(
@@ -303,6 +313,7 @@ internal class RedesignedMediaView(context: Context) : ViewGroup(context) {
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val width = width - inset * 2
         val pad = dp(18f)
         val textHeight =
             title.measuredHeight +
@@ -323,7 +334,12 @@ internal class RedesignedMediaView(context: Context) : ViewGroup(context) {
     }
 
     private fun place(view: View, left: Int, top: Int) =
-        view.layout(left, top, left + view.measuredWidth, top + view.measuredHeight)
+        view.layout(
+            left + inset,
+            top + inset,
+            left + inset + view.measuredWidth,
+            top + inset + view.measuredHeight,
+        )
 
     override fun shouldDelayChildPressedState() = false
 
@@ -383,8 +399,11 @@ internal class RedesignedMediaView(context: Context) : ViewGroup(context) {
         super.onDraw(canvas)
         val now = SystemClock.uptimeMillis()
         effects.drawBackground(canvas, width.toFloat(), height.toFloat(), now)
+        val save = canvas.save()
+        canvas.translate(inset.toFloat(), inset.toFloat())
         effects.drawArtwork(canvas, rowAlpha(0), now)
         drawAppIcon(canvas)
+        canvas.restoreToCount(save)
         val current = state
         if (awaitingSeekUntil != 0L && SystemClock.elapsedRealtime() >= awaitingSeekUntil) {
             restorePosition()
@@ -426,7 +445,7 @@ internal class RedesignedMediaView(context: Context) : ViewGroup(context) {
 
     private fun drawAppIcon(canvas: Canvas) {
         val drawable = appGlyph ?: state?.appIcon ?: return
-        val left = width - dp(50f)
+        val left = width - inset * 2 - dp(50f)
         val top = dp(18f) + (1 - rowAlpha(0)) * 8f * density
         rect.set(left.toFloat(), top, left + 32f * density, top + 32f * density)
         val save = canvas.save()
