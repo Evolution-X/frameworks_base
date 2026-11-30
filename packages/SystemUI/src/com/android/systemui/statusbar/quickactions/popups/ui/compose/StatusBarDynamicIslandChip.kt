@@ -237,6 +237,11 @@ fun StatusBarDynamicIslandChip(
                             }
                             .clip(chipShape)
                             .background(Color.Black)
+                            .islandStatusGlow(
+                                viewModel.statusGlowKey(),
+                                IslandGlowCorner,
+                                capsule = true,
+                            )
                             .border(width = 1.dp, color = chipOutline, shape = chipShape)
                     }
                 )
@@ -810,6 +815,7 @@ private val PageDotActiveWidth = 10.dp
 private val PageDotSpacing = 3.dp
 private val PageDotsTapPadding = 4.dp
 private val CompactIslandMaxWidth = 192.dp
+private val IslandGlowCorner = 100.dp
 private val CompactMediaIslandWidth = 108.dp
 private val CompactTimerIslandWidth = 116.dp
 private val CompactRecordingIslandWidth = 88.dp
@@ -1096,3 +1102,11 @@ private fun LayoutCoordinates.boundsInScreen(view: android.view.View): Rect {
     view.getLocationOnScreen(location)
     return boundsInRoot().translate(Offset(location[0].toFloat(), location[1].toFloat()))
 }
+
+/** What the status glow runs for: a new track, a new event, or another kind of chip. */
+private fun QuickActionChipModel.PopupChip.statusGlowKey(): Any =
+    when (val content = popupContent) {
+        is PopupContentModel.Media -> chipId to content.model.songName?.toString()
+        is PopupContentModel.SystemEvent -> chipId to (content.kind to content.title)
+        else -> chipId to content::class
+    }
