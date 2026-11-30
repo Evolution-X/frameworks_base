@@ -399,12 +399,6 @@ class DynamicIslandHost(
                             islandCorrections++
                             (lp.leftMargin + delta).coerceIn(-windowWidth, windowWidth)
                         }
-                    android.util.Log.d(
-                        "DynamicIslandDebug",
-                        "island left=${islandLocation[0]} desired=$desiredLeft " +
-                            "hole=$cutout rect=${displayCutout?.boundingRectTop} margin=${lp.leftMargin}->$newMargin " +
-                            "corrections=$islandCorrections",
-                    )
                 } else {
                     val hostLocation = IntArray(2)
                     startSideHost.getLocationInWindow(hostLocation)
