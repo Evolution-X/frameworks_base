@@ -1253,6 +1253,17 @@ constructor(
                                         },
                                     )
                                 }
+                            } else if (LocalQsPanelStyle.current == QsPanelStyle.MYUI) {
+                                MyUiQuickSettingsLayout(
+                                    tiles = containerViewModel.tileGridViewModel.tileViewModels,
+                                    brightnessViewModel =
+                                        containerViewModel.brightnessSliderViewModel,
+                                    audioVolumeInteractor = audioVolumeInteractor,
+                                    mediaViewModelFactory = viewModel.mediaViewModelFactory,
+                                    mediaBehavior = viewModel.qsMediaUiBehavior,
+                                    showMedia = viewModel.qsMediaVisible,
+                                    interactive = viewModel.isQsVisibleAndAnyShadeExpanded,
+                                )
                             } else {
                                 // The Nothing style draws the sliders inside its tile grid when
                                 // the layout has slider entries, instead of the top or bottom one.
