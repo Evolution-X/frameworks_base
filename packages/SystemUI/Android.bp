@@ -1102,6 +1102,7 @@ android_app {
         "SystemUI-application",
     ],
     resource_dirs: [],
+    asset_dirs: ["assets"],
     enable_ksp: true,
 
     use_resource_processor: true,

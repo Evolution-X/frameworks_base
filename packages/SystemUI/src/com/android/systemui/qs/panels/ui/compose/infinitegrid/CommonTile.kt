@@ -137,6 +137,7 @@ import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.cos.CosSpotLightSmall
 import com.android.systemui.cos.cosPress
 import com.android.systemui.cos.cosSpotLight
+import com.android.systemui.cos.cosTileLottie
 import com.android.systemui.flags.DesktopSizing
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.SideIconHeight
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.SideIconWidth
@@ -332,16 +333,16 @@ fun ClassicTileContent(
                         }
                     }
                 },
+            contentAlignment = Alignment.Center,
         ) {
             val animated =
                 !isNoBackground &&
-                    colorOSTileLottie(
+                    cosTileLottie(
                         spec = lottieSpec,
                         active = active,
                         offColor = MaterialTheme.colorScheme.onSurface,
                         onColor = colors.icon,
                         size = iconSize,
-                        modifier = Modifier.align(Alignment.Center),
                     )
             if (!animated) {
                 SmallTileContent(
@@ -540,16 +541,16 @@ fun LargeTileContent(
                                 }
                                 .sysuiResTag(TEST_TAG_TOGGLE)
                         }
-                }
+                },
+            contentAlignment = Alignment.Center,
         ) {
             val animated =
-                colorOSTileLottie(
+                cosTileLottie(
                     spec = lottieSpec,
                     active = active,
                     offColor = MaterialTheme.colorScheme.onSurface,
                     onColor = colors.icon,
                     size = iconSize,
-                    modifier = Modifier.align(Alignment.Center),
                 )
             if (!animated) {
                 SmallTileContent(
