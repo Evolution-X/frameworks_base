@@ -73,7 +73,6 @@ import com.airbnb.lottie.compose.LottieConstants
 import com.android.systemui.common.shared.model.Icon as UiIcon
 import com.android.systemui.common.ui.compose.Icon as UiIconView
 import com.android.systemui.media.controls.shared.model.MediaAction
-import com.android.systemui.res.R
 import com.android.systemui.statusbar.quickactions.media.shared.model.MediaControlChipModel
 import com.android.systemui.statusbar.quickactions.media.ui.compose.cosSeekGlow
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.PopupSurface
@@ -102,20 +101,19 @@ internal object CosMediaCard {
     val PressDown = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
     val PressUp = CubicBezierEasing(0f, 0f, 0.2f, 1f)
 
-    private val compositions = ConcurrentHashMap<Int, Result<LottieComposition>>()
+    private val compositions = ConcurrentHashMap<String, Result<LottieComposition>>()
 
-    /** Parses the Lottie file in `res/raw` once and keeps it, since every card shows the same. */
-    suspend fun lottie(context: Context, rawRes: Int): LottieComposition? =
+    /** Parses the Lottie file in `assets/cos/media` once and keeps it, since every card shows the same. */
+    suspend fun lottie(context: Context, name: String): LottieComposition? =
         compositions
-            .getOrPut(rawRes) {
+            .getOrPut(name) {
                 withContext(Dispatchers.IO) {
                     runCatching {
-                        LottieCompositionFactory.fromRawResSync(
-                                context,
-                                rawRes,
-                                "cos_media_$rawRes",
-                            )
-                            .value!!
+                        val json =
+                            context.assets.open("cos/media/$name").bufferedReader().use {
+                                it.readText()
+                            }
+                        LottieCompositionFactory.fromJsonStringSync(json, "cos_media_$name").value!!
                     }
                 }
             }
@@ -123,10 +121,10 @@ internal object CosMediaCard {
 }
 
 @Composable
-private fun rememberCosLottie(rawRes: Int): LottieComposition? {
+private fun rememberCosLottie(name: String): LottieComposition? {
     val context = LocalContext.current
-    var composition by remember(rawRes) { mutableStateOf<LottieComposition?>(null) }
-    LaunchedEffect(rawRes) { composition = CosMediaCard.lottie(context, rawRes) }
+    var composition by remember(name) { mutableStateOf<LottieComposition?>(null) }
+    LaunchedEffect(name) { composition = CosMediaCard.lottie(context, name) }
     return composition
 }
 
@@ -202,9 +200,9 @@ private fun CosMediaCardContent(
                 Arrangement.spacedBy(CosMediaCard.ButtonSpacing, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CosLottieButton(model.previousAction, R.raw.cos_media_previous)
+            CosLottieButton(model.previousAction, "previous_anim.json")
             CosPlayPause(model)
-            CosLottieButton(model.nextAction, R.raw.cos_media_next)
+            CosLottieButton(model.nextAction, "next_anim.json")
         }
     }
 }
@@ -262,7 +260,7 @@ private fun CosSwitchText(text: String, color: Color, size: Int, bold: Boolean, 
 
 @Composable
 private fun CosCardVoicePrint(playing: Boolean) {
-    val composition = rememberCosLottie(R.raw.cos_media_voiceprint_dark)
+    val composition = rememberCosLottie("voiceprintDark.json")
     Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
         if (playing && composition != null) {
             LottieAnimation(
@@ -397,8 +395,8 @@ private fun Modifier.cosPress(enabled: Boolean, onClick: () -> Unit): Modifier {
 }
 
 @Composable
-private fun CosLottieButton(action: MediaAction?, rawRes: Int) {
-    val composition = rememberCosLottie(rawRes)
+private fun CosLottieButton(action: MediaAction?, animation: String) {
+    val composition = rememberCosLottie(animation)
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val enabled = action?.action != null
@@ -428,8 +426,8 @@ private fun CosLottieButton(action: MediaAction?, rawRes: Int) {
 
 @Composable
 private fun CosPlayPause(model: MediaControlChipModel) {
-    val toPlay = rememberCosLottie(R.raw.cos_media_play_transition_dark)
-    val toPause = rememberCosLottie(R.raw.cos_media_pause_transition_dark)
+    val toPlay = rememberCosLottie("playTransitionDark.json")
+    val toPause = rememberCosLottie("pauseTransitionDark.json")
     val progress = remember { Animatable(1f) }
     var shownPlaying by remember { mutableStateOf(model.isPlaying) }
     LaunchedEffect(model.isPlaying) {
