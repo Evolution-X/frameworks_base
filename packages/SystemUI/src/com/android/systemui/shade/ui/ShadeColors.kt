@@ -32,6 +32,7 @@ import com.android.internal.graphics.ColorUtils
 import com.android.internal.graphics.cam.Cam
 import com.android.systemui.common.shared.colors.SurfaceEffectColors
 import com.android.systemui.qs.shared.style.LiquidGlass
+import com.android.systemui.qs.shared.style.LiquidGlassShade
 import com.android.systemui.qs.shared.style.LiquidGlassTune
 import com.android.systemui.res.R
 import kotlin.math.max
@@ -149,7 +150,8 @@ object ShadeColors {
     }
 
     /** Dual tone for Liquid Glass, off under the ColorOS panel, which has its own card glass. */
-    private fun glassDualTone(context: Context): Boolean = LiquidGlass.isDualToneShade(context)
+    private fun glassDualTone(context: Context): Boolean =
+        LiquidGlassShade.isDualToneShade(context)
 
     @JvmStatic
     fun glassEdge(context: Context): Int {

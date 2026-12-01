@@ -44,6 +44,7 @@ import com.android.internal.widget.CachingIconView;
 import com.android.internal.widget.NotificationCloseButton;
 import com.android.internal.widget.NotificationExpandButton;
 import com.android.systemui.qs.shared.style.LiquidGlass;
+import com.android.systemui.qs.shared.style.LiquidGlassShade;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.TransformableView;
 import com.android.systemui.statusbar.ViewTransformationHelper;
@@ -265,7 +266,7 @@ public class NotificationHeaderViewWrapper extends NotificationViewWrapper imple
     private void applyCosExpandButtonColors() {
         // The shade's context, not the notification's, which is inflated with the app's theme.
         final Context context = mRow.getContext();
-        if (mExpandButton == null || !LiquidGlass.isCosStyle(context)) {
+        if (mExpandButton == null || !LiquidGlassShade.isCosStyle(context)) {
             return;
         }
         final boolean dark = (context.getResources().getConfiguration().uiMode

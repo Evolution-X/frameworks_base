@@ -44,6 +44,7 @@ import androidx.annotation.NonNull;
 import com.android.internal.graphics.ColorUtils;
 import com.android.systemui.common.shared.colors.SurfaceEffectColors;
 import com.android.systemui.qs.shared.style.LiquidGlass;
+import com.android.systemui.qs.shared.style.LiquidGlassShade;
 import com.android.systemui.res.R;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
 import com.android.systemui.shade.ui.ShadeColors;
@@ -344,7 +345,7 @@ public class FooterView extends StackScrollerDecorView {
         } else {
             scHigh = 0;
         }
-        if (LiquidGlass.isOnShade(mContext)) {
+        if (LiquidGlass.isEnabled(mContext)) {
             // The buttons take the same faint frost as the cards. In the light ColorOS shade the
             // cards sit on a light frost under dark text, and the dark glass would hide the labels.
             final int surface = isCosLightShade() ? COS_LIGHT_FOOTER_FROST
@@ -380,7 +381,7 @@ public class FooterView extends StackScrollerDecorView {
     }
 
     private boolean isCosLightShade() {
-        return LiquidGlass.isCosStyle(mContext)
+        return LiquidGlassShade.isCosStyle(mContext)
                 && (getResources().getConfiguration().uiMode
                         & Configuration.UI_MODE_NIGHT_MASK) != Configuration.UI_MODE_NIGHT_YES;
     }

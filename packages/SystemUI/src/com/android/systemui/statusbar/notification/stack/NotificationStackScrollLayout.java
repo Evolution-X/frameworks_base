@@ -997,7 +997,7 @@ public class NotificationStackScrollLayout
         mStateAnimator.initView(context);
         mAmbientState.reload(context);
         // isOnShade starts the observers notificationGap reads.
-        LiquidGlass.isOnShade(context);
+        LiquidGlass.isEnabled(context);
         mPaddingBetweenElements = Math.max(1, LiquidGlass.notificationGap(res,
                 res.getDimensionPixelSize(R.dimen.notification_divider_height)));
         mMinimumSpacingBetweenChildren = Math.max(1,
@@ -4123,7 +4123,7 @@ public class NotificationStackScrollLayout
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (LiquidGlass.isOnShade(mContext)) {
+        if (LiquidGlass.isEnabled(mContext)) {
             if (mGlassPress == null) mGlassPress = new NotificationGlassPress(this);
             mGlassPress.onTouch(this, ev);
         }
@@ -6754,7 +6754,7 @@ public class NotificationStackScrollLayout
     }
 
     private void updateBlurEffect() {
-        if (mBlurRadius > 0 && LiquidGlass.isOnShade(mContext)) {
+        if (mBlurRadius > 0 && LiquidGlass.isEnabled(mContext)) {
             // The cards' window blur is not part of this view's content, so a RenderEffect blur
             // would leave it sharp under the bouncer. Fade the stack with the blur instead.
             final float max = getResources().getDimensionPixelSize(

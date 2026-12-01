@@ -24,10 +24,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.scene.OverlayKey
 import com.android.compose.animation.scene.SceneTransitionLayoutState
 import com.android.compose.animation.scene.content.state.TransitionState
+import com.android.systemui.cos.CosFeature
+import com.android.systemui.cos.rememberCosFeature
 import com.android.systemui.qs.shared.style.LocalGlassBlurAlpha
 import com.android.systemui.qs.shared.style.glassBlurRegion
-import com.android.systemui.qs.shared.style.liquidGlassCosShade
-import com.android.systemui.qs.shared.style.liquidGlassOnShade
+import com.android.systemui.qs.shared.style.liquidGlassEnabled
 import com.android.systemui.scene.shared.model.Overlays
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -36,7 +37,7 @@ private val Shades = setOf<OverlayKey>(Overlays.NotificationsShade, Overlays.Qui
 
 @Composable
 fun CosShadeGlass(state: SceneTransitionLayoutState, launchingActivity: StateFlow<Boolean>) {
-    if (!liquidGlassOnShade() || !liquidGlassCosShade()) return
+    if (!liquidGlassEnabled() || !rememberCosFeature(CosFeature.Shade)) return
     val dark = isSystemInDarkTheme()
     // An app launched from a shade draws above the shade until its animation ends, then drops
     // below it for a frame before the shade goes away. Fade the glass out while the app opens and
