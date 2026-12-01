@@ -128,14 +128,6 @@ fun StatusBarPopup(
         }
     // Only a popup under a top camera opens from the island's edge; side-docked ones sit beside it.
     val popupTopPx = if (sideEdge == null) chipBoundsInScreen?.top?.toInt() else null
-    // How far the popup's content has to be pushed down so it starts below the camera. Not for a
-    // ColorOS card, which is placed below it.
-    val cameraClearance =
-        if (!cos && popupTopPx != null && cameraBottomPx != null) {
-            with(density) { (cameraBottomPx - popupTopPx).coerceAtLeast(0).toDp() }
-        } else {
-            0.dp
-        }
     val positionProvider =
         remember(
             yOffsetPx,
@@ -490,77 +482,75 @@ fun StatusBarPopup(
                     fadeOut(animationSpec = tween(160))
                 },
         ) {
-            CompositionLocalProvider(LocalPopupCameraClearance provides cameraClearance) {
-                Box(
-                    modifier =
-                        Modifier.padding(PopupEdgePadding)
-                            .wrapContentSize()
-                            .onGloballyPositioned { coordinates ->
-                                popupBoundsInScreen = coordinates.boundsInScreen(popupView)
-                            }
-                            .graphicsLayer {
-                                this.scaleX = scaleX.value
-                                this.scaleY = scaleY.value
-                                this.alpha = alpha.value
-                                this.translationY = translationY.value
-                                if (cos) {
-                                    this.translationX = cardShiftX.value
-                                    this.transformOrigin =
-                                        if (stacked) TransformOrigin(0.5f, 0f)
-                                        else TransformOrigin.Center
-                                    val f = reveal.value
-                                    this.clip = f < 1f
-                                    if (this.clip) {
-                                        this.shape =
-                                            CosRevealShape(
-                                                f,
-                                                cosCornerPx,
-                                                anchorTop = stacked,
-                                                foldHeight =
-                                                    if (stacked && !isVisible) stackTopCardHeight
-                                                    else 0f,
-                                            )
-                                    }
-                                } else {
-                                    this.translationX = translationX.value
-                                    this.transformOrigin = transformOrigin
+            Box(
+                modifier =
+                    Modifier.padding(PopupEdgePadding)
+                        .wrapContentSize()
+                        .onGloballyPositioned { coordinates ->
+                            popupBoundsInScreen = coordinates.boundsInScreen(popupView)
+                        }
+                        .graphicsLayer {
+                            this.scaleX = scaleX.value
+                            this.scaleY = scaleY.value
+                            this.alpha = alpha.value
+                            this.translationY = translationY.value
+                            if (cos) {
+                                this.translationX = cardShiftX.value
+                                this.transformOrigin =
+                                    if (stacked) TransformOrigin(0.5f, 0f)
+                                    else TransformOrigin.Center
+                                val f = reveal.value
+                                this.clip = f < 1f
+                                if (this.clip) {
+                                    this.shape =
+                                        CosRevealShape(
+                                            f,
+                                            cosCornerPx,
+                                            anchorTop = stacked,
+                                            foldHeight =
+                                                if (stacked && !isVisible) stackTopCardHeight
+                                                else 0f,
+                                        )
                                 }
+                            } else {
+                                this.translationX = translationX.value
+                                this.transformOrigin = transformOrigin
                             }
-                            .then(
-                                if (cos) {
-                                    Modifier.drawWithContent {
-                                        drawContent()
-                                        val v = veil.value
-                                        if (v > 0f) {
-                                            if (stacked) {
-                                                // Only the top card comes out of the island; the
-                                                // rest slide out from under it.
-                                                drawRoundRect(
-                                                    Color.Black,
-                                                    size = Size(size.width, stackTopCardHeight),
-                                                    cornerRadius = CornerRadius(cosCornerPx),
-                                                    alpha = v,
-                                                )
-                                            } else {
-                                                drawRect(Color.Black, alpha = v)
-                                            }
+                        }
+                        .then(
+                            if (cos) {
+                                Modifier.drawWithContent {
+                                    drawContent()
+                                    val v = veil.value
+                                    if (v > 0f) {
+                                        if (stacked) {
+                                            // Only the top card comes out of the island; the
+                                            // rest slide out from under it.
+                                            drawRoundRect(
+                                                Color.Black,
+                                                size = Size(size.width, stackTopCardHeight),
+                                                cornerRadius = CornerRadius(cosCornerPx),
+                                                alpha = v,
+                                            )
+                                        } else {
+                                            drawRect(Color.Black, alpha = v)
                                         }
                                     }
-                                } else {
-                                    Modifier
                                 }
-                            )
-                ) {
-                    CompositionLocalProvider(LocalIslandGlassAlpha provides glassAlpha) {
-                        if (stackedChips != null) {
-                            IslandCardStack(
-                                chips = stackedChips,
-                                isVisible = isVisible,
-                                onTopCardHeight = { stackTopCardHeight = it },
-                            )
-                        } else {
-                            IslandPopupContent(viewModel)
-                        }
+                            } else {
+                                Modifier
+                            }
+                        )
+            ) {
+                CompositionLocalProvider(LocalIslandGlassAlpha provides glassAlpha) {
+                    if (stackedChips != null) {
+                        IslandCardStack(
+                            chips = stackedChips,
+                            isVisible = isVisible,
+                            onTopCardHeight = { stackTopCardHeight = it },
+                        )
+                    } else {
+                        IslandPopupContent(viewModel)
                     }
                 }
             }
@@ -630,9 +620,7 @@ internal fun IslandPopupContent(
                         useWaveform = useWaveform,
                         modifier = cardModifier,
                     )
-                    CompositionLocalProvider(LocalPopupCameraClearance provides 0.dp) {
-                        LyricsCard(model = model, modifier = cardModifier)
-                    }
+                    LyricsCard(model = model, modifier = cardModifier)
                 }
             } else {
                 MediaControlPopup(model = model, useWaveform = useWaveform)
