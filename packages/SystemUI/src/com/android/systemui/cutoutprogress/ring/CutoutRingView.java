@@ -33,6 +33,7 @@ import android.graphics.SweepGradient;
 import android.graphics.Typeface;
 import android.text.TextPaint;
 import android.util.TypedValue;
+import android.view.Display;
 import android.view.DisplayCutout;
 import android.view.Surface;
 import android.view.View;
@@ -174,7 +175,6 @@ public final class CutoutRingView extends View {
         mAnim = new OverlayAnimationHelper(this);
         mRenderer = new CircleRingRenderer();
         mBadge = new CountBadgePainter(mDp);
-        setLayerType(LAYER_TYPE_HARDWARE, null);
         initPaints();
     }
 
@@ -436,14 +436,15 @@ public final class CutoutRingView extends View {
      */
     private void startChargingPulseCycle() {
         if (!mChargingPulseLoop || mChargingPulseAnim != null) return;
-        if (!isAttachedToWindow() || getWindowVisibility() != VISIBLE) return;
+        if (!isAttachedToWindow() || getWindowVisibility() != VISIBLE
+                || !isDisplayInteractive()) return;
         final ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f, 0f);
         mChargingPulseAnim = anim;
         anim.setDuration(CHARGING_PULSE_DURATION_MS * 2);
         anim.setInterpolator(new LinearInterpolator());
         anim.addUpdateListener(a -> {
             mChargingPulsePhase = (float) a.getAnimatedValue();
-            invalidate();
+            invalidateRing();
         });
         anim.addListener(new AnimatorListenerAdapter() {
             @Override
@@ -451,13 +452,42 @@ public final class CutoutRingView extends View {
                 if (mChargingPulseAnim != anim) return;
                 mChargingPulseAnim = null;
                 mChargingPulsePhase = 0f;
-                invalidate();
+                invalidateRing();
                 if (mChargingPulseLoop) {
                     postDelayed(mChargingPulseCycle, CHARGING_PULSE_INTERVAL_MS);
                 }
             }
         });
         anim.start();
+    }
+
+    private boolean isDisplayInteractive() {
+        final Display display = getDisplay();
+        if (display == null) return true;
+        final int state = display.getState();
+        return state != Display.STATE_OFF && !Display.isDozeState(state);
+    }
+
+    /** Invalidates only the ring's area instead of the whole full-screen overlay. */
+    private void invalidateRing() {
+        if (!mHasCutout) {
+            invalidate();
+            return;
+        }
+        computeArcBounds();
+        final int pad = (int) Math.ceil(sCfgStrokeDp * mDp) + 2;
+        invalidate((int) mArcBounds.left - pad, (int) mArcBounds.top - pad,
+                (int) Math.ceil(mArcBounds.right) + pad, (int) Math.ceil(mArcBounds.bottom) + pad);
+    }
+
+    @Override
+    public void onScreenStateChanged(int screenState) {
+        super.onScreenStateChanged(screenState);
+        if (screenState == SCREEN_STATE_ON && isDisplayInteractive()) {
+            if (mChargingPulseLoop) startChargingPulseCycle();
+        } else {
+            pauseChargingPulse();
+        }
     }
 
     private void pauseChargingPulse() {
@@ -478,7 +508,7 @@ public final class CutoutRingView extends View {
     @Override
     protected void onWindowVisibilityChanged(int visibility) {
         super.onWindowVisibilityChanged(visibility);
-        if (visibility == VISIBLE) {
+        if (visibility == VISIBLE && isDisplayInteractive()) {
             if (mChargingPulseLoop) startChargingPulseCycle();
         } else {
             pauseChargingPulse();
