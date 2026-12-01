@@ -922,16 +922,13 @@ static void nativeSetBlurRegions(JNIEnv* env, jclass clazz, jlong transactionObj
 
     std::vector<BlurRegion> blurRegionVector;
     const int size = regionsLength;
-    float region[14];
+    float region[15];
     for (int i = 0; i < size; i++) {
         jfloatArray regionArray = (jfloatArray)env->GetObjectArrayElement(regions, i);
-        env->GetFloatArrayRegion(regionArray, 0, 14, region);
-        // The material is a 15th value that only the regions of a BackgroundBlurDrawable have.
-        // The ones of a SurfaceView have 14, and are drawn as a plain blur.
-        float material = 0;
-        if (env->GetArrayLength(regionArray) > 14) {
-            env->GetFloatArrayRegion(regionArray, 14, 1, &material);
-        }
+        jsize length = env->GetArrayLength(regionArray);
+        if (length > 15) length = 15;
+        region[14] = 0;
+        env->GetFloatArrayRegion(regionArray, 0, length, region);
         float blurRadius = region[0];
         float alpha = region[1];
         float left = region[2];
@@ -961,7 +958,7 @@ static void nativeSetBlurRegions(JNIEnv* env, jclass clazz, jlong transactionObj
                                               .top = static_cast<int>(top),
                                               .right = static_cast<int>(right),
                                               .bottom = static_cast<int>(bottom),
-                                              .material = static_cast<int32_t>(material)});
+                                              .material = static_cast<int32_t>(region[14])});
     }
 
     transaction->setBlurRegions(ctrl, blurRegionVector);
