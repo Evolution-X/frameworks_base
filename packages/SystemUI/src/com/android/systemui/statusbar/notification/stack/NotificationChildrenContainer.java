@@ -1076,6 +1076,12 @@ public class NotificationChildrenContainer extends ViewGroup
                 clipBottomAmount = (int) (childBottom - layoutEnd);
             }
 
+            // A fully faded out child was made invisible by its view state. Showing it again
+            // here would flip its visibility, and redraw its content, on every frame.
+            if (visible && child.getAlpha() == 0f && child.getViewState().getAlpha() == 0f) {
+                visible = false;
+            }
+
             boolean isVisible = child.getVisibility() == VISIBLE;
             if (visible != isVisible) {
                 child.setVisibility(visible ? VISIBLE : INVISIBLE);
