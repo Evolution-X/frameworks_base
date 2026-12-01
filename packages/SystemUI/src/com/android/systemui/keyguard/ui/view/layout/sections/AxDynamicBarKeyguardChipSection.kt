@@ -31,7 +31,9 @@ import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val CHIP_ABOVE_LOCK_MARGIN_DP = 12f
 private const val EXPANDED_BOTTOM_PROTECTION_DP = 16f
@@ -51,6 +53,9 @@ private val HIDDEN_VIEW_IDS = listOf(
     R.id.keyguard_weather_area,
 )
 
+// Hidden views come back even if the card never reports that it finished closing.
+private const val RESTORE_TIMEOUT_MS = 1_000L
+
 private fun Float.dpToPx(context: Context): Int =
     (this * context.resources.displayMetrics.density + 0.5f).toInt()
 
@@ -68,6 +73,7 @@ constructor(
     private var bindHandle: DisposableHandle? = null
     private var expansionHandle: DisposableHandle? = null
     private var enforceAction: Runnable? = null
+    private var viewsHidden = false
 
     override fun addViews(constraintLayout: ConstraintLayout) {
         val tapCatcher = View(context).apply {
@@ -117,10 +123,14 @@ constructor(
             repeatOnLifecycle(Lifecycle.State.CREATED) {
                 val scope = this
                 scope.launch {
-                    viewModel.keyguardExpansion.collapseSettled.collect {
+                    viewModel.isKeyguardExpanded.collectLatest { expanded ->
+                        if (expanded || !viewsHidden) return@collectLatest
+                        withTimeoutOrNull(RESTORE_TIMEOUT_MS) {
+                            viewModel.keyguardExpansion.collapseSettled.first()
+                        }
                         if (!viewModel.keyguardExpansion.isExpanded.value) {
                             applyCollapsedLp(composeView, viewModel.isLowUdfps.value)
-                            setHiddenViewsVisibility(constraintLayout, View.VISIBLE)
+                            restoreHiddenViews(constraintLayout)
                         }
                     }
                 }
@@ -164,6 +174,7 @@ constructor(
         constraintLayout.findViewById<View>(tapCatcherId)?.visibility =
             if (expanded) View.VISIBLE else View.GONE
         if (expanded) {
+            viewsHidden = true
             setHiddenViewsVisibility(constraintLayout, View.INVISIBLE)
             applyExpandedLp(composeView)
         }
@@ -190,6 +201,12 @@ constructor(
             if (visibility == View.INVISIBLE) it.hideDepthWallpaper()
             else it.updateDepthWallpaperVisibility()
         }
+    }
+
+    private fun restoreHiddenViews(constraintLayout: ConstraintLayout) {
+        if (!viewsHidden) return
+        viewsHidden = false
+        setHiddenViewsVisibility(constraintLayout, View.VISIBLE)
     }
 
     private fun enforceHidden(constraintLayout: ConstraintLayout) {
@@ -302,6 +319,7 @@ constructor(
         expansionHandle = null
         bindHandle?.dispose()
         bindHandle = null
+        restoreHiddenViews(constraintLayout)
         indicationController.setSuppressIndication(false)
         constraintLayout.removeView(chipViewId)
         constraintLayout.removeView(tapCatcherId)
