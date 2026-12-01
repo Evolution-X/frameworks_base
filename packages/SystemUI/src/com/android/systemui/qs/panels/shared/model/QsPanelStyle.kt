@@ -16,7 +16,10 @@ enum class QsPanelStyle(val value: Int) {
     NOTHING(3),
 
     /** The tile looks ported from ResurrectedRemix, picked with [QsStyle]. */
-    REMIX(4);
+    REMIX(4),
+
+    /** The MyUI layout ported from PenguinOS. */
+    MYUI(5);
 
     companion object {
         fun of(value: Int): QsPanelStyle = entries.firstOrNull { it.value == value } ?: DEFAULT
