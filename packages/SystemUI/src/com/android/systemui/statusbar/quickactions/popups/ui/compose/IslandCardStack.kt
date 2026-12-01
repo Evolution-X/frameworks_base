@@ -1,21 +1,16 @@
 /*
- * Copyright (C) 2026 The Android Open Source Project
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright (C) 2026 The PenguinOS Project
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 package com.android.systemui.statusbar.quickactions.popups.ui.compose
 
+import androidx.compose.foundation.ScrollState
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
@@ -27,7 +22,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,11 +44,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -78,8 +67,8 @@ import kotlinx.coroutines.launch
 internal const val ISLAND_STACK_MIN_CARDS = 2
 
 /**
- * Live activities shown as stacked cards: newest kinds on top, the player last, as on ColorOS.
- * Transient system events keep the single card popup; the live updates of apps join the stack.
+ * Live activities shown as stacked cards: newest kinds on top, the player last, as on COS.
+ * Transient system events keep the single-card popup; the live updates of apps join the stack.
  */
 internal fun islandCardStack(
     chips: List<QuickActionChipModel.PopupChip>
@@ -96,9 +85,9 @@ internal fun islandCardStack(
 }
 
 /**
- * Every live activity as its own card under the island. The top card comes out of the island with
- * the popup; the others slide out from under it one after another, and slide back on close. Swipe
- * a card sideways to put that activity away.
+ * Every live activity as its own card under the island. The top card comes out of the island
+ * with the popup; the others slide out from under it one after another, and slide back on close.
+ * Swipe a card sideways to put that activity away.
  */
 @Composable
 internal fun IslandCardStack(
@@ -196,8 +185,9 @@ private fun StackedCard(
 
     var topInStack by remember { mutableFloatStateOf(0f) }
     val swipe = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
     var cardWidth by remember { mutableFloatStateOf(0f) }
-    // Shared by the layer alpha and the window blur behind a glass card, which ignores the layer.
     val cardAlpha = remember {
         {
             val swipeFade = if (cardWidth > 0f) 1f - abs(swipe.value) / cardWidth else 1f
@@ -205,8 +195,6 @@ private fun StackedCard(
         }
     }
     val parentGlassAlpha = LocalIslandGlassAlpha.current
-    val scope = rememberCoroutineScope()
-    val currentOnDismiss by rememberUpdatedState(onDismiss)
 
     AnimatedVisibility(
         visibleState = visibleState,
@@ -225,6 +213,7 @@ private fun StackedCard(
             modifier =
                 Modifier.fillMaxWidth()
                     .padding(bottom = StackGap)
+                    .onSizeChanged { cardWidth = it.width.toFloat() }
                     .graphicsLayer {
                         val f = open.value
                         translationY = -topInStack * (1f - f)
@@ -235,7 +224,6 @@ private fun StackedCard(
                         translationX = swipe.value
                         alpha = cardAlpha()
                     }
-                    .onSizeChanged { cardWidth = it.width.toFloat() }
                     .pointerInput(chip.chipId) {
                         detectHorizontalDragGestures(
                             onDragEnd = {
