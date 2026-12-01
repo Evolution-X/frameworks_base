@@ -152,6 +152,7 @@ sealed interface PopupContentModel {
 data class CallPopupModel(
     val incoming: Boolean,
     val connected: Boolean,
+    val photo: Icon?,
     val onAnswer: (() -> Unit)?,
     val onDecline: (() -> Unit)?,
     val onEnd: (() -> Unit)?,
@@ -159,6 +160,7 @@ data class CallPopupModel(
     val onSpeaker: (() -> Unit)?,
     val muted: Boolean,
     val onMute: (() -> Unit)?,
+    val onOpen: (() -> Unit)?,
 )
 
 /** Model for individual status bar quick action chips. */

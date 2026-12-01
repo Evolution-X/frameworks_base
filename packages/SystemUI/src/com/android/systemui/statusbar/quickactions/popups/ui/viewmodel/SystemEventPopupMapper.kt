@@ -122,6 +122,7 @@ constructor(
             CallPopupModel(
                     incoming = event.callType == "Phone:incoming",
                     connected = event.connected,
+                    photo = event.callerPhoto?.let { Icon.Loaded(it, null) },
                     onAnswer = controls.answer.toSendAction(),
                     onDecline = controls.decline.toSendAction(),
                     onEnd = controls.hangUp.toSendAction(),
@@ -129,6 +130,13 @@ constructor(
                     onSpeaker = controls.speaker.toSendAction(),
                     muted = controls.muted == true,
                     onMute = controls.mute.toSendAction(),
+                    onOpen =
+                        event.sbn.notification.contentIntent.toActivityLaunchAction(
+                            activityStarter,
+                            activityIntentHelper,
+                            lockscreenUserManager,
+                            keyguardStateController,
+                        ),
                 )
                 .takeIf { it.onAnswer != null || it.onDecline != null || it.onEnd != null }
         return QuickActionChipModel.PopupChip(

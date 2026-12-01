@@ -51,6 +51,12 @@
     <string name="dynamic_island_call_speaker">Speaker</string>
     <!-- Dynamic island: button that toggles the microphone during a call [CHAR LIMIT=24] -->
     <string name="dynamic_island_call_mute">Mute</string>
+    <!-- Dynamic island: state of a call that is ringing, on the call card [CHAR LIMIT=24] -->
+    <string name="dynamic_island_call_incoming">Incoming call</string>
+    <!-- Dynamic island: state of a call that is being dialled, on the call card [CHAR LIMIT=24] -->
+    <string name="dynamic_island_call_calling">Calling…</string>
+    <!-- Dynamic island: button that opens the call app [CHAR LIMIT=24] -->
+    <string name="dynamic_island_call_more">Open call</string>
     <!-- Dynamic island: button that opens the app of a live update [CHAR LIMIT=24] -->
     <string name="dynamic_island_event_open">Open</string>
     <!-- Dynamic island: title of the charging event [CHAR LIMIT=24] -->
