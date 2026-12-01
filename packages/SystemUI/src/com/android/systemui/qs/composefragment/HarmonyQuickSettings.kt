@@ -445,6 +445,34 @@ private fun HarmonyDeviceCard(
  * The Harmony panel: the title, the media card next to the network cards, the toggles card with
  * the brightness slider, the cast card and the connected devices.
  */
+/** The top of the Harmony panel: the media card beside Wi-Fi and Bluetooth. */
+@Composable
+internal fun HarmonyHeader(
+    tiles: List<TileViewModel>,
+    mediaViewModelFactory: MediaViewModel.Factory,
+    mediaBehavior: MediaUiBehavior,
+    showMedia: Boolean,
+    modifier: Modifier = Modifier,
+    interactive: Boolean = true,
+) {
+    HarmonyTopRow(
+        tiles = tiles,
+        media =
+            if (showMedia) {
+                {
+                    HarmonyMediaCard(
+                        viewModelFactory = mediaViewModelFactory,
+                        behavior = mediaBehavior,
+                        interactive = interactive,
+                    )
+                }
+            } else {
+                null
+            },
+        modifier = modifier,
+    )
+}
+
 @Composable
 internal fun HarmonyQuickSettingsLayout(
     tiles: List<TileViewModel>,
@@ -454,26 +482,24 @@ internal fun HarmonyQuickSettingsLayout(
     showMedia: Boolean,
     modifier: Modifier = Modifier,
     interactive: Boolean = true,
+    showHeader: Boolean = true,
 ) {
     val cardSpecs = remember(tiles) { harmonyCardSpecs(tiles) }
     val toggles = remember(tiles, cardSpecs) { tiles.filterNot { it.spec.spec in cardSpecs } }
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = spacedBy(HarmonyGap)) {
-        HarmonyTitle()
-        HarmonyTopRow(
-            tiles = tiles,
-            media =
-                if (showMedia) {
-                    {
-                        HarmonyMediaCard(
-                            viewModelFactory = mediaViewModelFactory,
-                            behavior = mediaBehavior,
-                            interactive = interactive,
-                        )
-                    }
-                } else {
-                    null
-                },
-        )
+    Column(
+        modifier = modifier.fillMaxWidth().padding(top = if (showHeader) 0.dp else HarmonyGap),
+        verticalArrangement = spacedBy(HarmonyGap),
+    ) {
+        if (showHeader) {
+            HarmonyTitle()
+            HarmonyHeader(
+                tiles = tiles,
+                mediaViewModelFactory = mediaViewModelFactory,
+                mediaBehavior = mediaBehavior,
+                showMedia = showMedia,
+                interactive = interactive,
+            )
+        }
         HarmonyTogglesCard(tiles = toggles, brightness = brightness)
         HarmonyCastCard(tiles)
         HarmonyConnectedDevices(tiles)

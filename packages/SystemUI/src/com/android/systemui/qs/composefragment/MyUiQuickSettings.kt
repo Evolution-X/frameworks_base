@@ -281,11 +281,11 @@ private fun MyUiTilePage(
 internal val MyUiSliderCorner = 22.dp
 
 /**
- * The MyUI panel: the connectivity card with the volume and brightness sliders on top, the media
- * card, and the rest of the tiles in a grid of four columns.
+ * The top of the MyUI panel: the connectivity card with the volume and brightness sliders, and the
+ * media card under them. The collapsed shade shows the same header.
  */
 @Composable
-internal fun MyUiQuickSettingsLayout(
+internal fun MyUiHeader(
     tiles: List<TileViewModel>,
     brightnessViewModel: BrightnessSliderViewModel,
     audioVolumeInteractor: AudioVolumeInteractor,
@@ -296,8 +296,6 @@ internal fun MyUiQuickSettingsLayout(
     interactive: Boolean = true,
 ) {
     val gap = MyUiGridGap
-    val cardSpecs = MyUiCardSpecs(tiles)
-    val gridTiles = remember(tiles, cardSpecs) { tiles.filterNot { it.spec in cardSpecs } }
     CompositionLocalProvider(LocalMyUiInteractive provides interactive) {
         Column(modifier = modifier.fillMaxWidth(), verticalArrangement = spacedBy(gap)) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -331,7 +329,48 @@ internal fun MyUiQuickSettingsLayout(
                     interactive = interactive,
                 )
             }
-            MyUiTileGrid(tiles = gridTiles, columns = 4, gap = gap)
+        }
+    }
+}
+
+/**
+ * The MyUI panel: the header, and the rest of the tiles in a grid of four columns. With [showHeader] false the header is drawn by the caller, as one that stays on
+ * screen while the panel collapses, and only the tiles under it are drawn here.
+ */
+@Composable
+internal fun MyUiQuickSettingsLayout(
+    tiles: List<TileViewModel>,
+    brightnessViewModel: BrightnessSliderViewModel,
+    audioVolumeInteractor: AudioVolumeInteractor,
+    mediaViewModelFactory: MediaViewModel.Factory,
+    mediaBehavior: MediaUiBehavior,
+    showMedia: Boolean,
+    modifier: Modifier = Modifier,
+    interactive: Boolean = true,
+    showHeader: Boolean = true,
+) {
+    val gap = MyUiGridGap
+    val cardSpecs = MyUiCardSpecs(tiles)
+    val gridTiles = remember(tiles, cardSpecs) { tiles.filterNot { it.spec in cardSpecs } }
+    CompositionLocalProvider(LocalMyUiInteractive provides interactive) {
+        Column(modifier = modifier.fillMaxWidth(), verticalArrangement = spacedBy(gap)) {
+            if (showHeader) {
+                MyUiHeader(
+                    tiles = tiles,
+                    brightnessViewModel = brightnessViewModel,
+                    audioVolumeInteractor = audioVolumeInteractor,
+                    mediaViewModelFactory = mediaViewModelFactory,
+                    mediaBehavior = mediaBehavior,
+                    showMedia = showMedia,
+                    interactive = interactive,
+                )
+            }
+            MyUiTileGrid(
+                tiles = gridTiles,
+                columns = 4,
+                gap = gap,
+                modifier = Modifier.padding(top = if (showHeader) 0.dp else gap),
+            )
         }
     }
 }

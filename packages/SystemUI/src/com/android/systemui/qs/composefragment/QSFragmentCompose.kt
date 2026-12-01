@@ -950,16 +950,67 @@ constructor(
                                 )
                                 .padding(horizontal = qsHorizontalMargin())
                     ) {
-                        QuickQuickSettingsLayout(
-                            brightness = if (viewModel.brightnessInGrid) { {} } else BrightnessSlider,
-                            tiles = Tiles,
-                            media = Media,
-                            mediaInRow = viewModel.qqsMediaInRow,
-                        )
+                        // The MyUI and Harmony panels keep their header on screen while QS
+                        // collapses, so the collapsed shade is the top of the panel.
+                        val headerStyle = styledHeaderStyle()
+                        if (headerStyle != null) {
+                            PanelStyleHeader(headerStyle, title = false)
+                        } else {
+                            QuickQuickSettingsLayout(
+                                brightness =
+                                    if (viewModel.brightnessInGrid) { {} } else BrightnessSlider,
+                                tiles = Tiles,
+                                media = Media,
+                                mediaInRow = viewModel.qqsMediaInRow,
+                            )
+                        }
                     }
                 }
             }
             Spacer(modifier = Modifier.weight(1f))
+        }
+    }
+
+    /** The panel style whose header stays on screen as QS collapses, or null for the others. */
+    @Composable
+    private fun styledHeaderStyle(): QsPanelStyle? =
+        LocalQsPanelStyle.current?.takeIf { it == QsPanelStyle.MYUI || it == QsPanelStyle.HARMONY }
+
+    /**
+     * The top of the MyUI and Harmony panels, the same in the collapsed shade and in the panel. It
+     * is one element of both scenes, so it stays where it is while the rest of the panel fades in
+     * under it. The Harmony title belongs to the panel alone and fades in with it.
+     */
+    @Composable
+    private fun ContentScope.PanelStyleHeader(style: QsPanelStyle, title: Boolean) {
+        val containerViewModel = viewModel.containerViewModel
+        val tiles = containerViewModel.tileGridViewModel.tileViewModels
+        val interactive = viewModel.isQsVisibleAndAnyShadeExpanded
+        Column(Modifier.fillMaxWidth()) {
+            if (title && style == QsPanelStyle.HARMONY) {
+                HarmonyTitle(Modifier.graphicsLayer { alpha = viewModel.expansionState.progress })
+            }
+            Element(PanelStyleHeaderKey, Modifier) {
+                if (style == QsPanelStyle.MYUI) {
+                    MyUiHeader(
+                        tiles = tiles,
+                        brightnessViewModel = containerViewModel.brightnessSliderViewModel,
+                        audioVolumeInteractor = audioVolumeInteractor,
+                        mediaViewModelFactory = viewModel.mediaViewModelFactory,
+                        mediaBehavior = viewModel.qsMediaUiBehavior,
+                        showMedia = viewModel.qsMediaVisible,
+                        interactive = interactive,
+                    )
+                } else {
+                    HarmonyHeader(
+                        tiles = tiles,
+                        mediaViewModelFactory = viewModel.mediaViewModelFactory,
+                        mediaBehavior = viewModel.qsMediaUiBehavior,
+                        showMedia = viewModel.qsMediaVisible,
+                        interactive = interactive,
+                    )
+                }
+            }
         }
     }
 
@@ -998,6 +1049,14 @@ constructor(
                     stringResource(id = R.string.accessibility_quick_settings_collapse)
                 )
         ) {
+            val headerStyle = styledHeaderStyle()
+            if (viewModel.isQsEnabled && headerStyle != null) {
+                Box(
+                    Modifier.padding(top = { qqsPadding }).padding(horizontal = qsHorizontalMargin())
+                ) {
+                    PanelStyleHeader(headerStyle, title = true)
+                }
+            }
             if (viewModel.isQsEnabled) {
                 Element(Elements.QuickSettingsContent, modifier = Modifier.weight(1f)) {
                     // scrollState never changes
@@ -1052,8 +1111,13 @@ constructor(
                         Spacer(
                             modifier =
                                 Modifier.height {
-                                    qqsPadding +
-                                        if (colorOSHeader) 0 else qsExtraPadding.roundToPx()
+                                    // The header of these panels is drawn above the scroller.
+                                    if (headerStyle != null) {
+                                        0
+                                    } else {
+                                        qqsPadding +
+                                            if (colorOSHeader) 0 else qsExtraPadding.roundToPx()
+                                    }
                                 }
                         )
                         val BrightnessSlider: @Composable () -> Unit = {
@@ -1265,6 +1329,7 @@ constructor(
                                 }
                             } else if (LocalQsPanelStyle.current == QsPanelStyle.MYUI) {
                                 MyUiQuickSettingsLayout(
+                                    showHeader = false,
                                     tiles = containerViewModel.tileGridViewModel.tileViewModels,
                                     brightnessViewModel =
                                         containerViewModel.brightnessSliderViewModel,
@@ -1276,6 +1341,7 @@ constructor(
                                 )
                             } else if (LocalQsPanelStyle.current == QsPanelStyle.HARMONY) {
                                 HarmonyQuickSettingsLayout(
+                                    showHeader = false,
                                     tiles = containerViewModel.tileGridViewModel.tileViewModels,
                                     brightness = {
                                         Element(Elements.BrightnessSlider, modifier = modifier) {
@@ -2021,6 +2087,9 @@ fun QuickSettingsLayout(
 
 /** Padding under the content of the Quick Settings scroller. */
 private val ColorOSBottomPadding = 8.dp
+
+/** The header of the MyUI and Harmony panels, which both scenes of the QS layout draw. */
+private val PanelStyleHeaderKey = ElementKey("QuickSettingsPanelStyleHeader")
 
 private object ResIdTags {
     const val quickSettingsPanel = "quick_settings_panel"
