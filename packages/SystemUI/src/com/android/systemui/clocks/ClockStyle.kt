@@ -460,6 +460,14 @@ class ClockStyle @JvmOverloads constructor(
                 clockContainer?.let { container ->
                     val inflated = LayoutInflater.from(context)
                         .inflate(CLOCK_LAYOUTS[clockStyle], container, false)
+                    // The first style is inflated through the ViewStub, which hands the view the
+                    // stub's layout params. Do the same here, so a style does not size itself
+                    // from its own root attributes (match_parent height, margins) only after the
+                    // style was switched.
+                    inflated.layoutParams = ViewGroup.MarginLayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    )
                     currentClockView = inflated
                     container.addView(inflated)
                 }
