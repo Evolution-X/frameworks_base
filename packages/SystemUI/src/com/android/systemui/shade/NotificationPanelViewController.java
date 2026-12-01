@@ -578,6 +578,7 @@ public final class NotificationPanelViewController implements
     private int mOrientation = -1;
     private int mHeaderImageHeight;
     private int mBottomFadeHeight;
+    private int mAppliedBottomFade = -1;
     private int mHeaderImageShadow;
     private float mShadeHeaderExpansion;
     private Drawable mCurrentBackground;
@@ -4771,23 +4772,28 @@ public final class NotificationPanelViewController implements
             config.orientation != Configuration.ORIENTATION_LANDSCAPE &&
             mCurrentBackground != null && mQsHeaderImageView.getDrawable() != null) {
 
-            if (mQsHeaderLayout.getVisibility() != View.VISIBLE) {
-                int headerImageHeight = (int) TypedValue.applyDimension(
-                        TypedValue.COMPLEX_UNIT_DIP,
-                        mHeaderImageHeight,
-                        mView.getResources().getDisplayMetrics());
-
-                ViewGroup.LayoutParams params = mQsHeaderLayout.getLayoutParams();
+            // The image can arrive before the height setting is read, so size the layout
+            // every time instead of only when it first becomes visible.
+            int headerImageHeight = (int) TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_DIP,
+                    mHeaderImageHeight,
+                    mView.getResources().getDisplayMetrics());
+            ViewGroup.LayoutParams params = mQsHeaderLayout.getLayoutParams();
+            if (params.height != headerImageHeight) {
                 params.height = headerImageHeight;
                 mQsHeaderLayout.setLayoutParams(params);
+            }
 
-                mQsHeaderLayout.setFadeSizes(0, 0,
-                        (int) TypedValue.applyDimension(
-                                TypedValue.COMPLEX_UNIT_DIP,
-                                mBottomFadeHeight,
-                                mView.getResources().getDisplayMetrics()),
-                        0);
+            int bottomFade = (int) TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_DIP,
+                    mBottomFadeHeight,
+                    mView.getResources().getDisplayMetrics());
+            if (bottomFade != mAppliedBottomFade) {
+                mAppliedBottomFade = bottomFade;
+                mQsHeaderLayout.setFadeSizes(0, 0, bottomFade, 0);
+            }
 
+            if (mQsHeaderLayout.getVisibility() != View.VISIBLE) {
                 mQsHeaderLayout.setVisibility(View.VISIBLE);
             }
             if (mShadeHeaderExpansion != shadeHeaderExpansion) {
