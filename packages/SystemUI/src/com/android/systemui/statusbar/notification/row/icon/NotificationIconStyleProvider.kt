@@ -60,7 +60,7 @@ interface NotificationIconStyleProvider {
 abstract class NotificationIconStyleProviderBase : NotificationIconStyleProvider {
     override fun shouldShowAppIcon(notification: StatusBarNotification, context: Context): Boolean {
         // Liquid Glass shows the app icon, like iOS, even when the app asks for its small icon.
-        val glass = LiquidGlass.isOnShade(context)
+        val glass = LiquidGlass.isEnabled(context)
         return (glass || !prefersSmallIcon(notification.notification)) &&
             packageHasAppIcon(notification, context)
     }

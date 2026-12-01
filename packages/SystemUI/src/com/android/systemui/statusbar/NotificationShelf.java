@@ -150,7 +150,7 @@ public class NotificationShelf extends ActivatableNotificationView {
     private void updateResources() {
         Resources res = getResources();
         mStatusBarHeight = SystemBarUtils.getStatusBarHeight(mContext);
-        LiquidGlass.isOnShade(mContext);
+        LiquidGlass.isEnabled(mContext);
         mPaddingBetweenElements = LiquidGlass.notificationGap(res,
                 res.getDimensionPixelSize(R.dimen.notification_divider_height));
         mMaxIconsOnLockscreen = res.getInteger(R.integer.max_notif_icons_on_lockscreen);
@@ -580,7 +580,7 @@ public class NotificationShelf extends ActivatableNotificationView {
         setVisibility(isHidden ? View.INVISIBLE : View.VISIBLE);
         // The lock screen pill is glass over the wallpaper, so its icons stay white there.
         mShelfIcons.setForcedOverrideIconColor(
-                mAmbientState.isOnKeyguard() && LiquidGlass.isOnShade(getContext())
+                mAmbientState.isOnKeyguard() && LiquidGlass.isEnabled(getContext())
                         ? Color.WHITE : 0);
         mShelfIcons.calculateIconXTranslations();
         mShelfIcons.applyIconStates();

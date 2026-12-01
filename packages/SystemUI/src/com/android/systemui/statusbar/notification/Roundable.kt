@@ -344,7 +344,7 @@ constructor(internal val targetView: View, private val roundable: Roundable, max
 
     private val fullyRounded: Boolean
         get() =
-            targetView is ExpandableNotificationRow && LiquidGlass.isOnShade(targetView.context)
+            targetView is ExpandableNotificationRow && LiquidGlass.isEnabled(targetView.context)
 
     private val effectiveTop: Float
         get() = if (fullyRounded) 1f else topRoundness
