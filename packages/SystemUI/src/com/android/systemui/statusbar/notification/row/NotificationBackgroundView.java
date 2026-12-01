@@ -45,6 +45,7 @@ import com.android.internal.util.ContrastColorUtil;
 import com.android.systemui.Dumpable;
 import com.android.systemui.common.shared.colors.SurfaceEffectColors;
 import com.android.systemui.qs.shared.style.LiquidGlass;
+import com.android.systemui.qs.shared.style.LiquidGlassShade;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.notification.shared.NotificationAddXOnHoverToDismiss;
 import com.android.systemui.util.Assert;
@@ -211,7 +212,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
 
     /** Strokes the Liquid Glass rim around a card. Not drawn on a card with a ColorOS material. */
     private void drawGlassRim(Canvas canvas, @Nullable Rect bounds) {
-        if (bounds == null || bounds.isEmpty() || !LiquidGlass.isOnShade(getContext())
+        if (bounds == null || bounds.isEmpty() || !LiquidGlass.isEnabled(getContext())
                 || (mCosMaterial != 0 && mBackgroundBlurDrawable != null)) {
             return;
         }
@@ -226,7 +227,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
      * shade colors are never touched, those stay with ShadeColors and shade_color_style.
      */
     private int surfaceFor(int tintColor) {
-        if (tintColor != mNormalColor || !LiquidGlass.isOnShade(getContext())) return tintColor;
+        if (tintColor != mNormalColor || !LiquidGlass.isEnabled(getContext())) return tintColor;
         // The ColorOS material frosts the card itself, so the fill stays clear. The light card
         // material is too bright for the dark text, it gets a light frost under it.
         if (mCosMaterial != 0) {
@@ -270,7 +271,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
     private void updateCosMaterial() {
         mCosMaterial = 0;
         if (mBackgroundBlurDrawable == null) return;
-        if (LiquidGlass.isCosStyle(getContext())) {
+        if (LiquidGlassShade.isCosStyle(getContext())) {
             final boolean dark = (getResources().getConfiguration().uiMode
                     & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
             if (mHeadsUpGlass) {
@@ -286,7 +287,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
         final int blurRadius;
         if (mCosMaterial != 0 && mHeadsUpGlass) {
             blurRadius = Math.round(COS_HEADS_UP_BLUR_DP * density);
-        } else if (mCosMaterial != 0 && LiquidGlass.isOnShade(getContext())) {
+        } else if (mCosMaterial != 0 && LiquidGlass.isEnabled(getContext())) {
             blurRadius = Math.round(COS_CARD_BLUR_DP * density);
         } else {
             blurRadius = getResources().getDimensionPixelSize(

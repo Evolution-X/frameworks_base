@@ -70,7 +70,6 @@ import androidx.compose.ui.unit.toSize
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.cos.CosFeature
-import com.android.systemui.cos.CosFeatures
 import com.android.systemui.cos.rememberCosFeature
 import com.android.systemui.res.R
 import kotlin.math.abs
@@ -84,10 +83,7 @@ object LiquidGlass {
     private const val STYLE_SETTING = "liquid_glass_style"
     private const val DUAL_TONE_SETTING = "liquid_glass_dual_tone"
 
-    private const val QS_PANEL_STYLE_COLOROS = 2
-
     private var state: State<Boolean>? = null
-    private var colorOsPanelState: State<Boolean>? = null
     private var cosState: State<Boolean>? = null
     private var dualToneState: State<Boolean>? = null
 
@@ -150,39 +146,6 @@ object LiquidGlass {
                     }
             }
 
-    /**
-     * Whether the ColorOS QS panel is picked. It no longer gates Liquid Glass, the global switch
-     * decides that. It only picks the ColorOS card material, and keeps the dual tone shade off.
-     */
-    fun colorOsPanel(context: Context): State<Boolean> =
-        colorOsPanelState
-            ?: synchronized(this) {
-                colorOsPanelState
-                    ?: run {
-                        val resolver = context.applicationContext.contentResolver
-                        val read = {
-                            Settings.System.getIntForUser(
-                                resolver,
-                                Settings.System.QS_PANEL_STYLE,
-                                0,
-                                UserHandle.USER_CURRENT,
-                            ) == QS_PANEL_STYLE_COLOROS
-                        }
-                        val value = mutableStateOf(read())
-                        resolver.registerContentObserver(
-                            Settings.System.getUriFor(Settings.System.QS_PANEL_STYLE),
-                            false,
-                            object : ContentObserver(Handler(Looper.getMainLooper())) {
-                                override fun onChange(selfChange: Boolean) {
-                                    value.value = read()
-                                }
-                            },
-                            UserHandle.USER_ALL,
-                        )
-                        value.also { colorOsPanelState = it }
-                    }
-            }
-
     fun enabled(context: Context): State<Boolean> =
         state
             ?: synchronized(this) {
@@ -212,40 +175,15 @@ object LiquidGlass {
     @JvmStatic fun isEnabled(context: Context): Boolean = enabled(context).value
 
     /**
-     * Whether the shade and its notifications draw Liquid Glass: the global switch alone, under
-     * the ColorOS panel too. This only decides the glass surfaces. The shade colors always come
-     * from ShadeColors and its shade_color_style, which Liquid Glass does not replace.
-     */
-    @JvmStatic fun isOnShade(context: Context): Boolean = enabled(context).value
-
-    /**
-     * Whether the shade's header and empty-shade text are white in the light theme too. PenguinOS
-     * does that because its glass shade is always dark. Here the shade colors stay with
-     * ShadeColors, so the light shade is light and its text follows the theme.
+     * Whether the shade's header and empty-shade text are white in the light theme too:
+     * iOS and ColorOS both draw them white over their glass.
      */
     @JvmStatic
-    @Suppress("UNUSED_PARAMETER")
-    fun whiteShadeContent(context: Context): Boolean = false
+    fun whiteShadeContent(context: Context): Boolean = isEnabled(context)
 
-    /**
-     * Whether the shade cards take the ColorOS glass: Liquid Glass on the shade, with the Shade
-     * part of the COS experience, which CosFeatures defaults from the ColorOS Liquid Glass style
-     * and the ColorOS panel.
-     */
-    @JvmStatic
-    fun isCosStyle(context: Context): Boolean =
-        isOnShade(context) && CosFeatures.isOn(context, CosFeature.Shade)
-
-    /** Dual tone shade: Liquid Glass on the shade, the switch on, off under the ColorOS panel. */
-    @JvmStatic
-    fun isDualToneShade(context: Context): Boolean =
-        isOnShade(context) && dualTone(context).value && !colorOsPanel(context).value
-
-    /** Needs [isOnShade] to have been called once with a context, which starts the observers. */
     @JvmStatic
     fun notificationGap(res: Resources, default: Int): Int =
-        if (state?.value == true)
-            (NOTIFICATION_GAP_DP * res.displayMetrics.density).roundToInt()
+        if (state?.value == true) (NOTIFICATION_GAP_DP * res.displayMetrics.density).roundToInt()
         else default
 
     private const val NOTIFICATION_GAP_DP = 8
@@ -887,18 +825,11 @@ fun Modifier.glassRim(shape: Shape, strength: Float = 1f): Modifier =
         else -> glassBlurRegion(shape).liquidGlassRim(shape, strength)
     }
 
-/** [liquidGlassEnabled] for the shade and its QS surfaces, the ColorOS panel included. */
-@Composable fun liquidGlassOnShade(): Boolean = liquidGlassEnabled()
-
 @Composable
 fun liquidGlassCosStyle(): Boolean {
     val context = LocalContext.current
     return remember(context) { LiquidGlass.cosStyle(context) }.value
 }
-
-/** [LiquidGlass.isCosStyle] for composables: the Shade part of the COS experience. */
-@Composable
-fun liquidGlassCosShade(): Boolean = rememberCosFeature(CosFeature.Shade)
 
 val LocalGlassBlurAllowed = compositionLocalOf<() -> Boolean> { { true } }
 
@@ -911,7 +842,7 @@ fun Modifier.glassBlurRegion(shape: Shape, material: Int = 0): Modifier {
     val view = LocalView.current
     val drawable = remember(view) { arrayOfNulls<BackgroundBlurDrawable>(1) }
     LiquidGlassTune.generation.value
-    val cosShade = liquidGlassCosShade()
+    val cosShade = rememberCosFeature(CosFeature.Shade)
     val panelBlur = LiquidGlassTune.f("cos_panel_blur", 62.0f)
     val radius =
         if (material >= 5) panelBlur.toInt()

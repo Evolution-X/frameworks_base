@@ -105,7 +105,7 @@ public class StackScrollAlgorithm {
 
     private void updateResources(Context context) {
         Resources res = context.getResources();
-        LiquidGlass.isOnShade(context);
+        LiquidGlass.isEnabled(context);
         mPaddingBetweenElements = LiquidGlass.notificationGap(res,
                 res.getDimensionPixelSize(R.dimen.notification_divider_height));
         mCollapsedSize = res.getDimensionPixelSize(R.dimen.notification_min_height);
