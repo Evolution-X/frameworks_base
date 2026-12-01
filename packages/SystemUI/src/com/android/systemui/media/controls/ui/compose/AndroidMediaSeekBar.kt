@@ -49,7 +49,7 @@ private val CANCELLED_DRAG = Offset(0f, Float.MAX_VALUE)
 
 @Composable
 @SuppressLint("ClickableViewAccessibility")
-internal fun AndroidMediaSeekBar(
+fun AndroidMediaSeekBar(
     progress: Float,
     durationMs: Long,
     onScrubChange: (Float) -> Unit,
