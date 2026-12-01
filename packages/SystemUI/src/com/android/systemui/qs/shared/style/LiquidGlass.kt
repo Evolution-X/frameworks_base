@@ -69,8 +69,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.systemui.common.shared.model.Icon
-import com.android.systemui.cos.CosShade
-import com.android.systemui.cos.rememberCosShade
+import com.android.systemui.cos.CosFeature
+import com.android.systemui.cos.CosFeatures
+import com.android.systemui.cos.rememberCosFeature
 import com.android.systemui.res.R
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -228,16 +229,12 @@ object LiquidGlass {
 
     /**
      * Whether the shade cards take the ColorOS glass: Liquid Glass on the shade, with the Shade
-     * part of the COS experience. Until that part or the master switch is set it follows the ColorOS
-     * Liquid Glass style and the ColorOS panel, as before.
+     * part of the COS experience, which CosFeatures defaults from the ColorOS Liquid Glass style
+     * and the ColorOS panel.
      */
     @JvmStatic
     fun isCosStyle(context: Context): Boolean =
-        isOnShade(context) && CosShade.isOn(context, cosShadeFallback(context))
-
-    /** What the Shade part is when nothing has set it: the ColorOS style or the ColorOS panel. */
-    private fun cosShadeFallback(context: Context): Boolean =
-        cosStyle(context).value || colorOsPanel(context).value
+        isOnShade(context) && CosFeatures.isOn(context, CosFeature.Shade)
 
     /** Dual tone shade: Liquid Glass on the shade, the switch on, off under the ColorOS panel. */
     @JvmStatic
@@ -901,12 +898,7 @@ fun liquidGlassCosStyle(): Boolean {
 
 /** [LiquidGlass.isCosStyle] for composables: the Shade part of the COS experience. */
 @Composable
-fun liquidGlassCosShade(): Boolean {
-    val context = LocalContext.current
-    val style = remember(context) { LiquidGlass.cosStyle(context) }.value
-    val panel = remember(context) { LiquidGlass.colorOsPanel(context) }.value
-    return rememberCosShade(style || panel)
-}
+fun liquidGlassCosShade(): Boolean = rememberCosFeature(CosFeature.Shade)
 
 val LocalGlassBlurAllowed = compositionLocalOf<() -> Boolean> { { true } }
 
