@@ -95,9 +95,9 @@ import com.android.systemui.res.R
 import kotlin.math.PI
 import kotlin.math.sin
 
-private val PageGap = 12.dp
+internal val PageGap = 12.dp
 
-private val LocalMediaCardInteractive = compositionLocalOf { true }
+internal val LocalMediaCardInteractive = compositionLocalOf { true }
 
 @Composable
 private fun mediaWavePhase(animated: Boolean, durationMillis: Int, label: String): State<Float> {
@@ -117,7 +117,7 @@ private fun mediaWavePhase(animated: Boolean, durationMillis: Int, label: String
 }
 
 @Composable
-private fun Artwork(artwork: CommonIcon?, modifier: Modifier) {
+internal fun Artwork(artwork: CommonIcon?, modifier: Modifier) {
     when (artwork) {
         is CommonIcon.Loaded ->
             Image(
@@ -138,7 +138,7 @@ private fun Artwork(artwork: CommonIcon?, modifier: Modifier) {
 }
 
 @Composable
-private fun MediaCardContainer(
+internal fun MediaCardContainer(
     card: MediaCardViewModel,
     shape: Shape,
     content: @Composable () -> Unit,
@@ -160,15 +160,15 @@ private fun MediaCardContainer(
 }
 
 @Composable
-private fun MediaControl(
+internal fun MediaControl(
     action: MediaSecondaryActionViewModel,
     size: Dp = MyUiControlSize,
     tint: Color? = null,
     iconRes: Int? = null,
 ) {
     val model = action as? MediaSecondaryActionViewModel.Action ?: return
-    // The MyUI card is always dark, so the controls are white.
-    val controlTint = Color.White
+    // The caller gives the tint on a card that is always dark; otherwise follow the theme.
+    val controlTint = MaterialTheme.colorScheme.onSurface
     val interactive = LocalMediaCardInteractive.current
     Box(
         modifier =
@@ -198,7 +198,7 @@ private fun MediaControl(
     }
 }
 
-private fun playPauseIcon(state: MediaSessionState) =
+internal fun playPauseIcon(state: MediaSessionState) =
     if (state == MediaSessionState.Playing) {
         R.drawable.ic_coloros_media_pause
     } else {
@@ -206,7 +206,7 @@ private fun playPauseIcon(state: MediaSessionState) =
     }
 
 private val MyUiMediaCorner = 32.dp
-private val MyUiControlSize = 36.dp
+internal val MyUiControlSize = 36.dp
 internal val MyUiMinHeight = 100.dp
 
 @Composable
@@ -337,7 +337,7 @@ private fun myUiControls(
 }
 
 @Composable
-private fun OutputChip(chip: MediaDeviceChipViewModel, background: Color, foreground: Color) {
+internal fun OutputChip(chip: MediaDeviceChipViewModel, background: Color, foreground: Color) {
     val expandable = remember { Expandable() }
     val interactive = LocalMediaCardInteractive.current
     Expandable(
