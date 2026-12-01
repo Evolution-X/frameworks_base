@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-package com.android.systemui.qs.panels.ui.compose.infinitegrid
+package com.android.systemui.cos
 
 import android.graphics.RuntimeShader
 import androidx.compose.animation.core.Animatable
@@ -27,11 +27,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.launch
 
-/**
- * How the ColorOS press light looks: the radius it grows from and to, its height above the glass
- * and how strong it is.
- */
-internal class ColorOSSpotLightParams(
+internal class CosSpotLightParams(
     val intensity: Float,
     val startRadius: Float,
     val endRadius: Float,
@@ -42,19 +38,14 @@ internal class ColorOSSpotLightParams(
     val blend: BlendMode = BlendMode.Overlay,
 )
 
-internal val ColorOSSpotLightSmall = ColorOSSpotLightParams(1f, 100f, 400f, 200f, 0.4f, 0.4f, 0.08f)
+internal val CosSpotLightSmall = CosSpotLightParams(1f, 100f, 400f, 200f, 0.4f, 0.4f, 0.08f)
 
-internal val ColorOSSpotLightMedium = ColorOSSpotLightParams(0.3f, 100f, 500f, 200f, 0.4f, 0.4f, 0.08f)
+internal val CosSpotLightMedium = CosSpotLightParams(0.3f, 100f, 500f, 200f, 0.4f, 0.4f, 0.08f)
 
-/**
- * Draws a soft light over the element while a finger that went down on it is held, following the
- * finger and fading out on release, like the ColorOS tiles. It only watches the pointers, so the
- * element still gets every event, and it is clipped to [shape].
- */
 @Composable
-internal fun Modifier.colorOSSpotLight(
+internal fun Modifier.cosSpotLight(
     shape: Shape,
-    params: ColorOSSpotLightParams = ColorOSSpotLightSmall,
+    params: CosSpotLightParams = CosSpotLightSmall,
 ): Modifier {
     val shader = remember { lazy(LazyThreadSafetyMode.NONE) { RuntimeShader(SPOT_LIGHT_SHADER) } }
     val progress = remember { Animatable(0f) }
@@ -71,7 +62,7 @@ internal fun Modifier.colorOSSpotLight(
                         y.snapTo(down.position.y)
                     }
                     fading = false
-                    progress.animateTo(1f, colorOSSpring(0f, 0.15f))
+                    progress.animateTo(1f, cosSpring(0f, 0.15f))
                 }
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -79,15 +70,15 @@ internal fun Modifier.colorOSSpotLight(
                     if (!change.pressed) break
                     val to = change.position
                     scope.launch {
-                        x.animateTo(to.x.coerceIn(0f, size.width.toFloat()), colorOSSpring(0.15f, 0.35f))
+                        x.animateTo(to.x.coerceIn(0f, size.width.toFloat()), cosSpring(0.15f, 0.35f))
                     }
                     scope.launch {
-                        y.animateTo(to.y.coerceIn(0f, size.height.toFloat()), colorOSSpring(0.15f, 0.35f))
+                        y.animateTo(to.y.coerceIn(0f, size.height.toFloat()), cosSpring(0.15f, 0.35f))
                     }
                 }
                 scope.launch {
                     fading = true
-                    progress.animateTo(0f, colorOSSpring(0f, 0.4f))
+                    progress.animateTo(0f, cosSpring(0f, 0.4f))
                     fading = false
                 }
             }

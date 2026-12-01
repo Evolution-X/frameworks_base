@@ -96,6 +96,9 @@ import com.android.systemui.animation.Expandable
 import com.android.systemui.brightness.domain.model.GammaBrightness
 import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
 import com.android.systemui.brightness.ui.viewmodel.Drag
+import com.android.systemui.cos.cosPress
+import com.android.systemui.cos.cosSpring
+import com.android.systemui.cos.cosStretch
 import com.android.systemui.qs.footer.ui.compose.rememberSystemSettingEnabled
 import com.android.systemui.shade.QsHeaderImageTint
 import com.android.systemui.qs.panels.ui.compose.GridLayout
@@ -117,8 +120,6 @@ import com.android.systemui.qs.panels.ui.compose.infinitegrid.InfiniteGridLayout
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSGridRows
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSTileSize
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.colorOSIconRowGap
-import com.android.systemui.qs.panels.ui.compose.infinitegrid.colorOSPress
-import com.android.systemui.qs.panels.ui.compose.infinitegrid.colorOSSpring
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberQSTileLabelHide
 import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
 import com.android.systemui.qs.shared.ui.QuickSettings
@@ -528,7 +529,7 @@ private fun ColorOSMyDevices(
         modifier =
             modifier
                 .height(height)
-                .colorOSPress(pressSource)
+                .cosPress(pressSource)
                 .glassSurface(glass, shape)
                 .clickable(
                     interactionSource = pressSource,
@@ -634,7 +635,7 @@ private fun ColorOSVerticalSlider(
     Box(
         modifier =
             modifier
-                .colorOSStretch()
+                .cosStretch()
                 .glassSurface(glass, shape)
                 .semantics { contentDescription = label }
                 .pointerInput(Unit) {
@@ -867,7 +868,7 @@ private fun ColorOSRingerSwitch(
     val bubbleColor by
         animateColorAsState(
             if (glass.dark) ColorOSActiveFill else colorOSRingerLightBubble(modes[selected].mode),
-            colorOSSpring(0f, 0.3f),
+            cosSpring(0f, 0.3f),
             label = "colorOSRingerBubbleColor",
         )
 
@@ -884,7 +885,7 @@ private fun ColorOSRingerSwitch(
         val indicatorX by
             animateFloatAsState(
                 selected * segmentPx + (segmentPx - bubblePx) / 2f + nudge,
-                colorOSSpring(0.25f, 0.3f),
+                cosSpring(0.25f, 0.3f),
                 label = "colorOSRingerIndicator",
             )
         // requiredSize: the slot can be a little narrower than the bubble on small screens, and
@@ -899,7 +900,7 @@ private fun ColorOSRingerSwitch(
                 val shift by
                     animateFloatAsState(
                         nudge,
-                        colorOSSpring(0f, 0.35f),
+                        cosSpring(0f, 0.35f),
                         label = "colorOSRingerNudge",
                     )
                 ColorOSRingerButton(
@@ -931,7 +932,7 @@ private fun ColorOSRingerButton(
     val scale by
         animateFloatAsState(
             if (selected) 1.2f else 1f,
-            colorOSSpring(0f, 0.25f),
+            cosSpring(0f, 0.25f),
             label = "colorOSRingerScale",
         )
     val color by
@@ -941,7 +942,7 @@ private fun ColorOSRingerButton(
                 glass.dark -> ColorOSRingerRed
                 else -> Color.White
             },
-            colorOSSpring(0f, 0.3f),
+            cosSpring(0f, 0.3f),
             label = "colorOSRingerColor",
         )
     val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(mode.animation))
@@ -962,10 +963,10 @@ private fun ColorOSRingerButton(
     Box(
         modifier =
             modifier
-                .colorOSPress(
+                .cosPress(
                     pressSource,
-                    press = colorOSSpring(0.18f, 0.13f),
-                    release = colorOSSpring(0.62f, 0.35f),
+                    press = cosSpring(0.18f, 0.13f),
+                    release = cosSpring(0.62f, 0.35f),
                 )
                 .semantics { contentDescription = mode.label }
                 .pointerInput(mode.mode) {
@@ -1130,7 +1131,7 @@ private fun ColorOSHeaderButton(
                         b.bottom.roundToInt(),
                     )
                 }
-                .colorOSPress(pressSource)
+                .cosPress(pressSource)
                 .semantics {
                     role = Role.Button
                     contentDescription = description

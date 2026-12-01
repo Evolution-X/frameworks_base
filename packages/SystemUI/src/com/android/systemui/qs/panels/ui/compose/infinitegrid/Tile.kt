@@ -113,6 +113,9 @@ import com.android.systemui.animation.Expandable
 import com.android.systemui.animation.TransitionAnimator.Companion.dynamicTargetResolutionEnabled
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.compose.modifiers.sysuiResTag
+import com.android.systemui.cos.CosSpotLightMedium
+import com.android.systemui.cos.cosPress
+import com.android.systemui.cos.cosSpotLight
 import com.android.systemui.gradient.brush
 import com.android.systemui.gradient.rememberGradient
 import com.android.systemui.haptics.msdl.qs.TileHapticsViewModel
@@ -420,7 +423,7 @@ fun ContentScope.Tile(
                     modifier
                         .then(
                             if (colorOSStyle && !classicStyle) {
-                                Modifier.colorOSPress(interactionSource)
+                                Modifier.cosPress(interactionSource)
                             } else {
                                 Modifier
                             }
@@ -441,7 +444,7 @@ fun ContentScope.Tile(
                         )
                         .then(
                             if (colorOSStyle && !classicStyle) {
-                                Modifier.colorOSSpotLight(tileShape, ColorOSSpotLightMedium)
+                                Modifier.cosSpotLight(tileShape, CosSpotLightMedium)
                             } else {
                                 Modifier
                             }
@@ -476,7 +479,7 @@ fun ContentScope.Tile(
                                 currentBounceableInfo.nextTile,
                                 orientation = Orientation.Horizontal,
                                 bounceEnd = currentBounceableInfo.bounceEnd,
-                                // ColorOS presses with colorOSPress instead of the width bounce.
+                                // ColorOS presses with cosPress instead of the width bounce.
                                 interactionSource = interactionSource.takeIf { !colorOSStyle },
                             )
                         },

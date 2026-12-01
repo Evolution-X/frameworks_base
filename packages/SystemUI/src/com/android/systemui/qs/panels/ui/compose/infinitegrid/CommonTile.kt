@@ -134,6 +134,9 @@ import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.common.ui.compose.Icon
 import com.android.systemui.common.ui.compose.load
 import com.android.systemui.compose.modifiers.sysuiResTag
+import com.android.systemui.cos.CosSpotLightSmall
+import com.android.systemui.cos.cosPress
+import com.android.systemui.cos.cosSpotLight
 import com.android.systemui.flags.DesktopSizing
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.SideIconHeight
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.SideIconWidth
@@ -274,7 +277,7 @@ fun ClassicTileContent(
                 .widthIn(max = iconBoxSize)
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .colorOSPress(pressSource)
+                .let { if (pressSource != null) it.cosPress(pressSource) else it }
                 .then(
                     if (onGlass) {
                         Modifier.clip(iconShape)
@@ -309,7 +312,7 @@ fun ClassicTileContent(
                 }
                 .then(
                     if (rim != null && !isNoBackground) {
-                        Modifier.colorOSSpotLight(iconShape, ColorOSSpotLightSmall)
+                        Modifier.cosSpotLight(iconShape, CosSpotLightSmall)
                     } else {
                         Modifier
                     }
