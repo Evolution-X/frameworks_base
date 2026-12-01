@@ -145,7 +145,10 @@ import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalNothingQsStyl
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.NothingQsColors
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberNothingQSColumns
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberNothingQSMaxContentWidth
+import com.android.systemui.qs.shared.style.LiquidGlassBrightness
 import com.android.systemui.qs.shared.style.LiquidGlassControl
+import com.android.systemui.qs.shared.style.iosGlass
+import com.android.systemui.qs.shared.style.liquidGlassIosSliders
 import com.android.systemui.qs.shared.style.liquidGlassOn
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.gradient.GradientColors
@@ -232,7 +235,11 @@ fun BrightnessSlider(
         } else if (!useGlass) {
             SystemUISliderColors.Defaults
         } else {
-            SystemUISliderColors.Defaults.copy(inactiveTrackColor = LiquidGlassControl)
+            if (liquidGlassIosSliders) {
+                SystemUISliderColors.Defaults.iosGlass(LiquidGlassBrightness)
+            } else {
+                SystemUISliderColors.Defaults.copy(inactiveTrackColor = LiquidGlassControl)
+            }
         }
     val colors =
         if (gradientColors != null) {
@@ -587,7 +594,11 @@ private fun VolumeSlider(
         } else if (!useGlass) {
             SystemUISliderColors.Defaults
         } else {
-            SystemUISliderColors.Defaults.copy(inactiveTrackColor = LiquidGlassControl)
+            if (liquidGlassIosSliders) {
+                SystemUISliderColors.Defaults.iosGlass(LiquidGlassBrightness)
+            } else {
+                SystemUISliderColors.Defaults.copy(inactiveTrackColor = LiquidGlassControl)
+            }
         }
     val colors =
         if (gradientColors != null) {
@@ -1213,9 +1224,10 @@ private fun drawAutoBrightnessButton(
             if (autoMode) gradientColors?.brush(mirrored = isRtl) else null
         }
     // Liquid Glass: the glass control of the slider it sits beside, with the Monet colors kept.
+    val iosGlass = glass && liquidGlassIosSliders
     val backgroundColor by animateColorAsState(
         targetValue = if (autoMode) {
-            MaterialTheme.colorScheme.primary
+            if (iosGlass) Color.White else MaterialTheme.colorScheme.primary
         } else {
             if (glass) LiquidGlassControl
             else LocalAndroidColorScheme.current.surfaceEffect1
@@ -1223,9 +1235,9 @@ private fun drawAutoBrightnessButton(
     )
     val iconTint by animateColorAsState(
         targetValue = if (autoMode) {
-            MaterialTheme.colorScheme.onPrimary
+            if (iosGlass) Color.Black else MaterialTheme.colorScheme.onPrimary
         } else {
-            MaterialTheme.colorScheme.onSurface
+            if (iosGlass) Color.White else MaterialTheme.colorScheme.onSurface
         }
     )
     val painterRes = if (autoMode) {
