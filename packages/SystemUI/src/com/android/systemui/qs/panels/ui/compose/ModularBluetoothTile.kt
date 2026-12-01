@@ -46,7 +46,6 @@ import com.android.settingslib.Utils
 import com.android.systemui.bluetooth.connecteddevices.BluetoothDeviceCategory
 import com.android.systemui.bluetooth.connecteddevices.ConnectedBluetoothDevice
 import com.android.systemui.common.shared.model.Icon
-import com.android.systemui.qs.panels.ui.compose.infinitegrid.SmallTileContent
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.TileColors
 import com.android.systemui.res.R
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -105,7 +104,10 @@ internal fun ModularBluetoothTileContent(
                                 else Modifier
                             ),
                 ) {
-                    SmallTileContent(
+                    ModularTileIcon(
+                        // The icon of the device stays while there is one.
+                        spec = BLUETOOTH_TILE_SPEC.takeIf { deviceIcon == null },
+                        active = isActive,
                         iconProvider =
                             if (deviceIcon != null) ({ Icon.Resource(deviceIcon, null) })
                             else iconProvider,

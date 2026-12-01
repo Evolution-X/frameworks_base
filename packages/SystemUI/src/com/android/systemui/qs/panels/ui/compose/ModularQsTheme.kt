@@ -106,6 +106,8 @@ data class ModularQsLook(
     @DrawableRes val volumeMutedIcon: Int? = null,
     /** Whether tiles and sliders press, stretch and light up under the finger as on ColorOS. */
     val cosTouch: Boolean = false,
+    /** Whether the icons of the tiles play the clips of ColorOS when they are toggled. */
+    val tileClips: Boolean = false,
     /** Whether the media card is a plain surface with the album art in its corner. */
     val mediaThumbnail: Boolean = false,
 ) {
@@ -138,6 +140,7 @@ private val ColorOsLook =
         volumeIcon = R.drawable.ic_coloros_volume,
         volumeMutedIcon = R.drawable.ic_coloros_volume_mute,
         cosTouch = true,
+        tileClips = true,
     )
 
 private val MyUiLook =

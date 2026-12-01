@@ -312,7 +312,9 @@ fun ContentScope.AxTile(
                                     )
                                 }
                             } else if (isOneByOne) {
-                                SmallTileContent(
+                                ModularTileIcon(
+                                    spec = tile.spec.spec,
+                                    active = uiState.visualState == STATE_ACTIVE,
                                     iconProvider = iconProvider,
                                     color = colors.icon,
                                     size = { compactIconSize },
@@ -333,7 +335,9 @@ fun ContentScope.AxTile(
                                             .background(animatedChipColor, CircleShape),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    SmallTileContent(
+                                    ModularTileIcon(
+                                        spec = tile.spec.spec,
+                                        active = uiState.visualState == STATE_ACTIVE,
                                         iconProvider = iconProvider,
                                         color = colors.icon,
                                         size = { compactIconSize },
@@ -367,6 +371,7 @@ fun ContentScope.AxTile(
                                 }
                                 .takeIf { isDualTarget }
                             AxLargeTileContent(
+                                spec = tile.spec.spec,
                                 label = uiState.label,
                                 secondaryLabel = uiState.secondaryLabel,
                                 iconProvider = iconProvider,

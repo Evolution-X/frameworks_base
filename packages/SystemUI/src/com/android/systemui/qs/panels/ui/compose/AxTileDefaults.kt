@@ -56,7 +56,6 @@ import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.qs.panels.shared.model.AxQsSpan
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.longPressLabelSettings
-import com.android.systemui.qs.panels.ui.compose.infinitegrid.SmallTileContent
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.TileColors
 import com.android.systemui.qs.panels.ui.viewmodel.AccessibilityUiState
 import com.android.systemui.qs.ui.compose.borderOnFocus
@@ -133,6 +132,8 @@ fun AxLargeTileContent(
     textScale: () -> Float = { 1f },
     toggleClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
+    /** The tile, if its icon should play a clip when it is toggled. */
+    spec: String? = null,
 ) {
     val scale = LocalTileScale.current
     val focusBorderColor = MaterialTheme.colorScheme.secondary
@@ -141,11 +142,6 @@ fun AxLargeTileContent(
         animateColorAsState(
             targetValue = colors.iconBackground,
             label = "AxLargeTileChipColor",
-        )
-    val chipIconColor by
-        animateColorAsState(
-            targetValue = colors.icon,
-            label = "AxLargeTileChipIconColor",
         )
 
     if (span.rows == 1) {
@@ -173,9 +169,11 @@ fun AxLargeTileContent(
                         },
                 contentAlignment = Alignment.Center,
             ) {
-                SmallTileContent(
+                ModularTileIcon(
+                    spec = spec,
+                    active = tileState == STATE_ACTIVE,
                     iconProvider = iconProvider,
-                    color = chipIconColor,
+                    color = colors.icon,
                     size = { AxTileDefaults.LargeIconSize * scale },
                 )
             }
@@ -220,6 +218,7 @@ fun AxLargeTileContent(
             verticalAlignment = Alignment.Top,
         ) {
             AxLargeTileIcon(
+                spec = spec,
                 iconProvider = iconProvider,
                 colors = colors,
                 scale = scale,
@@ -255,6 +254,7 @@ fun AxLargeTileContent(
 
 @Composable
 private fun AxLargeTileIcon(
+    spec: String?,
     iconProvider: Context.() -> Icon,
     colors: TileColors,
     scale: Float,
@@ -270,11 +270,6 @@ private fun AxLargeTileIcon(
             targetValue = colors.iconBackground,
             label = "AxLargeTileIconBackground",
         )
-    val chipIconColor by
-        animateColorAsState(
-            targetValue = colors.icon,
-            label = "AxLargeTileIconTint",
-        )
     Box(
         modifier =
             modifier.background(chipColor, CircleShape).thenIf(toggleClick != null) {
@@ -288,9 +283,11 @@ private fun AxLargeTileIcon(
             },
         contentAlignment = Alignment.Center,
     ) {
-        SmallTileContent(
+        ModularTileIcon(
+            spec = spec,
+            active = tileState == STATE_ACTIVE,
             iconProvider = iconProvider,
-            color = chipIconColor,
+            color = colors.icon,
             size = { AxTileDefaults.LargeIconSize * scale },
         )
     }

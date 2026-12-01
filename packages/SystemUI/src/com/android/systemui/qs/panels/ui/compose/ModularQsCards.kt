@@ -41,7 +41,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.android.systemui.common.ui.compose.PagerDots
 import com.android.systemui.qs.panels.shared.model.AxQsGridItem
-import com.android.systemui.qs.panels.ui.compose.infinitegrid.SmallTileContent
 import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toIconProvider
 import com.android.systemui.qs.panels.ui.viewmodel.toUiState
@@ -174,7 +173,9 @@ private fun ConnectivityRow(tile: TileViewModel, modifier: Modifier = Modifier) 
                     Modifier.size(iconSize).background(colors.iconBackground, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                SmallTileContent(
+                ModularTileIcon(
+                    spec = tile.spec.spec,
+                    active = isActive,
                     iconProvider = { getAxTileIcon(icon) },
                     color = colors.icon,
                     size = { iconSize * 0.55f },
