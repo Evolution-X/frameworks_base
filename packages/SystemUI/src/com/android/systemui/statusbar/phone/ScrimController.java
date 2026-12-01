@@ -64,6 +64,8 @@ import com.android.systemui.Flags;
 import com.android.systemui.animation.ShadeInterpolation;
 import com.android.systemui.bouncer.shared.constants.KeyguardBouncerConstants;
 import com.android.systemui.bouncer.ui.BouncerColors;
+import com.android.systemui.cos.CosFeature;
+import com.android.systemui.cos.CosFeatures;
 import com.android.systemui.dagger.SysUISingleton;
 import com.android.systemui.dagger.qualifiers.Main;
 import com.android.systemui.dock.DockManager;
@@ -592,6 +594,14 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
                     false /* notifyForDescendants */,
                     panelStyleObserver,
                     UserHandle.USER_ALL);
+            // The Shade part of the COS experience decides whether the ColorOS panel has glass.
+            for (String key : new String[] {CosFeature.Shade.getKey(), CosFeature.ALL}) {
+                mContext.getContentResolver().registerContentObserver(
+                        Settings.Secure.getUriFor(key),
+                        false /* notifyForDescendants */,
+                        panelStyleObserver,
+                        UserHandle.USER_ALL);
+            }
             // Liquid Glass picks the glass panel and the dual tone notification scrim.
             for (String key : LIQUID_GLASS_SETTINGS) {
                 mContext.getContentResolver().registerContentObserver(
@@ -1798,7 +1808,8 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
         return Flags.notificationShadeBlur() && isBlurCurrentlySupported()
                 && Settings.System.getIntForUser(mContext.getContentResolver(),
                         Settings.System.QS_PANEL_STYLE, 0, UserHandle.USER_CURRENT)
-                        == QS_PANEL_STYLE_COLOROS;
+                        == QS_PANEL_STYLE_COLOROS
+                && CosFeatures.isOn(mContext, CosFeature.Shade);
     }
 
     private boolean isNightMode() {
