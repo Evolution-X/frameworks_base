@@ -4090,7 +4090,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
             mChildrenContainer.updateHeaderForExpansion(mShowNoBackground);
         } else if (mIsSummaryWithChildren) {
             // Glass keeps the group's own background while it is expanded, like iOS stacks.
-            mShowNoBackground = !LiquidGlass.isOnShade(mContext)
+            mShowNoBackground = !LiquidGlass.isEnabled(mContext)
                     && !mShowGroupBackgroundWhenExpanded && isGroupExpanded()
                     && !isGroupExpansionChanging() && !isUserSwipingToExpandRow();
             mChildrenContainer.updateHeaderForExpansion(mShowNoBackground);
