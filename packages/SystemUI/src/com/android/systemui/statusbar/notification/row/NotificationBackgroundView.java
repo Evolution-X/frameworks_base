@@ -234,6 +234,12 @@ public class NotificationBackgroundView extends View implements Dumpable,
             return mCosMaterial == BackgroundBlurDrawable.MATERIAL_CARD_LIGHT
                     ? COS_LIGHT_CARD_FROST : Color.TRANSPARENT;
         }
+        // The light theme keeps dark and accent notification text, which needs a light frost
+        // behind it: the Liquid Glass surface is a dark smoke. The COS heads-up keeps its own
+        // measured glass.
+        if (isLightTheme() && !(mHeadsUpGlass && LiquidGlassShade.isCosStyle(getContext()))) {
+            return COS_LIGHT_CARD_FROST;
+        }
         // A pinned heads-up floats over the app, so it gets a lighter glass of its own.
         if (mHeadsUpGlass) return LiquidGlass.headsUpSurface();
         return LiquidGlass.viewSurface();
@@ -244,6 +250,11 @@ public class NotificationBackgroundView extends View implements Dumpable,
     private int mCosMaterial;
 
     /** The fill under the light ColorOS card material, FooterView draws its buttons the same. */
+    private boolean isLightTheme() {
+        return (getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) != Configuration.UI_MODE_NIGHT_YES;
+    }
+
     private static final int COS_LIGHT_CARD_FROST = 0xA6F2F2F2;
 
     /** With Liquid Glass, a heavier frost than the stock card, as iOS blurs notifications. */
