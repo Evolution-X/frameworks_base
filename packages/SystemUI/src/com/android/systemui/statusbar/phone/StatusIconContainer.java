@@ -492,7 +492,10 @@ public class StatusIconContainer extends AlphaOptimizedLinearLayout {
     }
 
     private static int getViewTotalWidth(View child) {
-        return child.getWidth() + child.getPaddingStart() + child.getPaddingEnd();
+        // A view that just became visible may not have been laid out yet, so fall back to the
+        // measured width rather than reserving no space for it.
+        final int width = Math.max(child.getWidth(), child.getMeasuredWidth());
+        return width + child.getPaddingStart() + child.getPaddingEnd();
     }
 
     /** A {@link ViewState} that also stores the icon's visibility state. */
@@ -527,7 +530,11 @@ public class StatusIconContainer extends AlphaOptimizedLinearLayout {
             boolean animateVisibility = true;
 
             // Figure out which properties of the state transition (if any) we need to animate
-            if (justAdded
+            if (view instanceof NetworkTraffic) {
+                // Traffic toggles its own visibility as it auto-hides, so the fade-in below can
+                // be cancelled or skipped and leave it laid out at alpha 0.
+                animationProperties = null;
+            } else if (justAdded
                     || icon.getVisibleState() == STATE_HIDDEN && visibleState == STATE_ICON) {
                 // Icon is appearing, fade it in by putting it where it will be and animating alpha
                 super.applyToView(view);
@@ -555,8 +562,13 @@ public class StatusIconContainer extends AlphaOptimizedLinearLayout {
             } else {
                 super.applyToView(view);
             }
-            if (view instanceof NetworkTraffic && view.getVisibility() != ownVisibility) {
-                view.setVisibility(ownVisibility);
+            if (view instanceof NetworkTraffic) {
+                if (view.getVisibility() != ownVisibility) {
+                    view.setVisibility(ownVisibility);
+                }
+                if (visibleState == STATE_ICON && view.getAlpha() != 1f) {
+                    view.setAlpha(1f);
+                }
             }
 
             qsExpansionTransitioning = false;
