@@ -9,17 +9,11 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RuntimeShader
 import android.view.animation.PathInterpolator
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.Dp
+import com.android.systemui.cos.cosStatusGlow
 
 /**
  * A light that runs once around the edge of the ColorOS media card when the track changes: a soft
@@ -170,39 +164,20 @@ internal class ColorOSEdgeSweep {
 }
 
 /**
- * Runs the [ColorOSEdgeSweep] round the edge of the card, which has the corner radius [corner],
- * each time [trigger] changes. The value it starts with plays nothing, so a card that is just
- * shown does not flash, and neither does a [trigger] of two nulls or empty strings.
+ * Runs the COS status glow round the edge of the card, which has the corner radius [corner], each
+ * time [trigger] changes. The value it starts with plays nothing, so a card that is just shown does
+ * not flash, and neither does a [trigger] of two nulls or empty strings.
  */
 @Composable
 internal fun Modifier.colorOSStatusGlow(trigger: Pair<String?, String?>, corner: Dp): Modifier {
-    val sweep = remember { runCatching { ColorOSEdgeSweep() }.getOrNull() } ?: return this
-    val progress = remember { Animatable(1f) }
     val seen = remember { arrayOf(trigger) }
-
-    LaunchedEffect(trigger) {
-        if (trigger == seen[0]) return@LaunchedEffect
-        seen[0] = trigger
-        if (trigger.first.isNullOrEmpty() && trigger.second.isNullOrEmpty()) {
-            return@LaunchedEffect
+    val play =
+        remember(trigger) {
+            val changed =
+                trigger != seen[0] &&
+                    !(trigger.first.isNullOrEmpty() && trigger.second.isNullOrEmpty())
+            seen[0] = trigger
+            if (changed) trigger else null
         }
-        progress.snapTo(0f)
-        progress.animateTo(1f, tween(ColorOSEdgeSweep.DURATION_MS, easing = LinearEasing))
-    }
-
-    return drawWithContent {
-        drawContent()
-        val p = progress.value
-        if (p < 1f) {
-            sweep.setProgress(p)
-            drawIntoCanvas {
-                sweep.draw(
-                    it.nativeCanvas,
-                    size.width.toInt(),
-                    size.height.toInt(),
-                    minOf(corner.toPx(), size.minDimension / 2),
-                )
-            }
-        }
-    }
+    return cosStatusGlow(play, corner)
 }
