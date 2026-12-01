@@ -69,6 +69,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.systemui.common.shared.model.Icon
+import com.android.systemui.cos.CosShade
+import com.android.systemui.cos.rememberCosShade
 import com.android.systemui.res.R
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -225,13 +227,17 @@ object LiquidGlass {
     fun whiteShadeContent(context: Context): Boolean = false
 
     /**
-     * Whether the shade cards take the ColorOS glass: Liquid Glass on the shade, with the ColorOS
-     * Liquid Glass style or the ColorOS panel. Penguin keys this off its COS shade feature, the
-     * ColorOS panel is the equivalent here.
+     * Whether the shade cards take the ColorOS glass: Liquid Glass on the shade, with the Shade
+     * part of the COS experience. Until that part or the master switch is set it follows the ColorOS
+     * Liquid Glass style and the ColorOS panel, as before.
      */
     @JvmStatic
     fun isCosStyle(context: Context): Boolean =
-        isOnShade(context) && (cosStyle(context).value || colorOsPanel(context).value)
+        isOnShade(context) && CosShade.isOn(context, cosShadeFallback(context))
+
+    /** What the Shade part is when nothing has set it: the ColorOS style or the ColorOS panel. */
+    private fun cosShadeFallback(context: Context): Boolean =
+        cosStyle(context).value || colorOsPanel(context).value
 
     /** Dual tone shade: Liquid Glass on the shade, the switch on, off under the ColorOS panel. */
     @JvmStatic
@@ -893,6 +899,15 @@ fun liquidGlassCosStyle(): Boolean {
     return remember(context) { LiquidGlass.cosStyle(context) }.value
 }
 
+/** [LiquidGlass.isCosStyle] for composables: the Shade part of the COS experience. */
+@Composable
+fun liquidGlassCosShade(): Boolean {
+    val context = LocalContext.current
+    val style = remember(context) { LiquidGlass.cosStyle(context) }.value
+    val panel = remember(context) { LiquidGlass.colorOsPanel(context) }.value
+    return rememberCosShade(style || panel)
+}
+
 val LocalGlassBlurAllowed = compositionLocalOf<() -> Boolean> { { true } }
 
 val LocalGlassBlurAlpha = compositionLocalOf<() -> Float> { { 1f } }
@@ -904,8 +919,7 @@ fun Modifier.glassBlurRegion(shape: Shape, material: Int = 0): Modifier {
     val view = LocalView.current
     val drawable = remember(view) { arrayOfNulls<BackgroundBlurDrawable>(1) }
     LiquidGlassTune.generation.value
-    val context = LocalContext.current
-    val cosShade = remember(context) { LiquidGlass.colorOsPanel(context) }.value
+    val cosShade = liquidGlassCosShade()
     val panelBlur = LiquidGlassTune.f("cos_panel_blur", 62.0f)
     val radius =
         if (material >= 5) panelBlur.toInt()
