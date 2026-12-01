@@ -73,6 +73,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.PlatformSliderDefaults
 import com.android.systemui.common.shared.colors.SystemUISliderColors
 import com.android.systemui.qs.shared.style.LiquidGlassControl
+import com.android.systemui.qs.shared.style.LiquidGlassVolume
+import com.android.systemui.qs.shared.style.iosGlass
+import com.android.systemui.qs.shared.style.liquidGlassIosSliders
 import com.android.systemui.qs.shared.style.liquidGlassOn
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.ElementKey
@@ -450,10 +453,20 @@ private fun ContentScope.QuickSettingsLayout(
                             sliderColors =
                                 PlatformSliderDefaults.defaultPlatformSliderColors().let {
                                     if (!liquidGlassOn) it
+                                    else if (liquidGlassIosSliders)
+                                        it.copy(
+                                            trackColor = LiquidGlassControl,
+                                            indicatorColor = Color.White,
+                                            iconColor = LiquidGlassVolume,
+                                            labelColorOnIndicator = LiquidGlassVolume,
+                                            labelColorOnTrack = Color.White,
+                                        )
                                     else it.copy(trackColor = LiquidGlassControl)
                                 },
                             materialSliderColors =
                                 if (!liquidGlassOn) SystemUISliderColors.Defaults
+                                else if (liquidGlassIosSliders)
+                                    SystemUISliderColors.Defaults.iosGlass(LiquidGlassVolume)
                                 else
                                     SystemUISliderColors.Defaults.copy(
                                         inactiveTrackColor = LiquidGlassControl
