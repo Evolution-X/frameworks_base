@@ -1277,7 +1277,20 @@ constructor(
                             } else if (LocalQsPanelStyle.current == QsPanelStyle.HARMONY) {
                                 HarmonyQuickSettingsLayout(
                                     tiles = containerViewModel.tileGridViewModel.tileViewModels,
-                                    brightness = BrightnessSlider,
+                                    brightness = {
+                                        Element(Elements.BrightnessSlider, modifier = modifier) {
+                                            BrightnessSlider(
+                                                viewModel,
+                                                layoutState,
+                                                dimensions =
+                                                    BrightnessSliderDimensions.Default.copy(
+                                                        trackHeight = 56.dp,
+                                                        verticalPadding = 0.dp,
+                                                        backgroundRoundedCorner = 28.dp,
+                                                    ),
+                                            )
+                                        }
+                                    },
                                     mediaViewModelFactory = viewModel.mediaViewModelFactory,
                                     mediaBehavior = viewModel.qsMediaUiBehavior,
                                     showMedia = viewModel.qsMediaVisible,
@@ -1291,7 +1304,20 @@ constructor(
                                 OneUiQuickSettingsPanel(
                                     tiles = containerViewModel.tileGridViewModel.tileViewModels,
                                     largeTileSpecs = largeTiles.map { it.spec }.toSet(),
-                                    brightness = BrightnessSlider,
+                                    brightness = {
+                                        Element(Elements.BrightnessSlider, modifier = modifier) {
+                                            BrightnessSlider(
+                                                viewModel,
+                                                layoutState,
+                                                dimensions =
+                                                    BrightnessSliderDimensions.Default.copy(
+                                                        trackHeight = 72.dp,
+                                                        verticalPadding = 0.dp,
+                                                        backgroundRoundedCorner = 36.dp,
+                                                    ),
+                                            )
+                                        }
+                                    },
                                     mediaViewModelFactory = viewModel.mediaViewModelFactory,
                                     mediaBehavior = viewModel.qsMediaUiBehavior,
                                     showMedia = viewModel.qsMediaVisible,
