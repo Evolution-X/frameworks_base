@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -58,9 +57,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalContext
-import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.observeDynamicIslandColorOSStyle
-import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.readDynamicIslandColorOSStyle
 import com.android.systemui.statusbar.quickactions.popups.shared.model.SystemEventKind
 import com.android.systemui.statusbar.quickactions.shared.model.PopupContentModel
 import com.android.systemui.statusbar.quickactions.shared.model.QuickActionChipId
@@ -93,7 +89,7 @@ fun StatusBarDynamicIslandContainer(
             rememberDynamicIslandCutoutSpec()
         }
     // The ColorOS island is drawn on a top camera only; a side-docked pill keeps our own look.
-    val cos = sideEdge == null && rememberDynamicIslandColorOSStyle()
+    val cos = sideEdge == null
     var selectedChipId by remember { mutableStateOf<QuickActionChipId?>(null) }
     var popupAnchorChip by remember { mutableStateOf<QuickActionChipModel.PopupChip?>(null) }
     var popupVisible by remember { mutableStateOf(false) }
@@ -437,16 +433,6 @@ fun StatusBarDynamicIslandContainer(
             )
         }
     }
-}
-
-/** Whether the island uses the ColorOS style; follows its setting live. */
-@Composable
-internal fun rememberDynamicIslandColorOSStyle(): Boolean {
-    val context = LocalContext.current
-    val initial = remember(context) { context.contentResolver.readDynamicIslandColorOSStyle() }
-    val flow = remember(context) { observeDynamicIslandColorOSStyle(context) }
-    val enabled by flow.collectAsState(initial = initial)
-    return enabled
 }
 
 private const val TABLET_MIN_WIDTH_DP = 600
