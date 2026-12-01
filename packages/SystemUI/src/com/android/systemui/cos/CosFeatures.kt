@@ -9,6 +9,7 @@ import android.content.Context
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
+import android.os.UserHandle
 import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -41,9 +42,35 @@ object CosFeatures {
     fun isOn(context: Context, feature: CosFeature): Boolean {
         if (feature == CosFeature.Island) return true
         val resolver = context.contentResolver
-        val all = Settings.Secure.getInt(resolver, CosFeature.ALL, if (feature.defaultOn) 1 else 0)
+        val default = if (feature == CosFeature.Shade) shadeDefault(context) else feature.defaultOn
+        val all = Settings.Secure.getInt(resolver, CosFeature.ALL, if (default) 1 else 0)
         return Settings.Secure.getInt(resolver, feature.key, all) == 1
     }
+
+    /**
+     * What the Shade part is until it or the master switch has been set: on when the ColorOS
+     * Liquid Glass style or the ColorOS QS panel is picked, which is what the user had before the
+     * part existed.
+     */
+    private fun shadeDefault(context: Context): Boolean {
+        val resolver = context.contentResolver
+        return Settings.Secure.getIntForUser(
+            resolver,
+            LIQUID_GLASS_STYLE,
+            0,
+            UserHandle.USER_CURRENT,
+        ) == LIQUID_GLASS_STYLE_COLOROS ||
+            Settings.System.getIntForUser(
+                resolver,
+                Settings.System.QS_PANEL_STYLE,
+                0,
+                UserHandle.USER_CURRENT,
+            ) == QS_PANEL_STYLE_COLOROS
+    }
+
+    private const val LIQUID_GLASS_STYLE = "liquid_glass_style"
+    private const val LIQUID_GLASS_STYLE_COLOROS = 1
+    private const val QS_PANEL_STYLE_COLOROS = 2
 
     @JvmStatic
     fun state(context: Context, feature: CosFeature): StateFlow<Boolean> =
@@ -68,6 +95,18 @@ object CosFeatures {
                         false,
                         observer,
                     )
+                    if (feature == CosFeature.Shade) {
+                        resolver.registerContentObserver(
+                            Settings.Secure.getUriFor(LIQUID_GLASS_STYLE),
+                            false,
+                            observer,
+                        )
+                        resolver.registerContentObserver(
+                            Settings.System.getUriFor(Settings.System.QS_PANEL_STYLE),
+                            false,
+                            observer,
+                        )
+                    }
                 }
             }
         }
