@@ -351,22 +351,84 @@ internal fun ContentScope.ColorOSQuickSettingsLayout(
                     Box(Modifier.fillMaxWidth().height(headerHeight - ColorOSGap)) { header() }
                 }
 
-                // Row 1: Wi-Fi + Bluetooth, or what stands in for the one that is missing
-                if (fixed.isNotEmpty()) {
-                    ColorOSModuleGlass(1, reveal) {
-                        Row(
-                            horizontalArrangement = spacedBy(ColorOSGap),
-                            modifier = Modifier.colorOSModuleReveal(1, reveal),
-                        ) {
-                            fixed.forEach { tile ->
-                                with(infiniteGridLayout) {
-                                    ColorOSWideTile(tile, listening, Modifier.weight(1f))
-                                }
-                            }
-                            if (fixed.size < 2) Box(Modifier.weight(1f))
+                ColorOSTopModules(
+                    fixed = fixed,
+                    pillTile = pillTile,
+                    infiniteGridLayout = infiniteGridLayout,
+                    brightnessViewModel = brightnessViewModel,
+                    audioVolumeInteractor = audioVolumeInteractor,
+                    showMedia = showMedia,
+                    media = media,
+                    mediaHost = mediaHost,
+                    listening = listening,
+                    reveal = reveal,
+                    glass = glass,
+                    tileSize = tileSize,
+                    columnSize = columnSize,
+                    onOpenDevices = onOpenDevices,
+                )
+
+                // Everything else: round icon tiles with labels (the grid handles paging + listening)
+                if (rest.isNotEmpty()) {
+                    ColorOSModuleGlass(4, reveal) {
+                        with(gridLayout) {
+                            TileGrid(
+                                tiles = rest,
+                                modifier =
+                                    Modifier.colorOSModuleReveal(4, reveal)
+                                        .fillMaxWidth()
+                                        .padding(top = ColorOSGridTopPadding),
+                                listening = listening,
+                                enableRevealEffect = false,
+                            )
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The three top modules of the ColorOS panel: the Wi-Fi and Bluetooth tiles, the media card with
+ * the tall sliders, and My Devices with the ringer switch. The expanded panel and the collapsed
+ * shade lay them out the same.
+ */
+@Composable
+internal fun ContentScope.ColorOSTopModules(
+    fixed: List<TileViewModel>,
+    pillTile: TileViewModel?,
+    infiniteGridLayout: InfiniteGridLayout,
+    brightnessViewModel: BrightnessSliderViewModel,
+    audioVolumeInteractor: AudioVolumeInteractor,
+    showMedia: Boolean,
+    media: @Composable (Modifier) -> Unit,
+    mediaHost: @Composable (Modifier) -> Unit,
+    listening: () -> Boolean,
+    reveal: () -> Float,
+    glass: ColorOSGlass,
+    tileSize: Dp,
+    columnSize: Dp,
+    onOpenDevices: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = spacedBy(ColorOSGap)) {
+            // Row 1: Wi-Fi + Bluetooth, or what stands in for the one that is missing
+            if (fixed.isNotEmpty()) {
+                ColorOSModuleGlass(1, reveal) {
+                    Row(
+                        horizontalArrangement = spacedBy(ColorOSGap),
+                        modifier = Modifier.colorOSModuleReveal(1, reveal),
+                    ) {
+                        fixed.forEach { tile ->
+                            with(infiniteGridLayout) {
+                                ColorOSWideTile(tile, listening, Modifier.weight(1f))
+                            }
+                        }
+                        if (fixed.size < 2) Box(Modifier.weight(1f))
+                    }
+                }
+            }
 
                 // Row 2: media + tall brightness + tall volume, on the same four columns as the round
             // tiles below: the media card covers columns 1-2 and each slider one of columns 3-4.
@@ -414,56 +476,37 @@ internal fun ContentScope.ColorOSQuickSettingsLayout(
             }
 
             // Row 3: My Devices + ringer switch, as ColorOS 17 has them. The mobile data tile is
-                // one of the round tiles below.
-                ColorOSModuleGlass(3, reveal) {
-                    Row(
-                        horizontalArrangement = spacedBy(ColorOSGap),
-                        modifier = Modifier.colorOSModuleReveal(3, reveal),
-                    ) {
-                        if (pillTile != null) {
-                            with(infiniteGridLayout) {
-                                ColorOSWideTile(pillTile, listening, Modifier.weight(1f))
-                            }
-                        } else {
-                            ColorOSMyDevices(
-                                glass = glass,
-                                height = tileSize,
-                                onClick = onOpenDevices,
-                                modifier = Modifier.weight(1f),
-                            )
+            // one of the round tiles below.
+            ColorOSModuleGlass(3, reveal) {
+                Row(
+                    horizontalArrangement = spacedBy(ColorOSGap),
+                    modifier = Modifier.colorOSModuleReveal(3, reveal),
+                ) {
+                    if (pillTile != null) {
+                        with(infiniteGridLayout) {
+                            ColorOSWideTile(pillTile, listening, Modifier.weight(1f))
                         }
-                        ColorOSRingerSwitch(
-                            audioVolumeInteractor = audioVolumeInteractor,
+                    } else {
+                        ColorOSMyDevices(
                             glass = glass,
                             height = tileSize,
+                            onClick = onOpenDevices,
                             modifier = Modifier.weight(1f),
                         )
                     }
-                }
-
-                // Everything else: round icon tiles with labels (the grid handles paging + listening)
-                if (rest.isNotEmpty()) {
-                    ColorOSModuleGlass(4, reveal) {
-                        with(gridLayout) {
-                            TileGrid(
-                                tiles = rest,
-                                modifier =
-                                    Modifier.colorOSModuleReveal(4, reveal)
-                                        .fillMaxWidth()
-                                        .padding(top = ColorOSGridTopPadding),
-                                listening = listening,
-                                enableRevealEffect = false,
-                            )
-                        }
-                    }
+                    ColorOSRingerSwitch(
+                        audioVolumeInteractor = audioVolumeInteractor,
+                        glass = glass,
+                        height = tileSize,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
-        }
     }
 }
 
 /** Colours shared by the ColorOS glass cards, matching the tile glass in Tile.kt. */
-private data class ColorOSGlass(
+internal data class ColorOSGlass(
     val fill: Color,
     val iconOff: Color,
     val accent: Color,
@@ -474,7 +517,7 @@ private data class ColorOSGlass(
 )
 
 @Composable
-private fun colorOSGlass(blurred: Boolean): ColorOSGlass {
+internal fun colorOSGlass(blurred: Boolean): ColorOSGlass {
     val onSurface = MaterialTheme.colorScheme.onSurface
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val accent = ColorOSSliderBlue
