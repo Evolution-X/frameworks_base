@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-package com.android.systemui.qs.panels.ui.compose.infinitegrid
+package com.android.systemui.cos
 
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.animateFloatAsState
@@ -24,8 +24,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
-/** A critically damped spring from the response time (seconds) and bounce of ColorOS motion. */
-internal fun <T> colorOSSpring(bounce: Float, response: Float): SpringSpec<T> =
+internal fun <T> cosSpring(bounce: Float, response: Float): SpringSpec<T> =
     spring(
         dampingRatio = 1f - bounce,
         stiffness = (2 * PI / response).let { it * it }.toFloat(),
@@ -33,11 +32,7 @@ internal fun <T> colorOSSpring(bounce: Float, response: Float): SpringSpec<T> =
 
 private fun pressEase(x: Float): Float = 3f * x.pow(2f / 3f) - 2f * x
 
-/**
- * How far a ColorOS element shrinks while it is pressed: small elements shrink to 85%, large ones
- * to 97%, and long thin ones in between.
- */
-internal fun colorOSPressScale(width: Float, height: Float, dp: Float): Float {
+internal fun cosPressScale(width: Float, height: Float, dp: Float): Float {
     val area = width * height
     if (area <= 0f) return 1f
     val minArea = (20f * dp).pow(2)
@@ -51,18 +46,13 @@ internal fun colorOSPressScale(width: Float, height: Float, dp: Float): Float {
     return scale.coerceIn(0.4f, 1f)
 }
 
-/**
- * Scales the element down on a press of [interaction] and springs it back on release, like the
- * ColorOS tiles. Pass `null` for [interaction] to leave the element alone.
- */
 @Composable
-internal fun Modifier.colorOSPress(
-    interaction: InteractionSource?,
+internal fun Modifier.cosPress(
+    interaction: InteractionSource,
     pressedScale: Float? = null,
     press: SpringSpec<Float>? = null,
     release: SpringSpec<Float>? = null,
 ): Modifier {
-    if (interaction == null) return this
     val pressed by interaction.collectIsPressedAsState()
     val dp = LocalDensity.current.density
     var sized by remember { mutableFloatStateOf(0.92f) }
@@ -71,12 +61,12 @@ internal fun Modifier.colorOSPress(
     val scale by
         animateFloatAsState(
             if (pressed) pressedScale ?: sized else 1f,
-            if (pressed) press ?: colorOSSpring(0f, if (candy) 0.3f else 0.25f)
-            else release ?: colorOSSpring(if (candy) 0.5f else 0.6f, 0.5f),
-            label = "colorOSPress",
+            if (pressed) press ?: cosSpring(0f, if (candy) 0.3f else 0.25f)
+            else release ?: cosSpring(if (candy) 0.5f else 0.6f, 0.5f),
+            label = "cosPress",
         )
     return onSizeChanged {
-            sized = colorOSPressScale(it.width.toFloat(), it.height.toFloat(), dp)
+            sized = cosPressScale(it.width.toFloat(), it.height.toFloat(), dp)
             long = max(it.width, it.height).toFloat() / max(1, min(it.width, it.height))
         }
         .graphicsLayer {

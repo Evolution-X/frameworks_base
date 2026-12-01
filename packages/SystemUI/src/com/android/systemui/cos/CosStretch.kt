@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-package com.android.systemui.qs.composefragment
+package com.android.systemui.cos
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -17,7 +17,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import com.android.systemui.qs.panels.ui.compose.infinitegrid.colorOSSpring
 import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.max
@@ -36,13 +35,8 @@ private fun maxStretch(width: Float, height: Float): Float {
     return max(0.17f * (1f - damp) + 1.03f, 1.03f)
 }
 
-/**
- * Stretches the element along its height while a finger that went down on it is dragged past its
- * top or bottom edge, and springs it back on release, like the ColorOS sliders. It only watches
- * the pointers, so the element still gets every event.
- */
 @Composable
-internal fun Modifier.colorOSStretch(): Modifier {
+internal fun Modifier.cosStretch(): Modifier {
     val density = LocalDensity.current
     val deformLimit = with(density) { 150f * this.density }
     val followLimit = 30f
@@ -69,11 +63,11 @@ internal fun Modifier.colorOSStretch(): Modifier {
                     val target =
                         1f + (maxScale - 1f) * rubber(abs(over), 0.55f, deformLimit) / deformLimit
                     val shift = sign(over) * rubber(abs(over), 0.05f, followLimit)
-                    scope.launch { stretch.animateTo(target, colorOSSpring(0.15f, 0.15f)) }
-                    scope.launch { follow.animateTo(shift, colorOSSpring(0.15f, 0.15f)) }
+                    scope.launch { stretch.animateTo(target, cosSpring(0.15f, 0.15f)) }
+                    scope.launch { follow.animateTo(shift, cosSpring(0.15f, 0.15f)) }
                 }
-                scope.launch { stretch.animateTo(1f, colorOSSpring(0.65f, 0.42f)) }
-                scope.launch { follow.animateTo(0f, colorOSSpring(0.65f, 0.42f)) }
+                scope.launch { stretch.animateTo(1f, cosSpring(0.65f, 0.42f)) }
+                scope.launch { follow.animateTo(0f, cosSpring(0.65f, 0.42f)) }
             }
         }
         .graphicsLayer {
