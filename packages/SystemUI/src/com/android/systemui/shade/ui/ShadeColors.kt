@@ -31,6 +31,8 @@ import android.provider.Settings
 import com.android.internal.graphics.ColorUtils
 import com.android.internal.graphics.cam.Cam
 import com.android.systemui.common.shared.colors.SurfaceEffectColors
+import com.android.systemui.cos.CosFeature
+import com.android.systemui.cos.CosFeatures
 import com.android.systemui.qs.shared.style.LiquidGlass
 import com.android.systemui.qs.shared.style.LiquidGlassShade
 import com.android.systemui.qs.shared.style.LiquidGlassTune
@@ -249,10 +251,11 @@ object ShadeColors {
             ) == NOTHING_COLOR_STYLE_FLAT
     }
 
+    /** The ColorOS panel with the Shade part of the COS experience, which draws its glass. */
     private fun isColorOSPanel(context: Context): Boolean =
         Settings.System.getIntForUser(
             context.contentResolver, Settings.System.QS_PANEL_STYLE, 0, UserHandle.USER_CURRENT
-        ) == QS_PANEL_STYLE_COLOROS
+        ) == QS_PANEL_STYLE_COLOROS && CosFeatures.isOn(context, CosFeature.Shade)
 
     private fun invalidateStyle() {
         styleGeneration++
