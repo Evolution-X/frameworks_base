@@ -255,6 +255,9 @@ constructor(
     private var bottomContentPadding by mutableIntStateOf(0)
     private var colorOSQsStyle by mutableStateOf(false)
 
+    /** The MyUI panel has its own tiles and sliders too, so QQS fades out into it. */
+    private var myUiQsStyle by mutableStateOf(false)
+
     /**
      * Whether the Nothing style draws its sliders inside the tile grid, so the QS scene has no
      * brightness slider element for the one of QQS to move to.
@@ -329,6 +332,8 @@ constructor(
                                 qsPanelStyleRepository.style.collectAsStateWithLifecycle()
                             val colorOSStyle = panelStyle == QsPanelStyle.COLOROS
                             SideEffect { colorOSQsStyle = colorOSStyle }
+                            val myUiStyle = panelStyle == QsPanelStyle.MYUI
+                            SideEffect { myUiQsStyle = myUiStyle }
                             val nothingStyle = panelStyle == QsPanelStyle.NOTHING
                             val remixStyle = panelStyle == QsPanelStyle.REMIX
                             val remixLook by
@@ -483,14 +488,16 @@ constructor(
                             // QQS fades out and the panel fades/slides in.
                             quickQuickSettingsToQuickSettings(
                                 animateTilesExpansion = {
-                                    viewModel.animateTilesExpansion && !colorOSQsStyle
+                                    viewModel.animateTilesExpansion &&
+                                        !colorOSQsStyle &&
+                                        !myUiQsStyle
                                 },
                                 // The ColorOS panel has its own slider, and the Nothing one draws its
                                 // sliders in the grid, so the QQS one fades out.
                                 fadeOutBrightnessSlider = {
-                                    colorOSQsStyle || nothingSlidersInGrid
+                                    colorOSQsStyle || myUiQsStyle || nothingSlidersInGrid
                                 },
-                                fadeOutQqsTiles = { colorOSQsStyle },
+                                fadeOutQqsTiles = { colorOSQsStyle || myUiQsStyle },
                             )
                         }
                         to(SceneKeys.EditMode) {
