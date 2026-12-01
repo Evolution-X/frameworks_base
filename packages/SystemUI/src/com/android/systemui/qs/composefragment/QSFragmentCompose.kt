@@ -255,7 +255,7 @@ constructor(
     private var bottomContentPadding by mutableIntStateOf(0)
     private var colorOSQsStyle by mutableStateOf(false)
 
-    /** The MyUI panel has its own tiles and sliders too, so QQS fades out into it. */
+    /** The MyUI and Harmony panels have their own tiles and sliders too, so QQS fades out. */
     private var myUiQsStyle by mutableStateOf(false)
 
     /**
@@ -332,7 +332,9 @@ constructor(
                                 qsPanelStyleRepository.style.collectAsStateWithLifecycle()
                             val colorOSStyle = panelStyle == QsPanelStyle.COLOROS
                             SideEffect { colorOSQsStyle = colorOSStyle }
-                            val myUiStyle = panelStyle == QsPanelStyle.MYUI
+                            val myUiStyle =
+                                panelStyle == QsPanelStyle.MYUI ||
+                                    panelStyle == QsPanelStyle.HARMONY
                             SideEffect { myUiQsStyle = myUiStyle }
                             val nothingStyle = panelStyle == QsPanelStyle.NOTHING
                             val remixStyle = panelStyle == QsPanelStyle.REMIX
@@ -1266,6 +1268,15 @@ constructor(
                                     brightnessViewModel =
                                         containerViewModel.brightnessSliderViewModel,
                                     audioVolumeInteractor = audioVolumeInteractor,
+                                    mediaViewModelFactory = viewModel.mediaViewModelFactory,
+                                    mediaBehavior = viewModel.qsMediaUiBehavior,
+                                    showMedia = viewModel.qsMediaVisible,
+                                    interactive = viewModel.isQsVisibleAndAnyShadeExpanded,
+                                )
+                            } else if (LocalQsPanelStyle.current == QsPanelStyle.HARMONY) {
+                                HarmonyQuickSettingsLayout(
+                                    tiles = containerViewModel.tileGridViewModel.tileViewModels,
+                                    brightness = BrightnessSlider,
                                     mediaViewModelFactory = viewModel.mediaViewModelFactory,
                                     mediaBehavior = viewModel.qsMediaUiBehavior,
                                     showMedia = viewModel.qsMediaVisible,

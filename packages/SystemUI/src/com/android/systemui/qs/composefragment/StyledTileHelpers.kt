@@ -24,6 +24,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.unit.Dp
 import com.android.compose.theme.LocalAndroidColorScheme
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.qs.panels.ui.viewmodel.IconProvider
@@ -82,4 +84,12 @@ internal fun TileViewModel.primaryAction(uiState: TileUiState) {
 /** The long-press: a dual target tile opens its dialog, any other tile its settings page. */
 internal fun TileViewModel.detailsOrSettings(uiState: TileUiState) {
     if (uiState.handlesToggleClick) mainClick(null) else settingsClick(null)
+}
+
+/** The height of a module that spans [rows] rows of tiles. */
+@Composable
+internal fun qsModuleHeight(rows: Int): Dp {
+    val tile = dimensionResource(id = R.dimen.common_tile_default_tile_height)
+    val gap = dimensionResource(id = R.dimen.qs_tile_margin_vertical)
+    return tile * rows + gap * (rows - 1)
 }

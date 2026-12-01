@@ -19,7 +19,10 @@ enum class QsPanelStyle(val value: Int) {
     REMIX(4),
 
     /** The MyUI layout ported from PenguinOS. */
-    MYUI(5);
+    MYUI(5),
+
+    /** The Harmony Control Centre layout ported from PenguinOS. */
+    HARMONY(6);
 
     companion object {
         fun of(value: Int): QsPanelStyle = entries.firstOrNull { it.value == value } ?: DEFAULT
