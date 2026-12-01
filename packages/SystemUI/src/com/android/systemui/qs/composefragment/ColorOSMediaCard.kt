@@ -6,6 +6,7 @@
 package com.android.systemui.qs.composefragment
 
 import android.app.PendingIntent
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -36,6 +37,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
@@ -51,6 +53,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.core.graphics.drawable.toBitmap
+import com.android.systemui.cos.cosMediaLight
 import com.android.systemui.media.controls.domain.pipeline.MediaDataManager
 import com.android.systemui.media.controls.shared.MediaControlDrawables
 import com.android.systemui.media.controls.shared.model.MediaAction
@@ -159,6 +162,8 @@ internal fun ColorOSMediaCard(
     // are light whatever the theme is. Without art there is nothing to fill, the thumbnail layout
     // stays.
     val art = artwork
+    val artDrawable =
+        remember(art) { art?.let { BitmapDrawable(context.resources, it.asAndroidBitmap()) } }
     val fillArt = artFill && art != null
     // The thumbnail is gone while the art fills the card, the icon of the app takes its place.
     val appIcon by
@@ -215,7 +220,7 @@ internal fun ColorOSMediaCard(
                 if (fillArt) {
                     Modifier
                 } else {
-                    Modifier.colorOSMediaLight(art, ColorOSMediaLightCorner, thumbnailCenter)
+                    Modifier.cosMediaLight(artDrawable, ColorOSMediaLightCorner, thumbnailCenter)
                 }
             )
     ) {
