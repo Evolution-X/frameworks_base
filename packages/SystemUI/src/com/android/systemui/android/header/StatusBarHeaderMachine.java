@@ -100,10 +100,12 @@ public class StatusBarHeaderMachine {
                     if (DEBUG) Log.i(TAG, "status bar header background alarm triggered");
                     doUpdateStatusHeaderObservers(false);
                 }
-            } else if (Intent.ACTION_SCREEN_OFF.equals(action)) {
+            } else if (Intent.ACTION_USER_UNLOCKED.equals(action)) {
+                // The file provider cannot read its image until the user's storage is
+                // unlocked, so load it now instead of waiting for a settings change.
                 if (intent.getIntExtra(Intent.EXTRA_USER_HANDLE, UserHandle.USER_NULL)
                         == ActivityManager.getCurrentUser()) {
-                    updateEnablement();
+                    updateEnablementLocked();
                 }
             } else if (Intent.ACTION_SCREEN_OFF.equals(action)) {
                 mScreenOn = false;
@@ -320,6 +322,7 @@ public class StatusBarHeaderMachine {
         IntentFilter filter = new IntentFilter();
         filter.addAction(Intent.ACTION_SCREEN_ON);
         filter.addAction(Intent.ACTION_SCREEN_OFF);
+        filter.addAction(Intent.ACTION_USER_UNLOCKED);
         filter.addAction(Intent.ACTION_USER_SWITCHED);
         filter.addAction(STATUS_BAR_HEADER_UPDATE_ACTION);
         // The update alarm is a package-scoped PendingIntent owned by SystemUI, so
