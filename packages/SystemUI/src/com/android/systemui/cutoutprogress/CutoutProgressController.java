@@ -54,10 +54,12 @@ public class CutoutProgressController implements CoreStartable {
     private boolean mListenerRegistered = false;
     private boolean mBatteryReceiverRegistered = false;
     private boolean mIsFullyCharged = false;
+    private Intent mLastBatteryIntent;
 
     private final BroadcastReceiver mBatteryReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
+            mLastBatteryIntent = intent;
             int status = intent.getIntExtra(BatteryManager.EXTRA_STATUS,
                     BatteryManager.BATTERY_STATUS_UNKNOWN);
             int level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, 0);
@@ -127,6 +129,11 @@ public class CutoutProgressController implements CoreStartable {
 
         if (mSettings.isEnabled()) {
             enableFeature();
+            // The battery broadcast is sticky and only fires on change, so replay the last one
+            // to apply ring/pulse toggles made while already charging.
+            if (mBatteryReceiverRegistered && mLastBatteryIntent != null) {
+                mBatteryReceiver.onReceive(mContext, mLastBatteryIntent);
+            }
         } else {
             disableFeature();
         }
@@ -214,8 +221,11 @@ public class CutoutProgressController implements CoreStartable {
     private void registerBatteryReceiver() {
         if (mBatteryReceiverRegistered) return;
         IntentFilter filter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
-        mContext.registerReceiver(mBatteryReceiver, filter);
         mBatteryReceiverRegistered = true;
+        final Intent sticky = mContext.registerReceiver(mBatteryReceiver, filter);
+        if (sticky != null && mLastBatteryIntent == null) {
+            mLastBatteryIntent = sticky;
+        }
     }
 
     private void unregisterBatteryReceiver() {
