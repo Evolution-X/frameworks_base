@@ -43,7 +43,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.android.compose.modifiers.thenIf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.settingslib.volume.domain.interactor.AudioVolumeInteractor
 import com.android.settingslib.volume.shared.model.AudioStream
@@ -81,12 +83,17 @@ fun QsCirclesMediaRow(
 }
 
 @Composable
-private fun VerticalBrightnessSlider(viewModel: BrightnessSliderViewModel) {
+internal fun VerticalBrightnessSlider(
+    viewModel: BrightnessSliderViewModel,
+    modifier: Modifier = Modifier,
+    width: Dp? = SliderWidth,
+    corner: Dp = SliderWidth / 2,
+) {
     val gamma = viewModel.currentBrightness.value
     val icon = painterResource(R.drawable.ic_brightness_full)
     // Hold the space until the first real value, so the media card keeps its width.
     if (gamma == BrightnessSliderViewModel.initialValue.value) {
-        EmptySlider(icon)
+        EmptySlider(icon, modifier, width, corner)
         return
     }
     val min = viewModel.minBrightness.value
@@ -103,6 +110,9 @@ private fun VerticalBrightnessSlider(viewModel: BrightnessSliderViewModel) {
     VerticalSlider(
         fraction = fraction,
         icon = icon,
+        modifier = modifier,
+        width = width,
+        corner = corner,
         label = stringResource(R.string.quick_settings_brightness_dialog_title),
         onChange = { f ->
             dragging = f
@@ -120,7 +130,12 @@ private fun VerticalBrightnessSlider(viewModel: BrightnessSliderViewModel) {
 }
 
 @Composable
-private fun VerticalVolumeSlider(interactor: AudioVolumeInteractor) {
+internal fun VerticalVolumeSlider(
+    interactor: AudioVolumeInteractor,
+    modifier: Modifier = Modifier,
+    width: Dp? = SliderWidth,
+    corner: Dp = SliderWidth / 2,
+) {
     val model by
         remember(interactor) { interactor.getAudioStream(MusicStream) }
             .collectAsStateWithLifecycle(initialValue = null)
@@ -130,7 +145,7 @@ private fun VerticalVolumeSlider(interactor: AudioVolumeInteractor) {
     var sentLevel by remember { mutableStateOf(-1) }
     val stream = model
     if (stream == null) {
-        EmptySlider(icon)
+        EmptySlider(icon, modifier, width, corner)
         return
     }
     val range = (stream.maxVolume - stream.minVolume).coerceAtLeast(1)
@@ -139,6 +154,9 @@ private fun VerticalVolumeSlider(interactor: AudioVolumeInteractor) {
     VerticalSlider(
         fraction = fraction,
         icon = icon,
+        modifier = modifier,
+        width = width,
+        corner = corner,
         label = stringResource(R.string.stream_music),
         onChange = { f ->
             dragging = f
@@ -157,11 +175,12 @@ private fun VerticalVolumeSlider(interactor: AudioVolumeInteractor) {
 
 /** The slider's track and icon, shown until its value loads. */
 @Composable
-private fun EmptySlider(icon: Painter) {
+private fun EmptySlider(icon: Painter, modifier: Modifier, width: Dp?, corner: Dp) {
     Box(
-        Modifier.width(SliderWidth)
+        modifier
+            .thenIf(width != null) { Modifier.width(width!!) }
             .fillMaxHeight()
-            .clip(RoundedCornerShape(SliderWidth / 2))
+            .clip(RoundedCornerShape(corner))
             .background(Color.White.copy(alpha = .1f))
     ) {
         Icon(
@@ -185,13 +204,17 @@ private fun VerticalSlider(
     onChange: (Float) -> Unit,
     onStop: (Float) -> Unit,
     onBlocked: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    width: Dp? = SliderWidth,
+    corner: Dp = SliderWidth / 2,
 ) {
     val view = LocalView.current
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(SliderWidth / 2)
+    val shape = RoundedCornerShape(corner)
     BoxWithConstraints(
         modifier =
-            Modifier.width(SliderWidth)
+            modifier
+                .thenIf(width != null) { Modifier.width(width!!) }
                 .fillMaxHeight()
                 .clip(shape)
                 .background(Color.White.copy(alpha = .1f))
@@ -228,7 +251,7 @@ private fun VerticalSlider(
                     }
                 }
     ) {
-        val fill = SliderWidth + (maxHeight - SliderWidth) * fraction.coerceIn(0f, 1f)
+        val fill = maxWidth + (maxHeight - maxWidth) * fraction.coerceIn(0f, 1f)
         Box(
             Modifier.align(Alignment.BottomCenter)
                 .fillMaxWidth()
