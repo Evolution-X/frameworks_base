@@ -37,6 +37,8 @@ import com.android.systemui.Flags.enableLockscreenBlur
 import com.android.systemui.biometrics.UdfpsIconDrawable
 import com.android.systemui.common.ui.view.BackgroundBlurAlphaSync
 import com.android.systemui.common.ui.view.TouchHandlingView
+import com.android.systemui.cos.CosFeature
+import com.android.systemui.cos.CosFeatures
 import com.android.systemui.keyguard.ui.view.DeviceEntryIconView
 import com.android.systemui.keyguard.ui.viewmodel.DeviceEntryBackgroundViewModel
 import com.android.systemui.keyguard.ui.viewmodel.DeviceEntryForegroundViewModel
@@ -440,13 +442,19 @@ object DeviceEntryIconViewBinder {
                         }
                     }
                     launch("$TAG#bgViewModel.color") {
-                        bgViewModel.color.collect { color ->
-                            if (!shouldUseCustomUdfpsIcon.value || !packageInstalled) {
-                                bgView.imageTintList = ColorStateList.valueOf(color)
-                            } else {
-                                bgView.imageTintList = null
+                        combine(
+                                bgViewModel.color,
+                                CosFeatures.state(view.context, CosFeature.LockscreenGlass),
+                            ) { color, cos ->
+                                if (cos) android.graphics.Color.TRANSPARENT else color
                             }
-                        }
+                            .collect { color ->
+                                if (!shouldUseCustomUdfpsIcon.value || !packageInstalled) {
+                                    bgView.imageTintList = ColorStateList.valueOf(color)
+                                } else {
+                                    bgView.imageTintList = null
+                                }
+                            }
                     }
                 }
             }
