@@ -33,7 +33,7 @@ fun rememberElapsedDurationText(baseElapsedRealtimeMs: Long): String {
     LaunchedEffect(baseElapsedRealtimeMs) {
         while (true) {
             now = android.os.SystemClock.elapsedRealtime()
-            delay(1000L)
+            delay(1000L - (now - baseElapsedRealtimeMs).coerceAtLeast(0L) % 1000L)
         }
     }
 
@@ -51,7 +51,9 @@ fun rememberCountdownText(endElapsedRealtimeMs: Long): String {
     LaunchedEffect(endElapsedRealtimeMs) {
         while (true) {
             now = android.os.SystemClock.elapsedRealtime()
-            delay(1000L)
+            val remaining = (endElapsedRealtimeMs - now).coerceAtLeast(0L)
+            if (remaining == 0L) break
+            delay(((remaining - 1L) % 1000L) + 1L)
         }
     }
 
