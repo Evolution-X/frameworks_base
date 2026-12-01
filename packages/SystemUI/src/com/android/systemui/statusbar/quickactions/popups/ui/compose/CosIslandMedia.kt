@@ -33,7 +33,6 @@ import androidx.core.graphics.drawable.toBitmap
 import com.airbnb.lottie.LottieComposition
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieConstants
-import com.android.systemui.res.R
 import com.android.systemui.statusbar.quickactions.dynamicisland.media.ui.compose.CosMediaCard
 
 /**
@@ -75,7 +74,7 @@ internal fun CosVoicePrint(playing: Boolean, size: Dp) {
     val context = LocalContext.current
     var composition by remember { mutableStateOf<LottieComposition?>(null) }
     LaunchedEffect(Unit) {
-        composition = CosMediaCard.lottie(context, R.raw.cos_media_voiceprint_dark)
+        composition = CosMediaCard.lottie(context, "voiceprintDark.json")
     }
     val loaded = composition
     if (playing && loaded != null) {
