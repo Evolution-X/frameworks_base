@@ -232,6 +232,18 @@ fun ContentScope.RemixTile(
                 .let { if (volume != null || sound != null) it.withLevelTrack(paint) else it }
                 .withFills(tweaks, paintState.visualState, tone, ownColor != null, chipFills)
                 .withBacking(tweaks.iconBacking, active, tone)
+                .let {
+                    if (
+                        paint == QsStyle.STOCK &&
+                            tone == null &&
+                            glass != QsGlass.SOLID &&
+                            paintState.visualState == STATE_UNAVAILABLE
+                    ) {
+                        RemixTileDefaults.unavailableGlassTileColors()
+                    } else {
+                        it
+                    }
+                }
                 .glassy(glass, active, tune)
         val hapticsViewModel: TileHapticsViewModel? =
             if (rememberTileHaptic()) {
@@ -631,6 +643,9 @@ private fun RemixTileExpandable(
     }
 }
 
+/** How much of its content a tile that cannot be used keeps on Liquid Glass. */
+private const val UnavailableGlassContentAlpha = 0.55f
+
 /** The colors and corner radii of the Remix tiles. */
 internal object RemixTileDefaults {
     @Composable
@@ -677,6 +692,24 @@ internal object RemixTileDefaults {
             secondaryLabel = MaterialTheme.colorScheme.onSurface,
             icon = MaterialTheme.colorScheme.onSurface,
         )
+
+    /**
+     * A tile that cannot be used on Liquid Glass keeps the surface of an off tile and dims only its
+     * content. The stock 18% surface and 38% grey disappear over the blurred shade once the glass
+     * thins the surface out. The content follows the theme, so it stays readable on a light shade.
+     */
+    @Composable
+    @ReadOnlyComposable
+    fun unavailableGlassTileColors(): TileColors {
+        val content = MaterialTheme.colorScheme.onSurface.copy(alpha = UnavailableGlassContentAlpha)
+        return RemixColors(
+            background = LocalAndroidColorScheme.current.surfaceEffect1,
+            iconBackground = Color.Transparent,
+            label = content,
+            secondaryLabel = content,
+            icon = content,
+        )
+    }
 
     @Composable
     @ReadOnlyComposable
