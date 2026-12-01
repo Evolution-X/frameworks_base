@@ -587,4 +587,11 @@
     <string name="qs_custom_slider_under">Under tiles</string>
     <string name="qs_custom_slider_by_player">By the player</string>
     <string name="qs_custom_mix_footer">Footer buttons</string>
+
+    <!-- Harmony QS panel style -->
+    <string name="harmony_control_centre">Control Centre</string>
+    <string name="harmony_not_playing">Not playing</string>
+    <string name="harmony_devices">Devices</string>
+    <string name="harmony_cast_hint">Tap to cast your screen</string>
+    <string name="harmony_connected">Connected</string>
 </resources>
