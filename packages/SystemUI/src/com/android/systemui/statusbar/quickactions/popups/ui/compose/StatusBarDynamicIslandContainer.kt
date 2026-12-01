@@ -29,14 +29,18 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -64,6 +68,12 @@ import com.android.systemui.statusbar.quickactions.shared.model.QuickActionChipM
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
+/**
+ * Number of active chips at which the plain island shows the next one as a small peek chip beside
+ * the main one.
+ */
+private const val COMPANION_MIN_TASKS = 2
+
 /** Phone-only centered dynamic island that pages through active popup chips. */
 @Composable
 fun StatusBarDynamicIslandContainer(
@@ -89,6 +99,10 @@ fun StatusBarDynamicIslandContainer(
     var popupVisible by remember { mutableStateOf(false) }
     var knownChipIds by remember { mutableStateOf<List<QuickActionChipId>>(emptyList()) }
     var anchorBounds by remember { mutableStateOf<Rect?>(null) }
+    var companionChipBounds by remember { mutableStateOf<Rect?>(null) }
+    // Where a popup opened from the peek chip grows from; null for one opened from the main chip.
+    var peekOriginBounds by remember { mutableStateOf<Rect?>(null) }
+    var lastDirection by remember { mutableIntStateOf(1) }
     // Where the island was placed before it is shifted onto the camera; NaN until first placed.
     var naturalCenterX by remember { mutableFloatStateOf(Float.NaN) }
     val cameraCenterX = if (sideEdge == null) cutoutSpec.cutoutCenterX else null
@@ -132,6 +146,14 @@ fun StatusBarDynamicIslandContainer(
     val selectedChip = chips.getOrNull(selectedIndex)
     val shownChip = chips.firstOrNull { it.isPopupShown }
 
+    // With several chips the plain island shows the next one as a small peek chip beside it, which
+    // stands in for the page dots. The ColorOS island and a side-docked pill have their own cues.
+    val showCompanion = !cos && sideEdge == null && chips.size >= COMPANION_MIN_TASKS
+    val companionOnRight = lastDirection >= 0
+    val companionChip =
+        if (showCompanion) chips.getOrNull((selectedIndex + lastDirection).mod(chips.size)) else null
+    val companionBalance = DynamicIslandCompanionDiameter + DynamicIslandCompanionGap
+
     val stackChips = remember(chips) { islandCardStack(chips) }
     // Chosen when the popup opens and kept until it closes, so dismissing cards never swaps the
     // stack for the single card while it is open.
@@ -140,12 +162,19 @@ fun StatusBarDynamicIslandContainer(
     LaunchedEffect(shownChip) {
         if (shownChip != null) {
             if (popupAnchorChip == null) {
+                peekOriginBounds =
+                    if (showCompanion && shownChip.chipId != selectedChipId) {
+                        companionChipBounds
+                    } else {
+                        null
+                    }
                 stacked =
                     cos &&
                         stackChips.size >= ISLAND_STACK_MIN_CARDS &&
                         stackChips.any { it.chipId == shownChip.chipId }
             }
-            selectedChipId = shownChip.chipId
+            // A popup opened from the peek chip leaves the main chip where it is.
+            if (peekOriginBounds == null) selectedChipId = shownChip.chipId
             popupAnchorChip = shownChip
             popupVisible = true
         } else if (popupAnchorChip != null) {
@@ -176,6 +205,7 @@ fun StatusBarDynamicIslandContainer(
 
     fun selectRelative(direction: Int) {
         if (chips.size <= 1) return
+        lastDirection = if (direction >= 0) 1 else -1
         val newIndex = (selectedIndex + direction).mod(chips.size)
         val newChip = chips[newIndex]
         selectedChipId = newChip.chipId
@@ -293,78 +323,105 @@ fun StatusBarDynamicIslandContainer(
                     )
                 }
             }
-        } else if (selectedChip != null) AnimatedContent(
-            targetState = selectedChip.chipId,
-            transitionSpec = {
-                if (targetState == initialState) {
-                    fadeIn(animationSpec = tween(150)) togetherWith
-                        fadeOut(animationSpec = tween(150))
-                } else {
-                    val slideDirection =
-                        if (
-                            chips.indexOfFirst { it.chipId == targetState } >
-                                chips.indexOfFirst { it.chipId == initialState }
-                        ) {
-                            1
-                        } else {
-                            -1
-                        }
-                    (slideInHorizontally(
-                        animationSpec = tween(220),
-                        initialOffsetX = { fullWidth -> slideDirection * fullWidth / 2 },
-                    ) + fadeIn(animationSpec = tween(180))) togetherWith
-                        (slideOutHorizontally(
-                            animationSpec = tween(200),
-                            targetOffsetX = { fullWidth -> -slideDirection * fullWidth / 3 },
-                        ) + fadeOut(animationSpec = tween(140)))
-                }
-            },
-            label = "dynamic_island_chip",
-        ) { chipId ->
-            val chip = chips.firstOrNull { it.chipId == chipId } ?: return@AnimatedContent
-            // The gesture handlers below keep running across recompositions, so they read the
-            // latest chip and pager state instead of what they were created with. Otherwise a
-            // chip that updates (the battery level, say) is hidden through a stale model, and a
-            // swipe pages through a list that has since changed.
-            val currentChip by rememberUpdatedState(chip)
-            val currentSelectRelative by rememberUpdatedState { direction: Int -> selectRelative(direction) }
-            var horizontalDragPx by remember(chipId, chips.size) { mutableFloatStateOf(0f) }
-            val thresholdPx = with(LocalDensity.current) { 36.dp.toPx() }
-
-            ProvideDynamicIslandPillTurns(sideEdge?.quarterTurns ?: 0) {
-                StatusBarDynamicIslandChip(
-                    viewModel = chip,
-                    pageCount = chips.size,
-                    pageIndex = chips.indexOfFirst { it.chipId == chipId }.coerceAtLeast(0),
-                    onNextPage = { selectRelative(1) },
-                    cutoutSpec = cutoutSpec,
-                    onChipBoundsChanged = { bounds -> anchorBounds = bounds },
-                    modifier =
-                        Modifier.swipeUpToHide(chip.chipId, thresholdPx) { currentChip.hide() }
-                            .pointerInput(chips.size, chip.chipId) {
-                            detectHorizontalDragGestures(
-                                onDragEnd = {
-                                    when {
-                                        chips.size <= 1 && abs(horizontalDragPx) >= thresholdPx ->
-                                            currentChip.hide()
-                                        horizontalDragPx <= -thresholdPx -> currentSelectRelative(1)
-                                        horizontalDragPx >= thresholdPx -> currentSelectRelative(-1)
-                                    }
-                                    horizontalDragPx = 0f
-                                },
-                                onDragCancel = { horizontalDragPx = 0f },
-                                onHorizontalDrag = { change, dragAmount ->
-                                    horizontalDragPx += dragAmount
-                                    if (chips.size > 1 && abs(horizontalDragPx) > 8f) {
-                                        change.consume()
-                                    }
-                                },
-                            )
-                        },
-                    onTap = {
-                        if (chip.isPopupShown) chip.hidePopup() else chip.showPopup()
-                    },
+        } else if (selectedChip != null) Row(
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Keeps the main chip centred while the peek chip sits on one side.
+            if (companionChip != null && !companionOnRight) {
+                CompanionChip(
+                    viewModel = companionChip,
+                    diameter = DynamicIslandCompanionDiameter,
+                    onTap = { companionChip.showPopup() },
+                    onBoundsChanged = { companionChipBounds = it },
                 )
+                Spacer(modifier = Modifier.width(DynamicIslandCompanionGap))
+            } else if (companionChip != null) {
+                Spacer(modifier = Modifier.width(companionBalance))
+            }
+            AnimatedContent(
+                targetState = selectedChip.chipId,
+                transitionSpec = {
+                    if (targetState == initialState) {
+                        fadeIn(animationSpec = tween(150)) togetherWith
+                            fadeOut(animationSpec = tween(150))
+                    } else {
+                        val slideDirection =
+                            if (
+                                chips.indexOfFirst { it.chipId == targetState } >
+                                    chips.indexOfFirst { it.chipId == initialState }
+                            ) {
+                                1
+                            } else {
+                                -1
+                            }
+                        (slideInHorizontally(
+                            animationSpec = tween(220),
+                            initialOffsetX = { fullWidth -> slideDirection * fullWidth / 2 },
+                        ) + fadeIn(animationSpec = tween(180))) togetherWith
+                            (slideOutHorizontally(
+                                animationSpec = tween(200),
+                                targetOffsetX = { fullWidth -> -slideDirection * fullWidth / 3 },
+                            ) + fadeOut(animationSpec = tween(140)))
+                    }
+                },
+                label = "dynamic_island_chip",
+            ) { chipId ->
+                val chip = chips.firstOrNull { it.chipId == chipId } ?: return@AnimatedContent
+                // The gesture handlers below keep running across recompositions, so they read the
+                // latest chip and pager state instead of what they were created with. Otherwise a
+                // chip that updates (the battery level, say) is hidden through a stale model, and a
+                // swipe pages through a list that has since changed.
+                val currentChip by rememberUpdatedState(chip)
+                val currentSelectRelative by rememberUpdatedState { direction: Int -> selectRelative(direction) }
+                var horizontalDragPx by remember(chipId, chips.size) { mutableFloatStateOf(0f) }
+                val thresholdPx = with(LocalDensity.current) { 36.dp.toPx() }
+
+                ProvideDynamicIslandPillTurns(sideEdge?.quarterTurns ?: 0) {
+                    StatusBarDynamicIslandChip(
+                        viewModel = chip,
+                        pageCount = if (showCompanion) 1 else chips.size,
+                        pageIndex = chips.indexOfFirst { it.chipId == chipId }.coerceAtLeast(0),
+                        onNextPage = { selectRelative(1) },
+                        cutoutSpec = cutoutSpec,
+                        onChipBoundsChanged = { bounds -> anchorBounds = bounds },
+                        modifier =
+                            Modifier.swipeUpToHide(chip.chipId, thresholdPx) { currentChip.hide() }
+                                .pointerInput(chips.size, chip.chipId) {
+                                detectHorizontalDragGestures(
+                                    onDragEnd = {
+                                        when {
+                                            chips.size <= 1 && abs(horizontalDragPx) >= thresholdPx ->
+                                                currentChip.hide()
+                                            horizontalDragPx <= -thresholdPx -> currentSelectRelative(1)
+                                            horizontalDragPx >= thresholdPx -> currentSelectRelative(-1)
+                                        }
+                                        horizontalDragPx = 0f
+                                    },
+                                    onDragCancel = { horizontalDragPx = 0f },
+                                    onHorizontalDrag = { change, dragAmount ->
+                                        horizontalDragPx += dragAmount
+                                        if (chips.size > 1 && abs(horizontalDragPx) > 8f) {
+                                            change.consume()
+                                        }
+                                    },
+                                )
+                            },
+                        onTap = {
+                            if (chip.isPopupShown) chip.hidePopup() else chip.showPopup()
+                        },
+                    )
+                }
+            }
+            if (companionChip != null && companionOnRight) {
+                Spacer(modifier = Modifier.width(DynamicIslandCompanionGap))
+                CompanionChip(
+                    viewModel = companionChip,
+                    diameter = DynamicIslandCompanionDiameter,
+                    onTap = { companionChip.showPopup() },
+                    onBoundsChanged = { companionChipBounds = it },
+                )
+            } else if (companionChip != null) {
+                Spacer(modifier = Modifier.width(companionBalance))
             }
         }
 
@@ -372,7 +429,7 @@ fun StatusBarDynamicIslandContainer(
             StatusBarPopup(
                 viewModel = anchoredChip,
                 isVisible = popupVisible,
-                chipBoundsInScreen = anchorBounds,
+                chipBoundsInScreen = peekOriginBounds ?: anchorBounds,
                 anchorCenterX = cameraCenterX,
                 sideEdge = sideEdge,
                 cos = cos,

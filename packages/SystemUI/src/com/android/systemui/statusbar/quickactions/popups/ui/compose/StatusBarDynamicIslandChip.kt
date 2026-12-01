@@ -19,9 +19,13 @@ package com.android.systemui.statusbar.quickactions.popups.ui.compose
 import android.view.DisplayCutout
 import android.view.View
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.combinedClickable
@@ -841,6 +845,9 @@ enum class DynamicIslandAnchor {
     START,
 }
 
+internal val DynamicIslandCompanionDiameter = 34.dp
+internal val DynamicIslandCompanionGap = 8.dp
+
 data class DynamicIslandCutoutSpec(
     val embeddedGapWidth: Dp,
     val horizontalOffset: Dp,
@@ -1102,6 +1109,105 @@ private fun rememberDynamicIslandCollapseState(isOpen: Boolean): DynamicIslandCo
     val alpha = (scaleX.value / fadeThreshold).coerceIn(0f, 1f)
     return DynamicIslandCollapseState(scale = scaleX.value, contentAlpha = alpha)
 }
+
+/**
+ * Small icon-only "peek" chip shown beside the main island when several tasks are active, ported
+ * from SmartIsland's secondary bubble. It shows album art for media or the feature's accent-tinted
+ * glyph otherwise, pops in with a bouncy scale, and squishes on press. It is an independent popup
+ * trigger: tapping it opens that task's popup anchored to the peek's own position and folds the peek
+ * away in place, without moving it to the centre or disturbing the main chip.
+ */
+@Composable
+internal fun CompanionChip(
+    viewModel: QuickActionChipModel.PopupChip,
+    diameter: Dp,
+    onTap: () -> Unit,
+    modifier: Modifier = Modifier,
+    onBoundsChanged: (Rect) -> Unit = {},
+) {
+    val colors = viewModel.colors
+    val chipContentColor =
+        colors.chipContent(isSelected = false, colorScheme = MaterialTheme.colorScheme)
+    val chipOutline =
+        colors.chipOutline(isSelected = false, colorScheme = MaterialTheme.colorScheme)
+    val view = LocalView.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by
+        animateFloatAsState(
+            targetValue = if (isPressed) 0.9f else 1f,
+            animationSpec = spring(dampingRatio = 0.55f, stiffness = 900f),
+            label = "companionPressScale",
+        )
+    val appear = remember { Animatable(0.3f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = 480f)) }
+    val popupOpen = viewModel.isPopupShown
+    val collapse by
+        animateFloatAsState(
+            targetValue = if (popupOpen) 0f else 1f,
+            animationSpec =
+                if (popupOpen) {
+                    spring(dampingRatio = 0.9f, stiffness = 500f)
+                } else {
+                    spring(dampingRatio = 0.65f, stiffness = 520f)
+                },
+            label = "companionCollapse",
+        )
+
+    Box(
+        modifier =
+            modifier
+                .graphicsLayer {
+                    val s = pressScale * appear.value * collapse
+                    scaleX = s
+                    scaleY = s
+                    alpha = appear.value * collapse
+                }
+                .size(diameter)
+                .onGloballyPositioned { onBoundsChanged(it.boundsInScreen(view)) }
+                .clip(CircleShape)
+                .background(Color.Black)
+                .border(width = 1.dp, color = chipOutline, shape = CircleShape)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onTap,
+                ),
+        contentAlignment = Alignment.Center,
+    ) {
+        val chipIcon = viewModel.icons.firstOrNull()
+        val icon = chipIcon?.icon
+        val content = viewModel.popupContent
+        if (icon != null) {
+            if (content is PopupContentModel.Media) {
+                Icon(
+                    icon = icon,
+                    modifier = Modifier.size(diameter * 0.72f).clip(CircleShape),
+                    tint = Color.Unspecified,
+                )
+            } else {
+                Icon(
+                    icon = icon,
+                    modifier = Modifier.size(diameter * 0.46f),
+                    tint = if (chipIcon?.tint == false) Color.Unspecified
+                        else islandChipAccentFor(content) ?: chipContentColor,
+                )
+            }
+        }
+    }
+}
+
+/** Per-feature glyph accent of the peek chip; the same accents the collapsed pill uses. */
+private fun islandChipAccentFor(content: PopupContentModel): Color? =
+    when (content) {
+        is PopupContentModel.Flashlight -> IslandAccents.Flashlight
+        is PopupContentModel.Alarm -> IslandAccents.Alarm
+        is PopupContentModel.Stopwatch -> IslandAccents.Stopwatch
+        is PopupContentModel.ScreenRecord -> IslandAccents.Recording
+        is PopupContentModel.SystemEvent ->
+            content.accent ?: IslandAccents.Calls.takeIf { content.kind == SystemEventKind.Call }
+        else -> null
+    }
 
 private fun LayoutCoordinates.boundsInScreen(view: android.view.View): Rect {
     val location = IntArray(2)
