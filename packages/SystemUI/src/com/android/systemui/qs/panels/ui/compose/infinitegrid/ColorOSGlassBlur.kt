@@ -9,11 +9,8 @@ import android.app.ActivityManager
 import android.os.SystemProperties
 import android.view.CrossWindowBlurListeners
 import android.view.View
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
@@ -32,10 +29,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -126,12 +121,6 @@ private object ColorOSGlassBlurTune {
 private const val ColorOSGlassMinAlpha = 0.01f
 
 /**
- * The veil over the glass of the light panel: the pale blue-grey MiraCLO lays over the blur of its
- * light ColorOS panel while the glass is on.
- */
-private val ColorOSLightPanelTint = Color(0x59F0F2F7)
-
-/**
  * The white laid over the blur behind the glass of the light panel's pills, tiles that are off,
  * sliders and media card. The material SurfaceFlinger draws for them is faint over the pale blur of
  * the light panel, so the glass reads as flat. ColorOS shows them as clearly lighter than the panel
@@ -202,13 +191,6 @@ internal fun colorOSGlassTileMaterial(): Int =
 internal fun colorOSGlassActiveTileMaterial(): Int =
     if (colorOSDarkPanel()) BackgroundBlurDrawable.MATERIAL_TILE_ACTIVE_DARK
     else BackgroundBlurDrawable.MATERIAL_TILE_ACTIVE_LIGHT
-
-/** The glass behind the whole shade, which the glass of the panel is drawn over. */
-@Composable
-@ReadOnlyComposable
-internal fun colorOSGlassPanelMaterial(): Int =
-    if (colorOSDarkPanel()) BackgroundBlurDrawable.MATERIAL_PANEL_DARK
-    else BackgroundBlurDrawable.MATERIAL_PANEL_LIGHT
 
 /** Keeps the blur drawable of one [colorOSGlassBlur], which is created when it is first drawn. */
 private class ColorOSGlassRegion(private val view: View) {
@@ -365,33 +347,4 @@ internal fun Modifier.colorOSGlassBlur(
             // Drawing it is what reports its position to SurfaceFlinger.
             drawIntoCanvas { drawable.draw(it.nativeCanvas) }
         }
-}
-
-/**
- * The glass behind the whole shade, the notifications and the panel alike: a region of the panel
- * material over the full window, which the glass of the pills, the tiles and the sliders is drawn
- * over. The light panel has [ColorOSLightPanelTint] over it. [alpha] is how much of the shade is
- * out, 0 hides it. Nothing is drawn where SurfaceFlinger cannot blur, and the scrim of the shade
- * keeps its own colour then.
- */
-@Composable
-internal fun ColorOSBackdrop(alpha: () -> Float, modifier: Modifier = Modifier) {
-    val blur = rememberColorOSGlassBlur(alpha) ?: return
-    val tintAlpha = alpha
-    CompositionLocalProvider(LocalColorOSGlassBlur provides blur) {
-        Spacer(
-            modifier.colorOSGlassBlur(
-                RectangleShape,
-                colorOSGlassPanelMaterial(),
-                wholeWindow = true,
-            )
-        )
-        if (!colorOSDarkPanel()) {
-            Spacer(
-                modifier
-                    .graphicsLayer { this.alpha = tintAlpha().coerceIn(0f, 1f) }
-                    .background(ColorOSLightPanelTint)
-            )
-        }
-    }
 }

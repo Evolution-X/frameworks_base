@@ -23,6 +23,7 @@ import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuff.Mode;
 import android.graphics.PorterDuffColorFilter;
@@ -36,13 +37,16 @@ import android.util.AttributeSet;
 import android.util.Log;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewRootImpl;
 
 import androidx.annotation.Nullable;
 import androidx.core.graphics.ColorUtils;
 
 import com.android.internal.annotations.GuardedBy;
 import com.android.internal.annotations.VisibleForTesting;
+import com.android.app.animation.Interpolators;
 import com.android.internal.colorextraction.ColorExtractor;
+import com.android.internal.graphics.drawable.BackgroundBlurDrawable;
 import com.android.systemui.shade.TouchLogger;
 import com.android.systemui.util.LargeScreenUtils;
 
@@ -74,6 +78,21 @@ public class ScrimView extends View {
     private Looper mExecutorLooper;
     @Nullable
     private Rect mDrawableBounds;
+
+    /** The blur material of the glass drawn under the scrim, 0 for none. */
+    private int mGlassMaterial;
+    /** A veil drawn over the glass, 0 for none. */
+    private int mGlassVeil;
+    @Nullable
+    private BackgroundBlurDrawable mGlass;
+    private final Paint mGlassVeilPaint = new Paint();
+
+    /** Radius of the glass blur, like that of the ColorOS panel glass. */
+    private static final float GLASS_BLUR_RADIUS_DP = 22.5f;
+    /** The glass is mostly there by this much of the scrim, see {@link #glassAlpha()}. */
+    private static final float GLASS_LEAD = 0.35f;
+    /** Below this the glass region is not worth keeping in SurfaceFlinger. */
+    private static final float GLASS_MIN_ALPHA = 0.01f;
 
     public ScrimView(Context context) {
         this(context, null);
@@ -112,6 +131,7 @@ public class ScrimView extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
+        drawGlass(canvas);
         if (mDrawable.getAlpha() > 0) {
             Resources res = getResources();
             // Scrim behind notification shade has sharp (not rounded) corners on large screens
@@ -122,6 +142,75 @@ public class ScrimView extends View {
             }
             mDrawable.draw(canvas);
         }
+    }
+
+    /**
+     * Draws a blur region of {@code material}, one of the {@code MATERIAL_*} values of
+     * {@link BackgroundBlurDrawable}, over the whole view under the scrim, with {@code veil} over
+     * it, or removes it with 0. The region follows the alpha of the scrim, ahead of it: it is
+     * mostly there early in the pull, so the shade unfolds over the glass rather than the sharp
+     * screen.
+     */
+    public void setGlass(int material, int veil) {
+        executeOnExecutor(() -> {
+            if (mGlassMaterial == material && mGlassVeil == veil) return;
+            mGlassMaterial = material;
+            mGlassVeil = veil;
+            if (material == 0) hideGlass();
+            invalidate();
+        });
+    }
+
+    private float glassAlpha() {
+        if (mGlassMaterial == 0) return 0f;
+        return Interpolators.LINEAR_OUT_SLOW_IN.getInterpolation(
+                Math.min(1f, Math.max(0f, mViewAlpha / GLASS_LEAD)));
+    }
+
+    private void drawGlass(Canvas canvas) {
+        final float alpha = glassAlpha();
+        final ViewRootImpl root = getViewRootImpl();
+        if (alpha < GLASS_MIN_ALPHA || getWidth() <= 0 || getHeight() <= 0 || root == null) {
+            hideGlass();
+            return;
+        }
+        if (mGlass == null) {
+            mGlass = root.createBackgroundBlurDrawable();
+            mGlass.setXfermode(null);
+        }
+        mGlass.setVisible(true, false);
+        mGlass.setMaterial(mGlassMaterial);
+        mGlass.setBlurRadius(Math.round(
+                GLASS_BLUR_RADIUS_DP * getResources().getDisplayMetrics().density));
+        mGlass.setCornerRadius(0f);
+        mGlass.setAlpha(Math.round(alpha * 255));
+        mGlass.setBounds(0, 0, getWidth(), getHeight());
+        // Drawing it is what reports the region to SurfaceFlinger.
+        mGlass.draw(canvas);
+        if (mGlassVeil != 0) {
+            mGlassVeilPaint.setColor(mGlassVeil);
+            mGlassVeilPaint.setAlpha(Math.round(Color.alpha(mGlassVeil) * alpha));
+            canvas.drawRect(0, 0, getWidth(), getHeight(), mGlassVeilPaint);
+        }
+    }
+
+    private void hideGlass() {
+        // Hiding the region draws nothing, and SurfaceFlinger only hears of it with the next
+        // frame of the window, so ask for one or the glass stays over what opened.
+        if (mGlass != null && mGlass.setVisible(false, false)) postInvalidateOnAnimation();
+    }
+
+    @Override
+    public void onVisibilityAggregated(boolean isVisible) {
+        super.onVisibilityAggregated(isVisible);
+        if (!isVisible) hideGlass();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        hideGlass();
+        mGlass = null;
     }
 
     @VisibleForTesting
@@ -301,6 +390,11 @@ public class ScrimView extends View {
                 mViewAlpha = alpha;
 
                 mDrawable.setAlpha((int) (255 * alpha));
+                if (mGlassMaterial != 0) {
+                    // The scrim itself can be clear over the glass and not draw again.
+                    if (glassAlpha() < GLASS_MIN_ALPHA) hideGlass();
+                    invalidate();
+                }
             }
         });
     }

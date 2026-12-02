@@ -54,6 +54,7 @@ import com.android.app.tracing.coroutines.TrackTracer;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.colorextraction.ColorExtractor.GradientColors;
 import com.android.internal.graphics.ColorUtils;
+import com.android.internal.graphics.drawable.BackgroundBlurDrawable;
 import com.android.internal.util.ContrastColorUtil;
 import com.android.internal.util.function.TriConsumer;
 import com.android.keyguard.BouncerPanelExpansionCalculator;
@@ -233,6 +234,9 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
     private static final float NOT_INITIALIZED = -1;
     /** Value of {@link Settings.System#QS_PANEL_STYLE} for the ColorOS panel. */
     private static final int QS_PANEL_STYLE_COLOROS = 2;
+
+    /** The pale veil over the light ColorOS shade glass, which keeps dark text readable on it. */
+    private static final int COLOROS_LIGHT_SHADE_VEIL = 0x59F0F2F7;
     /** The Liquid Glass settings that change the shade colors, see ShadeColors. */
     private static final String[] LIQUID_GLASS_SETTINGS = {
             "liquid_glass", "liquid_glass_style", "liquid_glass_dual_tone"};
@@ -1131,6 +1135,7 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
 
     private void applyState() {
         debugLog("Applying state: " + mState.name());
+        updateColorOSGlass();
         mInFrontTint = mState.getFrontTint();
         mBehindTint = mState.getBehindTint();
         mNotificationsTint = mState.getNotifTint();
@@ -1818,19 +1823,37 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
     }
 
     private int getShadePanelColor() {
-        if (isColorOSBackdrop() && isNightMode()) {
-            // The ColorOS QS panel draws the glass behind the shade itself, a blur region of
-            // the panel material, and the color of the scrim on top of it would only dim it.
-            // The light panel keeps its color: the glass does not lift a dark wallpaper enough
-            // for the dark text of the light theme to be read on it.
+        if (isColorOSBackdrop()) {
+            // The scrim behind draws the ColorOS glass itself, see updateColorOSGlass(), and a
+            // color on top of it would only dim it.
             return Color.TRANSPARENT;
         }
         return ShadeColors.shadePanel(mContext, isShadeBlurCurrentlySupported(), true);
     }
 
     /**
-     * Whether the shade has the glass of the ColorOS QS panel behind it. It is drawn by the QS
-     * fragment under the same conditions: the ColorOS panel style, and blur that can be used.
+     * The ColorOS shade glass: one blur region of the panel material behind the whole shade, the
+     * notifications and the QS panel alike, so both sides of the dual shade share it. It is drawn
+     * by the scrim behind, which follows the expansion of either shade, and only while the shade
+     * is what the scrim shows. The light theme has a pale veil over it.
+     */
+    private void updateColorOSGlass() {
+        if (mScrimBehind == null) return;
+        final boolean glass = (mState == ScrimState.UNLOCKED || mState == ScrimState.SHADE_LOCKED)
+                && isColorOSBackdrop();
+        if (!glass) {
+            mScrimBehind.setGlass(0, 0);
+        } else if (isNightMode()) {
+            mScrimBehind.setGlass(BackgroundBlurDrawable.MATERIAL_PANEL_DARK, 0);
+        } else {
+            mScrimBehind.setGlass(BackgroundBlurDrawable.MATERIAL_PANEL_LIGHT,
+                    COLOROS_LIGHT_SHADE_VEIL);
+        }
+    }
+
+    /**
+     * Whether the shade has the ColorOS glass behind it: the ColorOS panel style with the Shade
+     * part of the COS experience, and shade blur that can be used.
      */
     private boolean isColorOSBackdrop() {
         return Flags.notificationShadeBlur() && isShadeBlurCurrentlySupported()
