@@ -67,6 +67,7 @@ fun HarmonyMediaCard(
     modifier: Modifier = Modifier,
     interactive: Boolean = true,
     height: Dp? = null,
+    empty: @Composable () -> Unit = {},
 ) {
     CompositionLocalProvider(LocalMediaCardInteractive provides interactive) {
         val context = LocalContext.current
@@ -78,7 +79,12 @@ fun HarmonyMediaCard(
                 )
             }
         val cards = viewModel.cards
-        if (cards.isEmpty()) return@CompositionLocalProvider
+        // The media host can count a session the cards leave out, so the panel may ask for the
+        // card while it has none to show: draw [empty] in its place then.
+        if (cards.isEmpty()) {
+            empty()
+            return@CompositionLocalProvider
+        }
         val pagerState = rememberPagerState(pageCount = { cards.size })
         LaunchedEffect(pagerState, cards.size) {
             snapshotFlow { pagerState.settledPage }
