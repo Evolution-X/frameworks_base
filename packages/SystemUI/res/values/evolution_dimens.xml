@@ -70,6 +70,11 @@
     <!-- How far the header runs below its fixed height: the carrier row and its offset -->
     <dimen name="qqs_coloros_header_extra">96dp</dimen>
 
+    <!-- The X pill under the notifications of the ColorOS shade that clears them -->
+    <dimen name="coloros_footer_clear_all_width">104dp</dimen>
+    <dimen name="coloros_footer_clear_all_height">48dp</dimen>
+    <dimen name="coloros_footer_clear_all_icon">24dp</dimen>
+
     <!-- Largest cell of the Nothing style Quick Settings grid, 0dp for no limit -->
     <dimen name="qs_nothing_max_cell_size">0dp</dimen>
 
