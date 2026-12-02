@@ -996,16 +996,18 @@ constructor(
     /**
      * The edit button of the MyUI, Harmony and One UI panels. They draw their own tiles, so the
      * button the stock grid shows by its page indicator is missing; PenguinOS puts it at the end
-     * under these panels.
+     * under these panels, or [atTop] over them in the dual shade.
      */
     @Composable
-    private fun StyledPanelEditButton() {
+    private fun StyledPanelEditButton(atTop: Boolean = false) {
         val editButton =
             rememberViewModel("StyledPanelEditButton") {
                 viewModel.editModeButtonViewModelFactory.create()
             }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            modifier =
+                Modifier.fillMaxWidth()
+                    .padding(top = if (atTop) 0.dp else 8.dp, bottom = if (atTop) 8.dp else 0.dp),
             horizontalArrangement = Arrangement.End,
         ) {
             EditModeButton(
@@ -1184,7 +1186,12 @@ constructor(
                 )
         ) {
             val headerStyle = styledHeaderStyle()
-            if (viewModel.isQsEnabled && headerStyle != null) {
+            // In the dual shade the edit button of the styled panels stays at the top, above the
+            // scroller, as the toolbar of AOSP's dual shade does, instead of at the end.
+            val topEditButton =
+                dualShadeLayout &&
+                    (headerStyle != null || LocalQsPanelStyle.current == QsPanelStyle.ONEUI)
+            if (viewModel.isQsEnabled && (headerStyle != null || topEditButton)) {
                 // Under the expanded shade header, where the scroller would start the panel.
                 Box(
                     Modifier.padding(
@@ -1197,7 +1204,10 @@ constructor(
                         )
                         .padding(horizontal = qsHorizontalMargin())
                 ) {
-                    PanelStyleHeader(headerStyle, title = true)
+                    Column {
+                        if (topEditButton) StyledPanelEditButton(atTop = true)
+                        if (headerStyle != null) PanelStyleHeader(headerStyle, title = true)
+                    }
                 }
             }
             if (viewModel.isQsEnabled) {
@@ -1255,7 +1265,7 @@ constructor(
                             modifier =
                                 Modifier.height {
                                     // The header of these panels is drawn above the scroller.
-                                    if (headerStyle != null) {
+                                    if (headerStyle != null || topEditButton) {
                                         0
                                     } else {
                                         qqsPadding +
@@ -1471,7 +1481,7 @@ constructor(
                                         showMedia = viewModel.qsMediaVisible,
                                         interactive = viewModel.isQsVisibleAndAnyShadeExpanded,
                                     )
-                                    StyledPanelEditButton()
+                                    if (!topEditButton) StyledPanelEditButton()
                                 }
                             } else if (LocalQsPanelStyle.current == QsPanelStyle.HARMONY) {
                                 Column {
@@ -1497,7 +1507,7 @@ constructor(
                                         showMedia = viewModel.qsMediaVisible,
                                         interactive = viewModel.isQsVisibleAndAnyShadeExpanded,
                                     )
-                                    StyledPanelEditButton()
+                                    if (!topEditButton) StyledPanelEditButton()
                                 }
                             } else if (LocalQsPanelStyle.current == QsPanelStyle.ONEUI) {
                                 val largeTiles by
@@ -1526,7 +1536,7 @@ constructor(
                                         showMedia = viewModel.qsMediaVisible,
                                         interactive = viewModel.isQsVisibleAndAnyShadeExpanded,
                                     )
-                                    StyledPanelEditButton()
+                                    if (!topEditButton) StyledPanelEditButton()
                                 }
                             } else {
                                 // The Nothing style draws the sliders inside its tile grid when
