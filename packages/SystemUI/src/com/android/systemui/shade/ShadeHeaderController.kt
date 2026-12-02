@@ -141,6 +141,9 @@ constructor(
         /** IDs for transitions and constraints for the [MotionLayout]. */
         @VisibleForTesting internal val HEADER_TRANSITION_ID = R.id.header_transition
 
+        /** [HEADER_TRANSITION_ID] for the ColorOS header, which keeps its carrier row in QQS. */
+        internal val COLOROS_HEADER_TRANSITION_ID = R.id.coloros_header_transition
+
         @VisibleForTesting
         internal val LARGE_SCREEN_HEADER_TRANSITION_ID = R.id.large_screen_header_transition
         @VisibleForTesting internal val QQS_HEADER_CONSTRAINT = R.id.qqs_header_constraint
@@ -794,7 +797,9 @@ constructor(
             systemIconsHoverContainer.setOnClickListener { shadeCollapseAction?.run() }
         } else {
             logInstantEvent("Small screen constraints set")
-            header.setTransition(HEADER_TRANSITION_ID)
+            header.setTransition(
+                if (colorOSStyle) COLOROS_HEADER_TRANSITION_ID else HEADER_TRANSITION_ID
+            )
             systemIconsHoverContainer.setOnClickListener(null)
             systemIconsHoverContainer.isClickable = false
         }

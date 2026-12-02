@@ -98,6 +98,83 @@
         </KeyFrameSet>
     </Transition>
 
+    <!-- The same transition for the ColorOS header, whose collapsed state shows the carrier row
+         under the large clock, so the carrier group is not faded out at its start. -->
+    <Transition
+        android:id="@+id/coloros_header_transition"
+        app:constraintSetEnd="@id/qs_header_constraint"
+        app:constraintSetStart="@id/qqs_header_constraint"
+        motion:layoutDuringTransition="honorRequest">
+        <KeyFrameSet>
+            <!-- These positions are to prevent visual movement of @id/date -->
+            <KeyPosition
+                app:keyPositionType="deltaRelative"
+                app:percentX="0"
+                app:percentY="@dimen/percent_displacement_at_fade_out"
+                app:framePosition="@integer/fade_out_complete_frame"
+                app:sizePercent="0"
+                app:curveFit="linear"
+                app:motionTarget="@id/date" />
+            <KeyPosition
+                app:keyPositionType="deltaRelative"
+                app:percentX="1"
+                app:percentY="0.5"
+                app:sizePercent="1"
+                app:framePosition="50"
+                app:curveFit="linear"
+                app:motionTarget="@id/date" />
+            <KeyAttribute
+                app:motionTarget="@id/date"
+                app:framePosition="14"
+                android:alpha="0"
+                />
+            <KeyAttribute
+                app:motionTarget="@id/date"
+                app:framePosition="@integer/fade_in_start_frame"
+                android:alpha="0"
+                />
+            <KeyPosition
+                app:motionTarget="@id/shade_header_system_icons"
+                app:keyPositionType="deltaRelative"
+                app:percentX="0"
+                app:percentY="@dimen/percent_displacement_at_fade_out"
+                app:framePosition="@integer/fade_out_complete_frame"
+                app:sizePercent="0"
+                app:curveFit="linear" />
+            <KeyPosition
+                app:motionTarget="@id/shade_header_system_icons"
+                app:keyPositionType="deltaRelative"
+                app:percentX="1"
+                app:percentY="0.5"
+                app:framePosition="50"
+                app:sizePercent="1"
+                app:curveFit="linear" />
+            <KeyAttribute
+                app:motionTarget="@id/shade_header_system_icons"
+                app:framePosition="@integer/fade_out_complete_frame"
+                android:alpha="0"
+                />
+            <KeyAttribute
+                app:motionTarget="@id/shade_header_system_icons"
+                app:framePosition="@integer/fade_in_start_frame"
+                android:alpha="0"
+                />
+            <KeyPosition
+                app:motionTarget="@id/carrier_group"
+                app:percentX="1"
+                app:percentY="0.5"
+                app:framePosition="50"
+                app:percentWidth="1"
+                app:percentHeight="1"
+                app:curveFit="linear"
+                app:keyPositionType="deltaRelative" />
+            <KeyAttribute
+                app:motionTarget="@id/carrier_group"
+                app:framePosition="@integer/fade_in_start_frame"
+                android:alpha="0" />
+        </KeyFrameSet>
+    </Transition>
+
     <Transition
         android:id="@+id/large_screen_header_transition"
         app:constraintSetStart="@id/large_screen_header_constraint"
