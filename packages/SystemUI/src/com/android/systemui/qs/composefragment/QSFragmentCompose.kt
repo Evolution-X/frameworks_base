@@ -272,6 +272,12 @@ constructor(
     private var myUiQsStyle by mutableStateOf(false)
 
     /**
+     * Whether the One UI panel is picked. Its collapsed shade draws the One UI brightness pill, so
+     * the slider moves into the panel instead of fading out.
+     */
+    private var oneUiQsStyle by mutableStateOf(false)
+
+    /**
      * Whether the Nothing style draws its sliders inside the tile grid, so the QS scene has no
      * brightness slider element for the one of QQS to move to.
      */
@@ -350,6 +356,8 @@ constructor(
                                     panelStyle == QsPanelStyle.HARMONY ||
                                     panelStyle == QsPanelStyle.ONEUI
                             SideEffect { myUiQsStyle = myUiStyle }
+                            val oneUiStyle = panelStyle == QsPanelStyle.ONEUI
+                            SideEffect { oneUiQsStyle = oneUiStyle }
                             val nothingStyle = panelStyle == QsPanelStyle.NOTHING
                             val remixStyle = panelStyle == QsPanelStyle.REMIX
                             val remixLook by
@@ -493,9 +501,12 @@ constructor(
                                         !myUiQsStyle
                                 },
                                 // The ColorOS panel has its own slider, and the Nothing one draws its
-                                // sliders in the grid, so the QQS one fades out.
+                                // sliders in the grid, so the QQS one fades out. The One UI one is
+                                // the same pill in both scenes, so it moves into the panel.
                                 fadeOutBrightnessSlider = {
-                                    colorOSQsStyle || myUiQsStyle || nothingSlidersInGrid
+                                    colorOSQsStyle ||
+                                        (myUiQsStyle && !oneUiQsStyle) ||
+                                        nothingSlidersInGrid
                                 },
                                 fadeOutQqsTiles = { colorOSQsStyle || myUiQsStyle },
                             )
@@ -991,8 +1002,23 @@ constructor(
                     }
 
                 val BrightnessSlider: @Composable () -> Unit = {
-                    Element(Elements.BrightnessSlider, modifier = modifier) {
-                        BrightnessSlider(viewModel, layoutState)
+                    if (LocalQsPanelStyle.current == QsPanelStyle.ONEUI) {
+                        // The One UI pill of the panel, so the collapsed shade does not show the
+                        // stock slider and it keeps its shape as it moves into the panel.
+                        Element(
+                            Elements.BrightnessSlider,
+                            modifier =
+                                Modifier.fillMaxWidth().height { OneUiSliderHeight.roundToPx() },
+                        ) {
+                            OneUiBrightnessSlider(
+                                viewModel.containerViewModel.brightnessSliderViewModel,
+                                Modifier.fillMaxSize(),
+                            )
+                        }
+                    } else {
+                        Element(Elements.BrightnessSlider, modifier = modifier) {
+                            BrightnessSlider(viewModel, layoutState)
+                        }
                     }
                 }
                 if (viewModel.isQsEnabled) {
