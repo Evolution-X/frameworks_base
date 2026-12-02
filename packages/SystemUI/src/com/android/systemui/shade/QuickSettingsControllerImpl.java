@@ -1257,6 +1257,7 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
         mShadeHeaderController.setShadeExpandedFraction(shadeExpandedFraction);
         mShadeHeaderController.setQsExpandedFraction(
                 dualShade ? getDualShadeHeaderFraction() : qsExpansionFraction);
+        mShadeHeaderController.setDualShadeChips(isSlimDualShadeHeader(), mDualShadeAlpha);
         mShadeHeaderController.setQsVisible(mVisible);
         updateDualShadeQsAlpha();
 
