@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (C) 2026 The Evolution X Project
+  ~ SPDX-License-Identifier: Apache-2.0
+  -->
+<!-- The faint fill of the round ColorOS shade header buttons, from the color of the header text,
+     so it reads on the light and the dark shade glass alike. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/shade_header_text_color" android:alpha="0.14" />
+</selector>
