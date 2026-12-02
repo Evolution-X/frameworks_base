@@ -51,8 +51,12 @@ internal class LrcLibLyricsSource : LyricsSource {
 
     private var requests = 0
 
+    // Untimed lyrics of a matching entry, for callers that can show them.
+    private var plain: String? = null
+
     override suspend fun fetch(track: LyricsTrack): LyricsResult {
         requests = 0
+        plain = null
         var conclusive = true
         val artist = cleanArtist(track.artist)
         val title = cleanTitle(track.title, splitSeparators = false)
@@ -65,7 +69,9 @@ internal class LrcLibLyricsSource : LyricsSource {
                 )
             val body = reply?.body?.takeIf { reply.code == 200 }
             if (body != null) {
-                lines(JSONObject(body))?.let { return LyricsResult(it, true) }
+                val item = JSONObject(body)
+                lines(item)?.let { return LyricsResult(it, true) }
+                plain = plainOf(item)
             } else if (reply?.code != 404) {
                 conclusive = false
             }
@@ -83,7 +89,11 @@ internal class LrcLibLyricsSource : LyricsSource {
             }
             best(JSONArray(body), a, t, track.durationMs)?.let { return LyricsResult(it, true) }
         }
-        return if (conclusive) LyricsResult.NONE else LyricsResult.FAILED
+        return when {
+            plain != null -> LyricsResult(null, conclusive, plain)
+            conclusive -> LyricsResult.NONE
+            else -> LyricsResult.FAILED
+        }
     }
 
     // Retries rate limits it is told to wait out, and server errors after a short pause.
@@ -133,6 +143,8 @@ internal class LrcLibLyricsSource : LyricsSource {
             val item = items.optJSONObject(i) ?: continue
             val meta = matchScore(artist, title, item.text("artistName"), item.text("trackName"))
             if (meta < 80) continue
+            // Untimed lyrics have no timing to be off, so only the title and artist must match.
+            if (plain == null && meta >= 90) plain = plainOf(item)
             val resultMs = item.optDouble("duration", 0.0).times(1000).toLong()
             val comparable = durationMs > 0L && resultMs > 0L
             val diff = if (comparable) abs(durationMs - resultMs) else Long.MAX_VALUE
@@ -154,6 +166,10 @@ internal class LrcLibLyricsSource : LyricsSource {
         }
         return best
     }
+
+    private fun plainOf(item: JSONObject): String? =
+        if (item.optBoolean("instrumental")) null
+        else item.text("plainLyrics").trim().takeIf { it.isNotEmpty() }
 
     private fun lines(item: JSONObject): List<LyricLine>? {
         if (item.optBoolean("instrumental")) return null
