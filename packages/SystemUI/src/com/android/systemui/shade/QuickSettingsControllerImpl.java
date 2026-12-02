@@ -448,6 +448,7 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
         mJavaAdapter = javaAdapter;
         mTunerService = tunerService;
         mDualShade = dualShadeController;
+        mShadeHeaderController.setDualShadeChipClickListener(mDualShade::animateToPanel);
 
         mLockscreenShadeTransitionController.addCallback(new LockscreenShadeTransitionCallback());
 

@@ -38,8 +38,13 @@ class DualShadeHeaderChips(
     private val rect = RectF()
     private val density = header.resources.displayMetrics.density
 
-    private var shown = false
-    private var progress = 0f
+    /** Whether the chips are shown. */
+    var shown = false
+        private set
+
+    /** How far the switch is, from the notifications (0) to quick settings (1). */
+    var progress = 0f
+        private set
 
     /** Shows the chips while the dual shade keeps the slim header, at [progress] of the switch. */
     fun update(shown: Boolean, progress: Float) {
