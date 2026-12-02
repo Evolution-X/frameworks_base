@@ -184,8 +184,10 @@ import com.android.systemui.qs.panels.ui.compose.EditMode
 import com.android.systemui.qs.panels.ui.compose.QsCirclesMediaRow
 import com.android.systemui.qs.panels.ui.compose.QuickQuickSettings
 import com.android.systemui.qs.panels.ui.compose.TileGrid
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.ColorOSSwitchArc
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.InfiniteGridLayout
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSQsStyle
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSSwitchArc
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalQsBrightness
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalNothingQsOsColors
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalNothingQsStyle
@@ -261,6 +263,7 @@ constructor(
     private var dualShadeLayout by mutableStateOf(false)
     private var switchArcProgress by mutableFloatStateOf(-1f)
     private var switchArcFromQs by mutableStateOf(false)
+    private val colorOSSwitchArc = ColorOSSwitchArc({ switchArcProgress }, { switchArcFromQs })
     private val composeViewPositionOnScreen = Rect()
     private val scrollState = ScrollState(0)
     private val locationTemp = IntArray(2)
@@ -369,6 +372,8 @@ constructor(
                             CompositionLocalProvider(
                                 LocalQsPanelStyle provides panelStyle,
                                 LocalColorOSQsStyle provides colorOSStyle,
+                                LocalColorOSSwitchArc provides
+                                    (if (colorOSStyle) colorOSSwitchArc else null),
                                 LocalNothingQsStyle provides nothingStyle,
                                 LocalRemixQsStyle provides remixStyle,
                                 LocalQsStyle provides
@@ -812,7 +817,9 @@ constructor(
     /**
      * Bows the panel with a running dual shade switch, as the notification rows bow with it
      * (Lunaris' preparePanelSwipeCanvas): the content is drawn in thin bands across the panel,
-     * each shifted sideways by its depth on screen, so the lower part trails the switch more.
+     * each shifted sideways by its depth on screen, so the lower part trails the switch more. The
+     * ColorOS panel bows its rows itself, see colorOSSwitchArc, since its glass cannot be drawn in
+     * bands.
      */
     @Composable
     private fun Modifier.switchArc(): Modifier {
@@ -821,7 +828,7 @@ constructor(
         return onGloballyPositioned { topInWindow = it.positionInWindow().y }
             .drawWithContent {
                 val progress = switchArcProgress
-                if (progress < 0f || size.height <= 0f) {
+                if (progress < 0f || size.height <= 0f || colorOSQsStyle) {
                     drawContent()
                     return@drawWithContent
                 }
