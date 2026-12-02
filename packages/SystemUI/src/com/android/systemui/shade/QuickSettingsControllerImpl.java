@@ -623,7 +623,27 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
      * slim header on both sides.
      */
     private float getDualShadeHeaderFraction() {
-        return isColorOsPanel() ? mDualShadeAlpha : 0f;
+        // The headers swap in the middle of the switch, where neither shows, see
+        // updateDualShadeSideHeader. Morphing one into the other squeezed the large clock.
+        return isColorOsPanel() && mDualShadeAlpha >= 0.5f ? 1f : 0f;
+    }
+
+    /**
+     * Moves the ColorOS header with its side of the dual shade while it switches, as the panels
+     * move: the header of the side being left slides out with it and fades out by the middle of the
+     * switch, and the header of the other side then comes in with that side.
+     */
+    private void updateDualShadeSideHeader(boolean dualShade) {
+        if (!dualShade || !isColorOsPanel()) {
+            mShadeHeaderController.setDualShadeSideHeader(1f, 0f);
+            return;
+        }
+        final float p = mDualShadeAlpha;
+        final float width = mPanelView.getWidth();
+        final float sign = mPanelView.isLayoutRtl() ? -1f : 1f;
+        final float translation = p >= 0.5f ? sign * (1f - p) * width : -sign * p * width;
+        mShadeHeaderController.setDualShadeSideHeader(
+                LunarisQsMotion.panelSwipeAlpha(Math.abs(2f * p - 1f)), translation);
     }
 
     boolean isPointInQsContent(float x, float y) {
@@ -1259,6 +1279,7 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
         mShadeHeaderController.setQsExpandedFraction(
                 dualShade ? getDualShadeHeaderFraction() : qsExpansionFraction);
         mShadeHeaderController.setDualShadeChips(isSlimDualShadeHeader(), mDualShadeAlpha);
+        updateDualShadeSideHeader(dualShade);
         mShadeHeaderController.setQsVisible(mVisible);
         updateDualShadeQsAlpha();
 
