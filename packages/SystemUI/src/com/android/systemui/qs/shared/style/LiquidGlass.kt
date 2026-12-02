@@ -188,7 +188,7 @@ object LiquidGlass {
      * iOS and ColorOS both draw them white over their glass.
      */
     @JvmStatic
-    fun whiteShadeContent(context: Context): Boolean = isEnabled(context)
+    fun whiteShadeContent(context: Context): Boolean = LiquidGlassShade.ownsShade(context)
 
     /**
      * [context] itself, or a dark-theme copy of it when [whiteShadeContent] asks for white shade
