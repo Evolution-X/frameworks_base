@@ -1051,8 +1051,14 @@ constructor(
         ) {
             val headerStyle = styledHeaderStyle()
             if (viewModel.isQsEnabled && headerStyle != null) {
+                // Under the expanded shade header, where the scroller would start the panel.
                 Box(
-                    Modifier.padding(top = { qqsPadding }).padding(horizontal = qsHorizontalMargin())
+                    Modifier.padding(
+                            top = {
+                                qqsPadding + if (colorOSHeader) 0 else qsExtraPadding.roundToPx()
+                            }
+                        )
+                        .padding(horizontal = qsHorizontalMargin())
                 ) {
                     PanelStyleHeader(headerStyle, title = true)
                 }
