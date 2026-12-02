@@ -246,7 +246,7 @@ constructor(
     var shadeExpandedFraction = -1f
         set(value) {
             if (qsVisible && field != value) {
-                header.alpha = ShadeInterpolation.getContentAlpha(value)
+                header.alpha = ShadeInterpolation.getContentAlpha(value) * dualShadeSideAlpha
                 field = value
                 updateIgnoredSlots()
             }
@@ -720,6 +720,24 @@ constructor(
             systemIconsHoverContainer.isClickable = shown
         }
         updateScrollY()
+    }
+
+    /** How much of the header the side of the dual shade being switched to or from shows. */
+    private var dualShadeSideAlpha = 1f
+
+    /**
+     * Moves the header of the side the ColorOS dual shade shows with that side while it switches,
+     * as each side has its own header on ColorOS: it slides out with the side being left and fades
+     * out by the middle of the switch, where the header of the other side takes its place and
+     * comes in with it. [alpha] 1 and [translationX] 0 keep the header where it is.
+     */
+    fun setDualShadeSideHeader(alpha: Float, translationX: Float) {
+        header.translationX = translationX
+        if (dualShadeSideAlpha == alpha) return
+        dualShadeSideAlpha = alpha
+        if (qsVisible && shadeExpandedFraction >= 0f) {
+            header.alpha = ShadeInterpolation.getContentAlpha(shadeExpandedFraction) * alpha
+        }
     }
 
     /** Switches the dual shade to a side when its chip is tapped. */
