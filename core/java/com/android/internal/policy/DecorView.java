@@ -71,8 +71,6 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.os.Handler;
-import android.os.HandlerExecutor;
-import android.os.Looper;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.util.Pair;
@@ -123,7 +121,6 @@ import com.android.internal.widget.BackgroundFallback;
 import com.android.internal.widget.floatingtoolbar.FloatingToolbar;
 
 import java.util.List;
-import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 
 /** @hide */
@@ -1295,24 +1292,26 @@ public class DecorView extends FrameLayout implements RootViewSurfaceTaker, Wind
     void setBackgroundBlurRadius(int blurRadius) {
         mOriginalBackgroundBlurRadius = blurRadius;
         if (blurRadius > 0) {
+            final Handler handler = getHandler();
+            if (handler == null) return;
+
             if (mCrossWindowBlurEnabledListener == null) {
-                mCrossWindowBlurEnabledListener = enabled -> {
-                    mCrossWindowBlurEnabled = enabled;
-                    updateBackgroundBlurRadius();
+                final WindowManager windowManager =
+                        getContext().getSystemService(WindowManager.class);
+                mCrossWindowBlurEnabled = windowManager.isCrossWindowBlurEnabled();
+                mCrossWindowBlurEnabledListener = new Consumer<Boolean>() {
+                    @Override
+                    public void accept(Boolean enabled) {
+                        if (mCrossWindowBlurEnabledListener != this) return;
+                        mCrossWindowBlurEnabled = enabled;
+                        updateBackgroundBlurRadius();
+                    }
                 };
-                // The executor to receive callback {@link mCrossWindowBlurEnabledListener}. It
-                // should be the executor for this {@link DecorView}'s ui thread (not necessarily
-                // the main thread).
-                final Executor executor = Looper.myLooper() == Looper.getMainLooper()
-                        ? getContext().getMainExecutor()
-                        : new HandlerExecutor(new Handler(Looper.myLooper()));
-                getContext().getSystemService(WindowManager.class)
-                        .addCrossWindowBlurEnabledListener(
-                                executor, mCrossWindowBlurEnabledListener);
+                windowManager.addCrossWindowBlurEnabledListener(
+                        handler::post, mCrossWindowBlurEnabledListener);
                 getViewTreeObserver().addOnPreDrawListener(mBackgroundBlurOnPreDrawListener);
-            } else {
-                updateBackgroundBlurRadius();
             }
+            updateBackgroundBlurRadius();
         } else if (mCrossWindowBlurEnabledListener != null) {
             updateBackgroundBlurRadius();
             removeBackgroundBlurDrawable();
@@ -1700,7 +1699,7 @@ public class DecorView extends FrameLayout implements RootViewSurfaceTaker, Wind
             mWindowResizeCallbacksAdded = true;
         }
 
-        updateBackgroundBlurRadius();
+        setBackgroundBlurRadius(mOriginalBackgroundBlurRadius);
 
         prepareSystemDialogBlur(false);
         if (mAxDialogBlurController != null) {
