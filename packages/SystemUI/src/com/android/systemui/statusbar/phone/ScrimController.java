@@ -576,6 +576,14 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
         }
 
         if (Flags.notificationShadeBlur()) {
+            // The shade blur switch turns off the blur of the shade alone; its scrims then take
+            // the solid tones they have without blur.
+            collectFlow(behindScrim,
+                    mWindowRootViewBlurInteractor.get().isShadeBlurCurrentlySupported(),
+                    supported -> updateShadeScrimColors());
+        }
+
+        if (Flags.notificationShadeBlur()) {
             // The panel color depends on the QS panel style, see getShadePanelColor(), and on
             // the color style of the Nothing style, see ShadeColors.
             final ContentObserver panelStyleObserver = new ContentObserver(mHandler) {
@@ -617,6 +625,22 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
         return mWindowRootViewBlurInteractor.get()
                 .isBlurCurrentlySupported()
                 .getValue();
+    }
+
+    /** Whether the shade may blur: blur is supported and the shade blur switch is on. */
+    private boolean isShadeBlurCurrentlySupported() {
+        return mWindowRootViewBlurInteractor.get()
+                .isShadeBlurCurrentlySupported()
+                .getValue();
+    }
+
+    private void updateShadeScrimColors() {
+        for (ScrimState state : ScrimState.values()) {
+            state.setNotificationScrimColor(getNotificationsScrimColor());
+            state.setShadePanelColor(getShadePanelColor());
+        }
+        mNeedsDrawableColorUpdate = true;
+        applyAndDispatchState();
     }
 
     private void handleBlurSupportedChanged(boolean isBlurSupported) {
@@ -1144,7 +1168,7 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
                     mBehindAlpha = 1;
                     mNotificationsAlpha = behindFraction * getDefaultScrimAlpha();
                 } else {
-                    if (Flags.notificationShadeBlur() && isBlurCurrentlySupported()) {
+                    if (Flags.notificationShadeBlur() && isShadeBlurCurrentlySupported()) {
                         // TODO (b/390730594): match any spec for controlling alpha based on shade
                         //  expansion fraction.
                         mBehindAlpha = mState.getBehindAlpha() * mPanelExpansionFraction;
@@ -1790,7 +1814,7 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
     }
 
     private int getNotificationsScrimColor() {
-        return ShadeColors.notificationScrim(mContext, isBlurCurrentlySupported());
+        return ShadeColors.notificationScrim(mContext, isShadeBlurCurrentlySupported());
     }
 
     private int getShadePanelColor() {
@@ -1801,7 +1825,7 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
             // for the dark text of the light theme to be read on it.
             return Color.TRANSPARENT;
         }
-        return ShadeColors.shadePanel(mContext, isBlurCurrentlySupported(), true);
+        return ShadeColors.shadePanel(mContext, isShadeBlurCurrentlySupported(), true);
     }
 
     /**
@@ -1809,7 +1833,7 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
      * fragment under the same conditions: the ColorOS panel style, and blur that can be used.
      */
     private boolean isColorOSBackdrop() {
-        return Flags.notificationShadeBlur() && isBlurCurrentlySupported()
+        return Flags.notificationShadeBlur() && isShadeBlurCurrentlySupported()
                 && Settings.System.getIntForUser(mContext.getContentResolver(),
                         Settings.System.QS_PANEL_STYLE, 0, UserHandle.USER_CURRENT)
                         == QS_PANEL_STYLE_COLOROS
