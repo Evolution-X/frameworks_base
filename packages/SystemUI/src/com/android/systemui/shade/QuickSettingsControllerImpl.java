@@ -321,7 +321,7 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
     private int mOneFingerQuickSettingsIntercept;
     private final DualShadeController mDualShade;
     private int mDualShadeNotificationsTopMargin;
-    private int mQsPanelPaddingTop;
+    private int mColorOsHeaderExtra;
     private float mDualShadeAlpha = 1f;
 
     private final Region mInterceptRegion = new Region();
@@ -492,7 +492,7 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
                 R.dimen.lockscreen_shade_qs_transition_distance);
         mDualShadeNotificationsTopMargin = mResources.getDimensionPixelSize(
                 R.dimen.dual_shade_notifications_top_margin);
-        mQsPanelPaddingTop = mResources.getDimensionPixelSize(R.dimen.qs_panel_padding_top);
+        mColorOsHeaderExtra = mResources.getDimensionPixelSize(R.dimen.qqs_coloros_header_extra);
         Log.d("b/445707756",
                 "loadDimens in QuickSettingsControllerImpl for display=" + getDisplayId()
                         + " mScrimCornerRadius=" + mScrimCornerRadius);
@@ -596,16 +596,32 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
 
     /**
      * Whether the dual shade keeps the slim header, the status row of the collapsed shade, above
-     * both of its sides. The ColorOS panel keeps its own expanded header.
+     * both of its sides. The ColorOS panel has a header for each side instead.
      */
     private boolean isSlimDualShadeHeader() {
-        return mDualShade.isActive()
-                && !LiquidGlassShade.colorOsPanel(mPanelView.getContext()).getValue();
+        return mDualShade.isActive() && !isColorOsPanel();
     }
 
-    /** How much taller than the slim header the dual shade header is. */
+    private boolean isColorOsPanel() {
+        return LiquidGlassShade.colorOsPanel(mPanelView.getContext()).getValue();
+    }
+
+    /**
+     * How much taller than the slim header the dual shade header is: the large clock of the
+     * ColorOS notifications header, which the notifications start under.
+     */
     private int getDualShadeHeaderExtra() {
-        return isSlimDualShadeHeader() ? 0 : mQsPanelPaddingTop;
+        return isSlimDualShadeHeader() ? 0 : mColorOsHeaderExtra;
+    }
+
+    /**
+     * Where the header is in the dual shade: like ColorOS, the notifications side shows the
+     * collapsed ColorOS header with its large clock, and the quick settings side the expanded one
+     * under the panel buttons, following the switch between the two. The other panels keep the
+     * slim header on both sides.
+     */
+    private float getDualShadeHeaderFraction() {
+        return isColorOsPanel() ? mDualShadeAlpha : 0f;
     }
 
     boolean isPointInQsContent(float x, float y) {
@@ -1231,7 +1247,7 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
                 : mShadeExpandedFraction;
         mShadeHeaderController.setShadeExpandedFraction(shadeExpandedFraction);
         mShadeHeaderController.setQsExpandedFraction(
-                dualShade ? (isSlimDualShadeHeader() ? 0f : 1f) : qsExpansionFraction);
+                dualShade ? getDualShadeHeaderFraction() : qsExpansionFraction);
         mShadeHeaderController.setQsVisible(mVisible);
         updateDualShadeQsAlpha();
 
