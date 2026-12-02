@@ -178,7 +178,6 @@ import com.android.systemui.qs.panels.ui.compose.EditMode
 import com.android.systemui.qs.panels.ui.compose.QsCirclesMediaRow
 import com.android.systemui.qs.panels.ui.compose.QuickQuickSettings
 import com.android.systemui.qs.panels.ui.compose.TileGrid
-import com.android.systemui.qs.panels.ui.compose.infinitegrid.ColorOSBackdrop
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.InfiniteGridLayout
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSQsStyle
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalQsBrightness
@@ -420,7 +419,6 @@ constructor(
 
     @Composable
     private fun Content(modifier: Modifier = Modifier) {
-        val launchProgress by shadeAnimationInteractor.launchProgress.collectAsStateWithLifecycle()
         PlatformTheme(isDarkTheme = if (notificationShadeBlur()) isSystemInDarkTheme() else true) {
             ProvideShortcutHelperIndication(interactionsConfig = interactionsConfig()) {
                 Box(
@@ -450,22 +448,6 @@ constructor(
                             // by the composables.
                             .thenIf(viewModel.showingMirror) { Modifier.gesturesDisabled() }
                 ) {
-                    // The glass behind the whole shade in the ColorOS style, in place of the
-                    // color of the scrim (see ScrimController). It follows the shade, not the
-                    // panel, so it is also there with only the notifications and QQS down.
-                    if (LocalColorOSQsStyle.current && notificationShadeBlur()) {
-                        ColorOSBackdrop(
-                            alpha = {
-                                if (viewModel.isQsVisibleAndAnyShadeExpanded) {
-                                    viewModel.panelExpansionFraction *
-                                        colorOSLaunchGlassFade(launchProgress)
-                                } else {
-                                    0f
-                                }
-                            },
-                            modifier = Modifier.matchParentSize(),
-                        )
-                    }
                     CollapsableQuickSettingsSTL()
                 }
             }
