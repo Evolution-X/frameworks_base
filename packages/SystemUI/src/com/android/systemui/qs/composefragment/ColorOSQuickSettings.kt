@@ -113,6 +113,7 @@ import com.android.systemui.qs.panels.ui.compose.infinitegrid.ColorOSSliderFill
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSGlassBlur
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.colorOSGlassBlur
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.colorOSGlassTileMaterial
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.colorOSSwitchArc
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.colorOSTileRim
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberColorOSGlassBlur
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults
@@ -367,7 +368,9 @@ internal fun ContentScope.ColorOSQuickSettingsLayout(
                             TileGrid(
                                 tiles = rest,
                                 modifier =
-                                    Modifier.colorOSModuleReveal(4, reveal)
+                                    // The pager clips its pages, so the grid bows as one.
+                                    Modifier.colorOSSwitchArc()
+                                        .colorOSModuleReveal(4, reveal)
                                         .fillMaxWidth()
                                         .padding(top = ColorOSGridTopPadding),
                                 listening = listening,
@@ -480,7 +483,7 @@ internal fun ContentScope.ColorOSTopModules(
                 ColorOSModuleGlass(1, reveal) {
                     Row(
                         horizontalArrangement = spacedBy(ColorOSGap),
-                        modifier = Modifier.colorOSModuleReveal(1, reveal),
+                        modifier = Modifier.colorOSSwitchArc().colorOSModuleReveal(1, reveal),
                     ) {
                         fixed.forEach { tile ->
                             with(infiniteGridLayout) {
@@ -500,7 +503,8 @@ internal fun ContentScope.ColorOSTopModules(
                 Row(
                     horizontalArrangement = spacedBy(ColorOSGap),
                     modifier =
-                        Modifier.colorOSModuleReveal(2, reveal)
+                        Modifier.colorOSSwitchArc()
+                            .colorOSModuleReveal(2, reveal)
                             .fillMaxWidth()
                             .height(moduleHeight),
                 ) {
@@ -542,7 +546,7 @@ internal fun ContentScope.ColorOSTopModules(
             ColorOSModuleGlass(3, reveal) {
                 Row(
                     horizontalArrangement = spacedBy(ColorOSGap),
-                    modifier = Modifier.colorOSModuleReveal(3, reveal),
+                    modifier = Modifier.colorOSSwitchArc().colorOSModuleReveal(3, reveal),
                 ) {
                     if (pillTile != null) {
                         with(infiniteGridLayout) {
