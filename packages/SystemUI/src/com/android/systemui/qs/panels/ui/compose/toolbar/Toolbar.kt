@@ -77,6 +77,7 @@ import com.android.systemui.qs.panels.ui.viewmodel.TextFeedbackContentViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.TextFeedbackViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toolbar.PowerMenuToggleButtonUiState
 import com.android.systemui.qs.panels.ui.viewmodel.toolbar.ToolbarViewModel
+import com.android.systemui.qs.shared.style.liquidGlassOn
 import com.android.systemui.qs.ui.compose.borderOnFocus
 import com.android.systemui.res.R
 
@@ -199,7 +200,7 @@ private fun SharedTransitionScope.StandardToolbarLayout(
 private fun IconButton(
     model: FooterActionsButtonViewModel?,
     modifier: Modifier = Modifier,
-    iconColor: Color = MaterialTheme.colorScheme.onSurface,
+    iconColor: Color = toolbarContentColor(),
     useIconColorProtection: Boolean = false,
 ) {
     if (model == null) {
@@ -294,7 +295,7 @@ private fun PowerMenuToggleButton(
             if (viewModel.isSelected) {
                 MaterialTheme.colorScheme.onPrimary
             } else {
-                MaterialTheme.colorScheme.onSurface
+                toolbarContentColor()
             }
 
         Icon(icon = viewModel.icon, tint = fgColor)
@@ -309,6 +310,12 @@ private fun PowerMenuToggleButton(
         )
     }
 }
+
+/** White over the Liquid Glass panel, which is dark in both themes. */
+@Composable
+@ReadOnlyComposable
+private fun toolbarContentColor(): Color =
+    if (liquidGlassOn) Color.White else MaterialTheme.colorScheme.onSurface
 
 // TODO(b/394738023): Use com.android.systemui.common.ui.compose.Icon instead.
 @Composable
