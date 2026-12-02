@@ -32,18 +32,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.android.systemui.common.ui.compose.Icon
+import com.android.systemui.cos.CosFeature
+import com.android.systemui.cos.rememberCosFeature
 import com.android.systemui.qs.shared.style.LiquidGlassBlue
-import com.android.systemui.qs.shared.style.liquidGlassEnabled
 import com.android.systemui.statusbar.quickactions.popups.shared.model.PopupActionModel
 
-/** True when island cards use the liquid glass (ColorOS 17 style) layout. */
-@Composable fun islandGlassCards(): Boolean = liquidGlassEnabled()
+/**
+ * True when island cards use the ColorOS 17 glass layout. The island part of the COS experience,
+ * so the island keeps its COS look whether or not liquid glass is on.
+ */
+@Composable fun islandGlassCards(): Boolean = rememberCosFeature(CosFeature.Island)
 
 private val GlassCardShape = RoundedCornerShape(28.dp)
 private val GlassButtonFill = Color.White.copy(alpha = 0.16f)
 
 /**
- * The ColorOS 17 style live card used by every island feature with liquid glass on: a glyph, a
+ * The ColorOS 17 style live card used by every island feature with the COS island on: a glyph, a
  * large primary line over a small label, and up to two round buttons, on frosted glass.
  */
 @Composable

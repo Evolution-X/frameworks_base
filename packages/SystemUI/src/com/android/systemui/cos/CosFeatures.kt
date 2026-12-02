@@ -28,7 +28,7 @@ enum class CosFeature(val key: String, val defaultOn: Boolean = false) {
     LockscreenGlass("cos_lockscreen_glass"),
     Clock("cos_clock"),
     Volume("cos_volume"),
-    Island("cos_island");
+    Island("cos_island", defaultOn = true);
 
     companion object {
         const val ALL = "cos_experience"
@@ -40,7 +40,6 @@ object CosFeatures {
 
     @JvmStatic
     fun isOn(context: Context, feature: CosFeature): Boolean {
-        if (feature == CosFeature.Island) return true
         val resolver = context.contentResolver
         val default = if (feature == CosFeature.Shade) shadeDefault(context) else feature.defaultOn
         val all = Settings.Secure.getInt(resolver, CosFeature.ALL, if (default) 1 else 0)
