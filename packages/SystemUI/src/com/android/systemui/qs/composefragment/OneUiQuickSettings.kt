@@ -116,12 +116,15 @@ private const val DarkModeSpec = "dark"
  * Wi-Fi, Bluetooth and dark mode, and the large tiles, which are drawn as pills.
  */
 internal fun oneUiToggleSpecs(present: List<String>, largeSpecs: Set<String>): List<String> {
-    val placed = buildSet {
-        WifiSpecs.firstOrNull { it in present }?.let(::add)
-        if (BluetoothSpec in present) add(BluetoothSpec)
-        if (DarkModeSpec in present) add(DarkModeSpec)
-    }
+    val placed = oneUiPinnedSpecs(present)
     return present.filter { it !in placed && it !in largeSpecs }
+}
+
+/** The tiles the panel places by themselves: Wi-Fi, Bluetooth and dark mode. */
+internal fun oneUiPinnedSpecs(present: List<String>): Set<String> = buildSet {
+    WifiSpecs.firstOrNull { it in present }?.let(::add)
+    if (BluetoothSpec in present) add(BluetoothSpec)
+    if (DarkModeSpec in present) add(DarkModeSpec)
 }
 
 @Composable
