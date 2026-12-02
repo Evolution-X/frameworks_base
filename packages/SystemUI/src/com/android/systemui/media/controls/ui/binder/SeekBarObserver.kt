@@ -26,6 +26,10 @@ import com.android.app.tracing.TraceStateLogger
 import com.android.internal.annotations.VisibleForTesting
 import com.android.systemui.media.controls.ui.drawable.SquigglyProgress
 import com.android.systemui.media.controls.ui.view.MediaViewHolder
+import com.android.systemui.media.controls.ui.view.CometTrailSeekBar
+import com.android.systemui.media.controls.ui.view.CosSeekBar
+import com.android.systemui.media.controls.ui.view.GlowingSeekBar
+import com.android.systemui.media.controls.ui.view.GradientWaveSeekBar
 import com.android.systemui.media.controls.ui.view.WaveformSeekBar
 import com.android.systemui.media.controls.ui.viewmodel.SeekBarViewModel
 import com.android.systemui.res.R
@@ -94,6 +98,36 @@ open class SeekBarObserver(private val holder: MediaViewHolder) :
         }
     }
 
+    /**
+     * Drives the seek bars of the media seek bar styles: their playback motion, whether the user
+     * is dragging them, and the bar color the player's color scheme gives the seek bar.
+     */
+    private fun applyStyledState(playing: Boolean, scrubbing: Boolean) {
+        val seekBar = holder.seekBar
+        val color = seekBar.progressTintList?.defaultColor
+        when (seekBar) {
+            is GradientWaveSeekBar -> {
+                seekBar.isScrubbing = scrubbing
+                seekBar.setPlaybackState(playing, animate = animationEnabled)
+            }
+            is GlowingSeekBar -> {
+                color?.let { seekBar.setBarColor(it) }
+                seekBar.isScrubbing = scrubbing
+                seekBar.setPlaybackState(playing, animate = animationEnabled)
+            }
+            is CometTrailSeekBar -> {
+                color?.let { seekBar.setBarColor(it) }
+                seekBar.isScrubbing = scrubbing
+                seekBar.setPlaybackState(playing, animate = animationEnabled)
+            }
+            is CosSeekBar -> {
+                color?.let { seekBar.setBarColor(it) }
+                seekBar.isScrubbing = scrubbing
+                seekBar.setPlaybackState(playing, animate = animationEnabled)
+            }
+        }
+    }
+
     /** Updates seek bar views when the data model changes. */
     @UiThread
     override fun onChanged(data: SeekBarViewModel.Progress) {
@@ -113,7 +147,8 @@ open class SeekBarObserver(private val holder: MediaViewHolder) :
             
             val waveformSeekBar = holder.seekBar as? WaveformSeekBar
             waveformSeekBar?.stopWaveAnimation()
-            
+            applyStyledState(playing = false, scrubbing = false)
+
             return
         }
 
@@ -132,6 +167,7 @@ open class SeekBarObserver(private val holder: MediaViewHolder) :
         } else {
             waveformSeekBar?.stopWaveAnimation()
         }
+        applyStyledState(playing = data.playing && data.listening, scrubbing = data.scrubbing)
 
 
         if (holder.seekBar.maxHeight != seekBarEnabledMaxHeight) {
