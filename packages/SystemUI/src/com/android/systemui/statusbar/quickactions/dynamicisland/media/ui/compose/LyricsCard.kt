@@ -16,8 +16,6 @@
 
 package com.android.systemui.statusbar.quickactions.dynamicisland.media.ui.compose
 
-import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberPopupColorMode
-import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.POPUP_COLOR_MODE_SOLID_BLACK
 import android.os.SystemClock
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,7 +28,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,17 +40,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.android.systemui.axdynamicbar.model.LyricLine
 import com.android.systemui.statusbar.quickactions.media.shared.model.MediaControlChipModel
+import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.POPUP_COLOR_MODE_SOLID_BLACK
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.PopupSurface
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberPopupColorMode
 import kotlinx.coroutines.delay
 
 private val PopupShape = RoundedCornerShape(34.dp)
 
-data class LyricLine(val timestampMs: Long, val text: String)
+/** Shown for a timed line without words, such as an instrumental break. */
+private const val BREAK_TEXT = "\u266A"
+
+/** How much of the colour words of the current line keep before they are sung. */
+private const val UNSUNG_ALPHA = 0.45f
 
 @Composable
 fun LyricsCard(
@@ -61,12 +69,8 @@ fun LyricsCard(
     modifier: Modifier = Modifier,
     useRedesignedMedia: Boolean = false,
 ) {
-    val syncedLyrics = model.syncedLyrics
+    val lyricLines = model.syncedLines.orEmpty()
     val plainLyrics = model.lyrics
-
-    val lyricLines = remember(syncedLyrics) {
-        if (syncedLyrics.isNullOrBlank()) emptyList() else parseLrc(syncedLyrics)
-    }
 
     PopupSurface(
         shape = PopupShape,
@@ -75,33 +79,30 @@ fun LyricsCard(
     ) {
         if (lyricLines.isNotEmpty()) {
             // The position only comes in once a second, and was read some time before it gets
-            // here, so it runs on from when it was read.
+            // here, so it runs on from when it was read, at the speed the player plays at.
             var positionMs by remember { mutableLongStateOf(model.positionMs) }
-            LaunchedEffect(model.positionMs, model.positionUpdatedAtMs, model.isPlaying) {
+            LaunchedEffect(
+                model.positionMs,
+                model.positionUpdatedAtMs,
+                model.isPlaying,
+                model.playbackSpeed,
+            ) {
                 val readPositionMs = model.positionMs
                 if (!model.isPlaying) {
                     positionMs = readPositionMs
                     return@LaunchedEffect
                 }
+                val speed = model.playbackSpeed.takeIf { it > 0f } ?: 1f
                 val readAtMs =
                     model.positionUpdatedAtMs.takeIf { it > 0L } ?: SystemClock.elapsedRealtime()
                 while (true) {
-                    positionMs = readPositionMs + (SystemClock.elapsedRealtime() - readAtMs)
+                    positionMs =
+                        readPositionMs + ((SystemClock.elapsedRealtime() - readAtMs) * speed).toLong()
                     delay(100L)
                 }
             }
-            val activeIndex by remember(lyricLines, positionMs) {
-                derivedStateOf {
-                    var index = -1
-                    for (i in lyricLines.indices) {
-                        if (positionMs >= lyricLines[i].timestampMs) {
-                            index = i
-                        } else {
-                            break
-                        }
-                    }
-                    index
-                }
+            val activeIndex by remember(lyricLines) {
+                derivedStateOf { activeLineIndex(lyricLines, positionMs) }
             }
 
             val lazyListState = rememberLazyListState()
@@ -112,6 +113,7 @@ fun LyricsCard(
                 }
             }
 
+            val contentColor = LocalContentColor.current
             LazyColumn(
                 state = lazyListState,
                 contentPadding = PaddingValues(vertical = 80.dp),
@@ -123,10 +125,16 @@ fun LyricsCard(
                     val alpha by animateFloatAsState(if (isActive) 1f else 0.4f, label = "lyric_alpha")
                     val scale = if (isActive) 1.1f else 0.9f
                     val fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal
+                    val text =
+                        if (isActive && line.words.isNotEmpty()) {
+                            sungText(line, positionMs, contentColor)
+                        } else {
+                            AnnotatedString(line.text.ifEmpty { BREAK_TEXT })
+                        }
 
                     Text(
-                        text = line.text,
-                        color = LocalContentColor.current,
+                        text = text,
+                        color = contentColor,
                         fontSize = (16.sp * scale),
                         fontWeight = fontWeight,
                         textAlign = TextAlign.Center,
@@ -158,22 +166,34 @@ fun LyricsCard(
     }
 }
 
-private fun parseLrc(lrcText: String): List<LyricLine> {
-    val lines = mutableListOf<LyricLine>()
-    val pattern = Regex("\\[(\\d+):(\\d+)(?:[.:](\\d+))?\\](.*)")
-    lrcText.split("\n").forEach { lineStr ->
-        val match = pattern.matchEntire(lineStr.trim())
-        if (match != null) {
-            val min = match.groupValues[1].toLong()
-            val sec = match.groupValues[2].toLong()
-            val frac = match.groupValues[3].takeIf { it.isNotEmpty() }?.toLong() ?: 0L
-            val fracMs = if (match.groupValues[3].length == 3) frac else frac * 10L
-            val timestampMs = (min * 60 + sec) * 1000L + fracMs
-            val text = match.groupValues[4].trim()
-            if (text.isNotEmpty() || lines.isNotEmpty()) { // Skip initial empty lines
-                lines.add(LyricLine(timestampMs, text))
+/** The last line that has started, or -1 before the first; the lines are sorted by time. */
+private fun activeLineIndex(lines: List<LyricLine>, positionMs: Long): Int {
+    var low = 0
+    var high = lines.size - 1
+    var index = -1
+    while (low <= high) {
+        val mid = (low + high) ushr 1
+        if (lines[mid].timeMs <= positionMs) {
+            index = mid
+            low = mid + 1
+        } else {
+            high = mid - 1
+        }
+    }
+    return index
+}
+
+/** The current line with its sung words in full colour, for sources that time each word. */
+private fun sungText(line: LyricLine, positionMs: Long, color: Color): AnnotatedString =
+    buildAnnotatedString {
+        val unsung = color.copy(alpha = color.alpha * UNSUNG_ALPHA)
+        line.words.forEachIndexed { i, word ->
+            val text =
+                word.text
+                    .let { if (i == 0) it.trimStart() else it }
+                    .let { if (i == line.words.lastIndex) it.trimEnd() else it }
+            withStyle(SpanStyle(color = if (positionMs >= word.beginMs) color else unsung)) {
+                append(text)
             }
         }
     }
-    return lines.sortedBy { it.timestampMs }
-}

@@ -7,11 +7,9 @@ package com.android.systemui.axdynamicbar.data.source
 
 import android.content.Context
 import android.icu.util.ULocale
-import android.os.SystemClock
 import android.util.LruCache
-import com.android.systemui.axdynamicbar.data.source.lyrics.HttpLyricsSource
-import com.android.systemui.axdynamicbar.data.source.lyrics.LrcLibLyricsSource
 import com.android.systemui.axdynamicbar.data.source.lyrics.LyricsLanguage
+import com.android.systemui.axdynamicbar.data.source.lyrics.LyricsRepository
 import com.android.systemui.axdynamicbar.data.source.lyrics.LyricsTrack
 import com.android.systemui.axdynamicbar.domain.AxDynamicBarSettings
 import com.android.systemui.axdynamicbar.model.IslandEvent
@@ -51,7 +49,6 @@ constructor(
     private companion object {
         const val RETRY_DELAY_MS = 15_000L
         const val MAX_ATTEMPTS = 3
-        const val MISS_TTL_MS = 12 * 60 * 60 * 1000L
     }
 
     private data class Request(
@@ -61,20 +58,14 @@ constructor(
         val target: String,
         val online: Boolean,
     ) {
-        val key: String
-            get() = "${track.artist}\u0000${track.title}\u0000${sources.joinToString(";")}"
-
         val shownKey: String
-            get() = "$key\u0000$language\u0000$target\u0000$online"
+            get() =
+                "${track.artist}\u0000${track.title}\u0000${sources.joinToString(";")}" +
+                    "\u0000$language\u0000$target\u0000$online"
     }
-
-    // A miss is kept with its time, so the track is asked about again after a while.
-    private class Entry(val lines: List<LyricLine>?, val atMs: Long)
 
     private val _lyrics = MutableStateFlow<MediaLyrics?>(null)
     val lyrics: StateFlow<MediaLyrics?> = _lyrics.asStateFlow()
-
-    private val cache = LruCache<String, Entry>(32)
 
     // Lines as shown, after romanizing or translating.
     private val shown = LruCache<String, List<LyricLine>>(8)
@@ -115,8 +106,7 @@ constructor(
                         ) {
                             _lyrics.value = null
                         }
-                        val lines =
-                            (cached(request.key) ?: lookUp(request))?.takeIf { it.isNotEmpty() }
+                        val lines = lookUp(request)?.takeIf { it.isNotEmpty() }
                         if (lines == null) {
                             _lyrics.value = null
                             return@collectLatest
@@ -165,30 +155,11 @@ constructor(
         return result
     }
 
-    private fun cached(key: String): List<LyricLine>? {
-        val entry = cache.get(key) ?: return null
-        if (entry.lines != null) return entry.lines
-        if (SystemClock.elapsedRealtime() - entry.atMs < MISS_TTL_MS) return emptyList()
-        cache.remove(key)
-        return null
-    }
-
+    // The lookup is shared with the other lyric features; a failed one is tried a few times.
     private suspend fun lookUp(request: Request): List<LyricLine>? {
         repeat(MAX_ATTEMPTS) { attempt ->
-            var conclusive = true
-            val sources = request.sources.map { HttpLyricsSource(it) } + LrcLibLyricsSource()
-            for (source in sources) {
-                val result = withContext(backgroundDispatcher) { source.fetch(request.track) }
-                result.lines?.let {
-                    cache.put(request.key, Entry(it, SystemClock.elapsedRealtime()))
-                    return it
-                }
-                if (!result.conclusive) conclusive = false
-            }
-            if (conclusive) {
-                cache.put(request.key, Entry(null, SystemClock.elapsedRealtime()))
-                return null
-            }
+            val result = LyricsRepository.lookUp(request.track, request.sources)
+            if (result.conclusive) return result.lyrics?.lines
             if (attempt < MAX_ATTEMPTS - 1) delay(RETRY_DELAY_MS)
         }
         return null

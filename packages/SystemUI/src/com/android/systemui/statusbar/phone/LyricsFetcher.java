@@ -23,71 +23,46 @@ import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.os.Handler;
-import android.os.HandlerThread;
 import android.os.Looper;
-import android.os.Process;
 import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.Log;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
+import com.android.systemui.axdynamicbar.data.source.lyrics.LyricsLanguage;
+import com.android.systemui.axdynamicbar.data.source.lyrics.LyricsRepository;
+import com.android.systemui.axdynamicbar.data.source.lyrics.LyricsTrack;
+import com.android.systemui.axdynamicbar.model.LyricLine;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
+import kotlinx.coroutines.Job;
+
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CopyOnWriteArraySet;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
+/**
+ * Follows the active media session and reports the current line of its lyrics, for the status
+ * bar lyrics and Now Playing. The lyrics come from {@link LyricsRepository}, the lookup shared
+ * with the Dynamic Bar and the Dynamic Island, so a song is only looked up once however many of
+ * them show it.
+ */
 public class LyricsFetcher {
 
     private static final String TAG = "LyricsFetcher";
-    private static final boolean DEBUG = false;
 
     private static final long POSITION_POLL_INTERVAL_MS = 1000L;
-    private static final String LRCLIB_URL = "https://lrclib.net/api/search?q=";
-    private static final long RETRY_DELAY_MS = 4000L;
+    private static final long RETRY_DELAY_MS = 15_000L;
     private static final int MAX_RETRIES = 2;
+    private static final Object RETRY_TOKEN = new Object();
 
     private static volatile LyricsFetcher sInstance;
-    private static volatile HttpURLConnection mInFlightConnection;
 
     public static synchronized LyricsFetcher getInstance(Context context) {
         if (sInstance == null) {
             sInstance = new LyricsFetcher(context.getApplicationContext());
         }
         return sInstance;
-    }
-
-    private static final Pattern LRC_LINE_PATTERN =
-            Pattern.compile("\\[(\\d+):(\\d+)(?:[.:](\\d+))?\\](.*)");
-
-    private static final Pattern SEPARATOR_REGEX =
-            Pattern.compile("\\s+[-\u2013\u2014|\u2022]\\s+");
-    private static final Pattern PARENTHETICAL_REGEX = Pattern.compile(
-            "(?i)\\s*[\\(\\[]([^\\)\\]]*(?:feat|remaster|live|video|version|edit|acoustic|single|studio|mono|stereo|re-recorded)[^\\)\\]]*)[\\]\\)]");
-    private static final Pattern FEAT_REGEX =
-            Pattern.compile("(?i)\\s+\\b(feat\\.?|featuring|ft\\.?|with)\\b.*");
-    private static final Pattern ARTIST_SPLIT_REGEX =
-            Pattern.compile("(?i)\\s*[,/;]\\s*|\\s+\\b(feat\\.?|featuring|ft\\.?|and|&)\\b\\s+");
-
-    public static class LyricLine {
-        public final long timestampMs;
-        public final String text;
-
-        public LyricLine(long timestampMs, String text) {
-            this.timestampMs = timestampMs;
-            this.text = text;
-        }
     }
 
     public interface Callback {
@@ -99,8 +74,6 @@ public class LyricsFetcher {
     private final Context mContext;
     private final MediaSessionManager mMediaSessionManager;
     private final Handler mMainHandler = new Handler(Looper.getMainLooper());
-    private final HandlerThread mWorkerThread;
-    private final Handler mWorkerHandler;
 
     private final Set<Callback> mCallbacks = new CopyOnWriteArraySet<>();
     private boolean mStarted;
@@ -135,6 +108,7 @@ public class LyricsFetcher {
     private boolean mPolling;
     private boolean mPlainLyricsDelivered;
     private int mRetryCount = 0;
+    private Job mLookup;
 
     private final Runnable mPollRunnable = new Runnable() {
         @Override
@@ -149,9 +123,6 @@ public class LyricsFetcher {
     private LyricsFetcher(Context context) {
         mContext = context.getApplicationContext();
         mMediaSessionManager = mContext.getSystemService(MediaSessionManager.class);
-        mWorkerThread = new HandlerThread("LyricsFetcher-worker", Process.THREAD_PRIORITY_BACKGROUND);
-        mWorkerThread.start();
-        mWorkerHandler = new Handler(mWorkerThread.getLooper());
     }
 
     public void addCallback(Callback callback) {
@@ -181,10 +152,10 @@ public class LyricsFetcher {
         if (!mCurrentLines.isEmpty()) {
             if (mLastActiveIndex >= 0) {
                 String prev = mLastActiveIndex > 0
-                        ? mCurrentLines.get(mLastActiveIndex - 1).text : null;
-                String current = mCurrentLines.get(mLastActiveIndex).text;
+                        ? mCurrentLines.get(mLastActiveIndex - 1).getText() : null;
+                String current = mCurrentLines.get(mLastActiveIndex).getText();
                 String next = mLastActiveIndex + 1 < mCurrentLines.size()
-                        ? mCurrentLines.get(mLastActiveIndex + 1).text : null;
+                        ? mCurrentLines.get(mLastActiveIndex + 1).getText() : null;
                 callback.onSyncedLineChanged(prev, current, next);
             }
         } else if (mPlainLyricsDelivered && mLastPlainLyrics != null) {
@@ -254,6 +225,9 @@ public class LyricsFetcher {
     }
 
     private void clearLyrics() {
+        cancelLookup();
+        // Drops a lookup whose result is already on its way.
+        mFetchGeneration++;
         mCurrentLines = Collections.emptyList();
         mLastFetchedSong = null;
         mLastFetchedArtist = null;
@@ -290,99 +264,53 @@ public class LyricsFetcher {
         mRetryCount = 0;
 
         final int generation = ++mFetchGeneration;
-
-        HttpURLConnection stale = mInFlightConnection;
-        if (stale != null) {
-            mWorkerHandler.post(stale::disconnect);
-        }
-        
-        mWorkerHandler.post(() -> {
-            String cleanArtist = cleanArtistName(artist);
-            String cleanSong = cleanSongTitle(song);
-            fetchLyrics(cleanArtist, cleanSong, generation);
-        });
+        final LyricsTrack track = new LyricsTrack(mActiveController.getPackageName(), song, artist,
+                metadata.getLong(MediaMetadata.METADATA_KEY_DURATION));
+        fetchLyrics(track, generation);
     }
 
-    private void fetchLyrics(String artist, String song, int generation) {
-        List<LyricLine> parsedSynced = Collections.emptyList();
-        String plainLyrics = null;
-        boolean failed = false;
-        HttpURLConnection conn = null;
-        try {
-            if (generation != mFetchGeneration) return;
-
-            String query = URLEncoder.encode(artist + " " + song, "UTF-8");
-            URL url = new URL(LRCLIB_URL + query);
-            conn = (HttpURLConnection) url.openConnection();
-            conn.setRequestMethod("GET");
-            conn.setConnectTimeout(5000);
-            conn.setReadTimeout(5000);
-            conn.setRequestProperty("User-Agent", "SystemUI-LunarisLyrics/1.0 (https://github.com/Lunaris-AOSP)");
-
-            mInFlightConnection = conn;
-
-            if (conn.getResponseCode() == 200) {
-                StringBuilder sb = new StringBuilder();
-                try (BufferedReader reader = new BufferedReader(
-                        new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
-                    String line;
-                    while ((line = reader.readLine()) != null) sb.append(line);
-                }
-                if (generation != mFetchGeneration) return;
-
-                JSONArray results = new JSONArray(sb.toString());
-                if (results.length() > 0) {
-                    JSONObject best = results.getJSONObject(0);
-                    String syncedLyrics = best.optString("syncedLyrics", "");
-                    String plain = best.optString("plainLyrics", "");
-                    if (!TextUtils.isEmpty(syncedLyrics)) {
-                        parsedSynced = parseLrc(syncedLyrics);
-                    }
-                    if (!TextUtils.isEmpty(plain)) {
-                        plainLyrics = plain;
-                    }
-                }
-            } else {
-                failed = true;
-            }
-        } catch (Exception e) {
-            if (generation == mFetchGeneration && DEBUG) Log.e(TAG, "Failed to fetch lyrics", e);
-            failed = (generation == mFetchGeneration);
-        } finally {
-            if (conn != null) {
-                conn.disconnect();
-            }
-            if (mInFlightConnection == conn) {
-                mInFlightConnection = null;
-            }
+    private void cancelLookup() {
+        if (mLookup != null) {
+            mLookup.cancel((CancellationException) null);
+            mLookup = null;
         }
+        mMainHandler.removeCallbacksAndMessages(RETRY_TOKEN);
+    }
 
-        final List<LyricLine> resultSynced = parsedSynced;
-        final String resultPlain = plainLyrics;
-        final boolean didFail = failed && resultSynced.isEmpty() && TextUtils.isEmpty(resultPlain);
-        mMainHandler.post(() -> {
-            if (generation != mFetchGeneration) return;
-            mCurrentLines = resultSynced;
+    private void fetchLyrics(LyricsTrack track, int generation) {
+        cancelLookup();
+        mLookup = LyricsRepository.lookUpAsync(track, LyricsRepository.servers(mContext),
+                lookup -> mMainHandler.post(() -> onLookup(track, generation, lookup)));
+    }
 
-            if (!mCurrentLines.isEmpty()) {
-                startPolling();
-                dispatchPlaybackUpdate();
-            } else if (!TextUtils.isEmpty(resultPlain)) {
-                stopPolling();
-                mPlainLyricsDelivered = true;
-                mLastPlainLyrics = resultPlain;
-                for (Callback cb : mCallbacks) cb.onPlainLyricsAvailable(resultPlain);
-            } else if (didFail && mRetryCount < MAX_RETRIES) {
-                mRetryCount++;
-                mMainHandler.postDelayed(() -> {
-                    if (generation != mFetchGeneration) return;
-                    mWorkerHandler.post(() -> fetchLyrics(artist, song, generation));
-                }, RETRY_DELAY_MS);
-            } else {
-                stopPolling();
-                for (Callback cb : mCallbacks) cb.onLyricsCleared();
-            }
-        });
+    private void onLookup(LyricsTrack track, int generation, LyricsRepository.Lookup lookup) {
+        if (generation != mFetchGeneration) return;
+        mLookup = null;
+        LyricsRepository.Lyrics lyrics = lookup.getLyrics();
+        List<LyricLine> lines = lyrics != null && lyrics.getLines() != null
+                ? LyricsLanguage.INSTANCE.withoutExtras(lyrics.getLines())
+                : Collections.emptyList();
+        String plain = lyrics != null ? lyrics.getPlain() : null;
+        mCurrentLines = lines;
+
+        if (!mCurrentLines.isEmpty()) {
+            startPolling();
+            dispatchPlaybackUpdate();
+        } else if (!TextUtils.isEmpty(plain)) {
+            stopPolling();
+            mPlainLyricsDelivered = true;
+            mLastPlainLyrics = plain;
+            for (Callback cb : mCallbacks) cb.onPlainLyricsAvailable(plain);
+        } else if (!lookup.getConclusive() && mRetryCount < MAX_RETRIES) {
+            // The lookup failed, such as without a connection, so it is tried again later.
+            mRetryCount++;
+            mMainHandler.postAtTime(() -> {
+                if (generation == mFetchGeneration) fetchLyrics(track, generation);
+            }, RETRY_TOKEN, SystemClock.uptimeMillis() + RETRY_DELAY_MS);
+        } else {
+            stopPolling();
+            for (Callback cb : mCallbacks) cb.onLyricsCleared();
+        }
     }
 
     private void startPolling() {
@@ -427,23 +355,16 @@ public class LyricsFetcher {
         positionMs += (long) (elapsed * state.getPlaybackSpeed());
         positionMs = Math.max(0, positionMs);
 
-        int activeIndex = -1;
-        for (int i = 0; i < mCurrentLines.size(); i++) {
-            if (positionMs >= mCurrentLines.get(i).timestampMs) {
-                activeIndex = i;
-            } else {
-                break;
-            }
-        }
+        int activeIndex = activeLineIndex(mCurrentLines, positionMs);
 
         if (activeIndex != mLastActiveIndex) {
             mLastActiveIndex = activeIndex;
             String prev = activeIndex > 0
-                    ? mCurrentLines.get(activeIndex - 1).text : null;
+                    ? mCurrentLines.get(activeIndex - 1).getText() : null;
             String current = activeIndex >= 0
-                    ? mCurrentLines.get(activeIndex).text : null;
+                    ? mCurrentLines.get(activeIndex).getText() : null;
             String next = activeIndex >= 0 && activeIndex + 1 < mCurrentLines.size()
-                    ? mCurrentLines.get(activeIndex + 1).text : null;
+                    ? mCurrentLines.get(activeIndex + 1).getText() : null;
             String prevOut = TextUtils.isEmpty(prev) ? null : prev;
             String currentOut = TextUtils.isEmpty(current) ? null : current;
             String nextOut = TextUtils.isEmpty(next) ? null : next;
@@ -453,40 +374,20 @@ public class LyricsFetcher {
         }
     }
 
-    private static List<LyricLine> parseLrc(String lrcText) {
-        List<LyricLine> lines = new ArrayList<>();
-        for (String raw : lrcText.split("\n")) {
-            Matcher m = LRC_LINE_PATTERN.matcher(raw.trim());
-            if (m.matches()) {
-                long min = Long.parseLong(m.group(1));
-                long sec = Long.parseLong(m.group(2));
-                String fracStr = m.group(3);
-                long fracMs = 0;
-                if (fracStr != null && !fracStr.isEmpty()) {
-                    long frac = Long.parseLong(fracStr);
-                    fracMs = fracStr.length() == 3 ? frac : frac * 10L;
-                }
-                long timestampMs = (min * 60 + sec) * 1000L + fracMs;
-                String text = m.group(4).trim();
-                if (!text.isEmpty() || !lines.isEmpty()) {
-                    lines.add(new LyricLine(timestampMs, text));
-                }
+    /** The last line that has started, or -1 before the first; the lines are sorted by time. */
+    private static int activeLineIndex(List<LyricLine> lines, long positionMs) {
+        int low = 0;
+        int high = lines.size() - 1;
+        int index = -1;
+        while (low <= high) {
+            int mid = (low + high) >>> 1;
+            if (lines.get(mid).getTimeMs() <= positionMs) {
+                index = mid;
+                low = mid + 1;
+            } else {
+                high = mid - 1;
             }
         }
-        Collections.sort(lines, Comparator.comparingLong(l -> l.timestampMs));
-        return lines;
-    }
-
-    private static String cleanSongTitle(String title) {
-        if (TextUtils.isEmpty(title)) return title;
-        String cleaned = SEPARATOR_REGEX.split(title)[0];
-        cleaned = PARENTHETICAL_REGEX.matcher(cleaned).replaceAll("");
-        cleaned = FEAT_REGEX.matcher(cleaned).replaceAll("");
-        return cleaned.trim();
-    }
-
-    private static String cleanArtistName(String artist) {
-        if (TextUtils.isEmpty(artist)) return artist;
-        return ARTIST_SPLIT_REGEX.split(artist)[0].trim();
+        return index;
     }
 }

@@ -17,8 +17,15 @@ internal data class LyricsTrack(
     val durationMs: Long,
 )
 
-/** [lines] null with [conclusive] false means the lookup failed and is worth retrying. */
-internal class LyricsResult(val lines: List<LyricLine>?, val conclusive: Boolean) {
+/**
+ * [lines] null with [conclusive] false means the lookup failed and is worth retrying. [plain] holds
+ * untimed lyrics of the track when a source found those but no timed ones.
+ */
+internal class LyricsResult(
+    val lines: List<LyricLine>?,
+    val conclusive: Boolean,
+    val plain: String? = null,
+) {
     companion object {
         val NONE = LyricsResult(null, true)
         val FAILED = LyricsResult(null, false)
