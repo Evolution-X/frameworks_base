@@ -464,6 +464,7 @@ internal fun HarmonyHeader(
                         viewModelFactory = mediaViewModelFactory,
                         behavior = mediaBehavior,
                         interactive = interactive,
+                        empty = { HarmonyIdleMedia() },
                     )
                 }
             } else {
