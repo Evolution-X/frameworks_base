@@ -846,6 +846,7 @@ constructor(
 
     @Composable
     private fun ContentScope.QuickQuickSettingsElement(modifier: Modifier = Modifier) {
+        val launchProgress by shadeAnimationInteractor.launchProgress.collectAsStateWithLifecycle()
         val qqsPadding = viewModel.qqsHeaderHeight
         val bottomPadding = viewModel.qqsBottomPadding
         DisposableEffect(Unit) {
@@ -950,6 +951,13 @@ constructor(
                         val headerStyle = styledHeaderStyle()
                         if (headerStyle != null) {
                             PanelStyleHeader(headerStyle, title = false)
+                        } else if (LocalColorOSQsStyle.current) {
+                            // The top of the ColorOS panel. The notifications side of the dual
+                            // shade has no quick settings at all, as on ColorOS, where the
+                            // control center is a shade of its own.
+                            if (!dualShadeLayout) {
+                                ColorOSCollapsedQuickSettings(isListening, { launchProgress })
+                            }
                         } else {
                             QuickQuickSettingsLayout(
                                 brightness =
@@ -986,6 +994,95 @@ constructor(
                 isVisible = viewModel.isQsVisibleAndAnyShadeExpanded,
             )
         }
+    }
+
+    /**
+     * The quick settings of the collapsed shade in the ColorOS style: the top modules of the
+     * panel, with the same media card, and the stock media host hidden under it so the media
+     * animation of the shade still has a place to land.
+     */
+    @Composable
+    private fun ContentScope.ColorOSCollapsedQuickSettings(
+        isListening: () -> Boolean,
+        launchProgress: () -> Float,
+    ) {
+        val containerViewModel = viewModel.containerViewModel
+        ColorOSQuickQuickSettings(
+            tiles = containerViewModel.tileGridViewModel.tileViewModels,
+            infiniteGridLayout = infiniteGridLayout,
+            brightnessViewModel = containerViewModel.brightnessSliderViewModel,
+            audioVolumeInteractor = audioVolumeInteractor,
+            showMedia = viewModel.qqsMediaVisible && colorOSMediaSessions.current != null,
+            media = { mediaModifier -> ColorOSMedia(mediaModifier) },
+            mediaHost = { hostModifier ->
+                if (viewModel.qqsMediaVisible) {
+                    MediaObject(
+                        mediaHost = viewModel.qqsMediaHost,
+                        modifier = hostModifier.graphicsLayer { alpha = 0f },
+                        mediaViewModelFactory = viewModel.mediaViewModelFactory,
+                        mediaPresentationStyle = MediaPresentationStyle.Compressed,
+                        onSwipeToDismiss = viewModel::onMediaSwipeToDismiss,
+                        behavior = viewModel.qqsMediaUiBehavior,
+                        visible = isListening,
+                        location = Media.Location.SHADE,
+                        expansion = { 0f },
+                    )
+                }
+            },
+            listening = isListening,
+            // The same margins as the panel, so the modules line up with its top.
+            modifier = Modifier.padding(horizontal = 23.dp),
+            // The glass fades out with the collapsed shade as the panel takes over.
+            glassAlpha = {
+                if (viewModel.isQsVisibleAndAnyShadeExpanded && !viewModel.isEditing) {
+                    viewModel.viewAlpha *
+                        (1f - viewModel.expansionState.progress) *
+                        colorOSLaunchGlassFade(launchProgress())
+                } else {
+                    0f
+                }
+            },
+            expansion = { viewModel.panelExpansionFraction },
+            onOpenDevices = {
+                activityStarter.postStartActivityDismissingKeyguard(
+                    Intent(Settings.ACTION_BLUETOOTH_SETTINGS),
+                    /* delay= */ 0,
+                )
+            },
+        )
+    }
+
+    /** The ColorOS media card of the playing session, in the panel and the collapsed shade. */
+    @Composable
+    private fun ColorOSMedia(mediaModifier: Modifier) {
+        val data = colorOSMediaSessions.current ?: return
+        val colorOSArtFill by
+            qsPanelStyleRepository.colorOSMediaArtFill.collectAsStateWithLifecycle()
+        ColorOSMediaCard(
+            data = data,
+            artFill = colorOSArtFill,
+            onOpen = { intent -> activityStarter.postStartActivityDismissingKeyguard(intent) },
+            onOutputSwitcher = { mediaData ->
+                // Same as the stock player: the app's own output intent when it has one, the
+                // system output switcher otherwise.
+                val deviceIntent = mediaData.device?.intent
+                if (deviceIntent != null) {
+                    if (deviceIntent.isActivity) {
+                        activityStarter.postStartActivityDismissingKeyguard(deviceIntent)
+                    }
+                } else {
+                    mediaOutputDialogManager.createAndShow(
+                        mediaData.packageName,
+                        /* aboveStatusBar= */ true,
+                        /* view= */ null,
+                        UserHandle.getUserHandleForUid(mediaData.appUid),
+                        mediaData.token,
+                        /* useSystemColors= */ false,
+                    )
+                }
+            },
+            modifier = mediaModifier,
+        )
     }
 
     /** The panel style whose header stays on screen as QS collapses, or null for the others. */
@@ -1280,49 +1377,7 @@ constructor(
                                                 )
                                             }
                                         },
-                                        media = { mediaModifier ->
-                                            colorOSMediaSessions.current?.let { data ->
-                                                val colorOSArtFill by
-                                                    qsPanelStyleRepository.colorOSMediaArtFill
-                                                        .collectAsStateWithLifecycle()
-                                                ColorOSMediaCard(
-                                                    data = data,
-                                                    artFill = colorOSArtFill,
-                                                    onOpen = { intent ->
-                                                        activityStarter
-                                                            .postStartActivityDismissingKeyguard(
-                                                                intent
-                                                            )
-                                                    },
-                                                    onOutputSwitcher = { mediaData ->
-                                                        // Same as the stock player: the app's own
-                                                        // output intent when it has one, the
-                                                        // system output switcher otherwise.
-                                                        val deviceIntent = mediaData.device?.intent
-                                                        if (deviceIntent != null) {
-                                                            if (deviceIntent.isActivity) {
-                                                                activityStarter
-                                                                    .postStartActivityDismissingKeyguard(
-                                                                        deviceIntent
-                                                                    )
-                                                            }
-                                                        } else {
-                                                            mediaOutputDialogManager.createAndShow(
-                                                                mediaData.packageName,
-                                                                /* aboveStatusBar= */ true,
-                                                                /* view= */ null,
-                                                                UserHandle.getUserHandleForUid(
-                                                                    mediaData.appUid
-                                                                ),
-                                                                mediaData.token,
-                                                                /* useSystemColors= */ false,
-                                                            )
-                                                        }
-                                                    },
-                                                    modifier = mediaModifier,
-                                                )
-                                            }
-                                        },
+                                        media = { mediaModifier -> ColorOSMedia(mediaModifier) },
                                         listening = isListening,
                                         // ColorOS 17 uses ~39dp side margins; the stock QS
                                         // margin already gives ~16dp, so add the rest.

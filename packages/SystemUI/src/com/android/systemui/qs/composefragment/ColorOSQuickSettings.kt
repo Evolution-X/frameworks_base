@@ -295,15 +295,7 @@ internal fun ContentScope.ColorOSQuickSettingsLayout(
     header: @Composable () -> Unit = {},
     onOpenDevices: () -> Unit = {},
 ) {
-    val chosen by rememberColorOSPinned()
-    val pinned =
-        remember(tiles, chosen) {
-            val bySpec = tiles.associateBy { it.spec.spec }
-            val slots = colorOSPinnedOf(bySpec.keys, chosen)
-            slots.cards.map { spec -> spec?.let(bySpec::get) } to slots.pill?.let(bySpec::get)
-        }
-    val fixed = remember(pinned) { pinned.first.filterNotNull() }
-    val pillTile = pinned.second
+    val (fixed, pillTile) = rememberColorOSFixedTiles(tiles)
     val rest = remember(tiles, fixed, pillTile) { tiles.filterNot { it in fixed || it == pillTile } }
 
     // The fixed tiles are not part of a grid, so make them listen ourselves.
@@ -385,6 +377,76 @@ internal fun ContentScope.ColorOSQuickSettingsLayout(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * The tiles the ColorOS panel pins out of its grid: the Wi-Fi and Bluetooth cards, or what stands
+ * in for them, and the tile of the pill next to the ringer switch, if one is picked.
+ */
+@Composable
+private fun rememberColorOSFixedTiles(
+    tiles: List<TileViewModel>
+): Pair<List<TileViewModel>, TileViewModel?> {
+    val chosen by rememberColorOSPinned()
+    return remember(tiles, chosen) {
+        val bySpec = tiles.associateBy { it.spec.spec }
+        val slots = colorOSPinnedOf(bySpec.keys, chosen)
+        slots.cards.mapNotNull { spec -> spec?.let(bySpec::get) } to slots.pill?.let(bySpec::get)
+    }
+}
+
+/**
+ * The quick settings of the collapsed shade in the ColorOS style: the three top modules of the
+ * panel, laid out as the panel lays them out, so the collapsed shade shows the top of the panel
+ * and not the stock tiles. They cascade in with the shade as it is pulled, and their glass, a
+ * window blur that takes no fade of its own, follows [glassAlpha].
+ */
+@Composable
+internal fun ContentScope.ColorOSQuickQuickSettings(
+    tiles: List<TileViewModel>,
+    infiniteGridLayout: InfiniteGridLayout,
+    brightnessViewModel: BrightnessSliderViewModel,
+    audioVolumeInteractor: AudioVolumeInteractor,
+    showMedia: Boolean,
+    media: @Composable (Modifier) -> Unit,
+    mediaHost: @Composable (Modifier) -> Unit,
+    listening: () -> Boolean,
+    glassAlpha: () -> Float,
+    expansion: () -> Float,
+    onOpenDevices: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val (fixed, pillTile) = rememberColorOSFixedTiles(tiles)
+    // The fixed tiles are not part of a grid, so make them listen ourselves.
+    TileListener(fixed + listOfNotNull(pillTile), listening)
+    val reveal: () -> Float = { colorOSExpansionReveal(expansion()) }
+    val glassBlur = rememberColorOSGlassBlur(glassAlpha)
+    val glass = colorOSGlass(blurred = glassBlur != null)
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        // The panel's four equal columns; the collapsed shade has the room for full size tiles.
+        val columnSize = (maxWidth - ColorOSGap * 3) / 4
+        CompositionLocalProvider(
+            LocalColorOSTileSize provides columnSize,
+            LocalColorOSGlassBlur provides glassBlur,
+        ) {
+            ColorOSTopModules(
+                fixed = fixed,
+                pillTile = pillTile,
+                infiniteGridLayout = infiniteGridLayout,
+                brightnessViewModel = brightnessViewModel,
+                audioVolumeInteractor = audioVolumeInteractor,
+                showMedia = showMedia,
+                media = media,
+                mediaHost = mediaHost,
+                listening = listening,
+                reveal = reveal,
+                glass = glass,
+                tileSize = columnSize,
+                columnSize = columnSize,
+                onOpenDevices = onOpenDevices,
+            )
         }
     }
 }
