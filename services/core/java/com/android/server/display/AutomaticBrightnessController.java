@@ -300,7 +300,17 @@ public class AutomaticBrightnessController {
 
     private final DisplayManagerFlags mDisplayManagerFlags;
 
+    private static final long ONE_SHOT_BRIGHTNESS_DELAY_MILLIS = 1000;
+
     private boolean mAutoBrightnessOneShot;
+    private boolean mOneShotBrightnessScheduled;
+    private final Runnable mStopOneShotLightSensor = this::stopOneShotLightSensor;
+
+    private void stopOneShotLightSensor() {
+        if (mAutoBrightnessOneShot && mLightSensorEnabled) {
+            mSensorManager.unregisterListener(mLightSensorListener);
+        }
+    }
 
     AutomaticBrightnessController(Callbacks callbacks, Looper looper,
             SensorManager sensorManager, Sensor lightSensor,
@@ -501,10 +511,9 @@ public class AutomaticBrightnessController {
             changed = true;
         }
 
+        handleSettingsChange(autoBrightnessOneShot);
         if (changed) {
             updateAutoBrightness(false /*sendUpdate*/, userInitiatedChange);
-        } else {
-            handleSettingsChange(autoBrightnessOneShot);
         }
     }
 
@@ -558,11 +567,13 @@ public class AutomaticBrightnessController {
     }
 
     private void handleSettingsChange(boolean autoBrightnessOneShot) {
-        if (mAutoBrightnessOneShot && !autoBrightnessOneShot) {
+        if (mAutoBrightnessOneShot != autoBrightnessOneShot) {
+            mHandler.removeCallbacks(mStopOneShotLightSensor);
+            mOneShotBrightnessScheduled = false;
+        }
+        if (mAutoBrightnessOneShot && !autoBrightnessOneShot && mLightSensorEnabled) {
             mSensorManager.registerListener(mLightSensorListener, mLightSensor,
                     mCurrentLightSensorRate * 1000, mHandler);
-        } else if (!mAutoBrightnessOneShot && autoBrightnessOneShot) {
-            mSensorManager.unregisterListener(mLightSensorListener);
         }
         mAutoBrightnessOneShot = autoBrightnessOneShot;
     }
@@ -755,6 +766,8 @@ public class AutomaticBrightnessController {
                 return true;
             }
         } else if (mLightSensorEnabled) {
+            mHandler.removeCallbacks(mStopOneShotLightSensor);
+            mOneShotBrightnessScheduled = false;
             mLightSensorEnabled = false;
             mAmbientLuxValid = !mResetAmbientLuxAfterWarmUpConfig;
             if (!mAmbientLuxValid) {
@@ -1078,8 +1091,9 @@ public class AutomaticBrightnessController {
         if (sendUpdate) {
             mCallbacks.updateBrightness();
         }
-        if (mAutoBrightnessOneShot) {
-            mSensorManager.unregisterListener(mLightSensorListener);
+        if (mAutoBrightnessOneShot && mLightSensorEnabled && !mOneShotBrightnessScheduled) {
+            mOneShotBrightnessScheduled = true;
+            mHandler.postDelayed(mStopOneShotLightSensor, ONE_SHOT_BRIGHTNESS_DELAY_MILLIS);
         }
     }
 
