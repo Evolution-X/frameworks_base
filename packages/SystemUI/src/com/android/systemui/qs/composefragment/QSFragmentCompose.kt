@@ -1205,7 +1205,15 @@ constructor(
                         .padding(horizontal = qsHorizontalMargin())
                 ) {
                     Column {
-                        if (topEditButton) StyledPanelEditButton(atTop = true)
+                        if (topEditButton) {
+                            // The carrier and the battery estimate, as AOSP's dual shade opens
+                            // its quick settings side with, above the toolbar.
+                            QuickSettingsOverlayHeader(
+                                viewModel = viewModel.containerViewModel.shadeHeaderViewModel
+                            )
+                            Spacer(Modifier.height { QuickSettingsShade.Dimensions.ShortPadding.roundToPx() })
+                            StyledPanelEditButton(atTop = true)
+                        }
                         if (headerStyle != null) PanelStyleHeader(headerStyle, title = true)
                     }
                 }
@@ -1287,7 +1295,7 @@ constructor(
                                 viewModel = containerViewModel.shadeHeaderViewModel,
                                 modifier = Modifier.padding(horizontal = qsHorizontalMargin()),
                             )
-                            Spacer(Modifier.height(QuickSettingsShade.Dimensions.ShortPadding))
+                            Spacer(Modifier.height { QuickSettingsShade.Dimensions.ShortPadding.roundToPx() })
                         }
                         val BrightnessSlider: @Composable () -> Unit = {
                             Element(Elements.BrightnessSlider, modifier = modifier) {
