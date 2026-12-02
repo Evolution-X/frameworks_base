@@ -716,6 +716,7 @@ constructor(
             )
             systemIconsHoverContainer.isClickable = shown
         }
+        updateScrollY()
     }
 
     /** Switches the dual shade to a side when its chip is tapped. */
@@ -746,7 +747,9 @@ constructor(
 
     private fun updateScrollY() {
         if (!largeScreenActive) {
-            header.scrollY = qsScrollY
+            // The dual shade chips are the background of the header, which does not scroll, so
+            // the slim row stays where they are while the quick settings scroll under it.
+            header.scrollY = if (dualShadeChips.shown) 0 else qsScrollY
         }
     }
 
