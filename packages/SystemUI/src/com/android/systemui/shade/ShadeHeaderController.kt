@@ -184,6 +184,10 @@ constructor(
     private val colorOSNotificationSettings: View =
         header.requireViewById(R.id.coloros_notification_settings)
 
+    /** AOSP's dual shade header chips, behind the slim header row. */
+    private val dualShadeChips =
+        DualShadeHeaderChips(header, listOf(clock, date), systemIconsHoverContainer, date)
+
     private var roundedCorners = 0
     private var cutout: DisplayCutout? = null
     private var lastInsets: WindowInsets? = null
@@ -390,6 +394,7 @@ constructor(
         // not clip it.
         header.clipChildren = false
         header.clipToPadding = false
+        header.background = dualShadeChips
         variableDateViewControllerFactory.create(date as VariableDateView).init()
 
         val fgColor = getFgColor()
@@ -690,6 +695,14 @@ constructor(
         view.setPadding(view.paddingLeft, sbInsets.top, view.paddingRight, view.paddingBottom)
         view.updateAllConstraints(changes)
         updateBatteryMode()
+    }
+
+    /**
+     * Shows AOSP's dual shade chips behind the slim header while the dual shade keeps it, at
+     * [progress] of the switch from the notifications (0) to quick settings (1).
+     */
+    fun setDualShadeChips(shown: Boolean, progress: Float) {
+        dualShadeChips.update(shown, progress)
     }
 
     private fun updateBatteryMode() {
