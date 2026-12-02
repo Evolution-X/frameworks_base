@@ -40,33 +40,47 @@ object CosFeatures {
 
     @JvmStatic
     fun isOn(context: Context, feature: CosFeature): Boolean {
+        if (feature == CosFeature.Shade) migrateShadeDefault(context)
         val resolver = context.contentResolver
-        val default = if (feature == CosFeature.Shade) shadeDefault(context) else feature.defaultOn
-        val all = Settings.Secure.getInt(resolver, CosFeature.ALL, if (default) 1 else 0)
+        val all = Settings.Secure.getInt(resolver, CosFeature.ALL, if (feature.defaultOn) 1 else 0)
         return Settings.Secure.getInt(resolver, feature.key, all) == 1
     }
 
+    @Volatile private var shadeDefaultMigrated = false
+
     /**
-     * What the Shade part is until it or the master switch has been set: on when the ColorOS
-     * Liquid Glass style or the ColorOS QS panel is picked, which is what the user had before the
-     * part existed.
+     * The Shade part used to turn itself on while neither it nor the master switch was set, when
+     * the ColorOS Liquid Glass style or the ColorOS QS panel was picked, so picking a QS layout
+     * changed the whole shade. It is off until it is set now, as each part is. Once, set it for
+     * whom that old default had it on, so their shade stays as it is.
      */
-    private fun shadeDefault(context: Context): Boolean {
+    private fun migrateShadeDefault(context: Context) {
+        if (shadeDefaultMigrated) return
+        shadeDefaultMigrated = true
         val resolver = context.contentResolver
-        return Settings.Secure.getIntForUser(
-            resolver,
-            LIQUID_GLASS_STYLE,
-            0,
-            UserHandle.USER_CURRENT,
-        ) == LIQUID_GLASS_STYLE_COLOROS ||
-            Settings.System.getIntForUser(
-                resolver,
-                Settings.System.QS_PANEL_STYLE,
-                0,
-                UserHandle.USER_CURRENT,
-            ) == QS_PANEL_STYLE_COLOROS
+        if (Settings.Secure.getInt(resolver, SHADE_DEFAULT_MIGRATED, 0) == 1) return
+        if (
+            Settings.Secure.getString(resolver, CosFeature.ALL) == null &&
+                Settings.Secure.getString(resolver, CosFeature.Shade.key) == null &&
+                (Settings.Secure.getIntForUser(
+                    resolver,
+                    LIQUID_GLASS_STYLE,
+                    0,
+                    UserHandle.USER_CURRENT,
+                ) == LIQUID_GLASS_STYLE_COLOROS ||
+                    Settings.System.getIntForUser(
+                        resolver,
+                        Settings.System.QS_PANEL_STYLE,
+                        0,
+                        UserHandle.USER_CURRENT,
+                    ) == QS_PANEL_STYLE_COLOROS)
+        ) {
+            Settings.Secure.putInt(resolver, CosFeature.Shade.key, 1)
+        }
+        Settings.Secure.putInt(resolver, SHADE_DEFAULT_MIGRATED, 1)
     }
 
+    private const val SHADE_DEFAULT_MIGRATED = "cos_shade_default_migrated"
     private const val LIQUID_GLASS_STYLE = "liquid_glass_style"
     private const val LIQUID_GLASS_STYLE_COLOROS = 1
     private const val QS_PANEL_STYLE_COLOROS = 2
@@ -94,18 +108,6 @@ object CosFeatures {
                         false,
                         observer,
                     )
-                    if (feature == CosFeature.Shade) {
-                        resolver.registerContentObserver(
-                            Settings.Secure.getUriFor(LIQUID_GLASS_STYLE),
-                            false,
-                            observer,
-                        )
-                        resolver.registerContentObserver(
-                            Settings.System.getUriFor(Settings.System.QS_PANEL_STYLE),
-                            false,
-                            observer,
-                        )
-                    }
                 }
             }
         }
