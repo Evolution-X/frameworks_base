@@ -51,7 +51,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.android.systemui.common.ui.compose.Icon as StatusBarIcon
-import com.android.systemui.qs.shared.style.liquidGlassEnabled
 import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.POPUP_COLOR_MODE_DEFAULT
 import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.POPUP_COLOR_MODE_SOLID_BLACK
 import com.android.systemui.res.R
@@ -70,8 +69,8 @@ fun CallIslandCard(
     call: CallPopupModel,
     modifier: Modifier = Modifier,
 ) {
-    // Black like the island itself, unless the user picked blur or liquid glass for popups.
-    val glass = liquidGlassEnabled()
+    // Black like the island itself, unless the user picked blur or the ColorOS glass is on.
+    val glass = islandGlassCards()
     val colorMode =
         rememberPopupColorMode().let {
             if (it == POPUP_COLOR_MODE_DEFAULT && !glass) POPUP_COLOR_MODE_SOLID_BLACK else it

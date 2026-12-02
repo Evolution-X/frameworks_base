@@ -45,7 +45,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.systemui.qs.shared.style.LiquidGlassTune
-import com.android.systemui.qs.shared.style.liquidGlassEnabled
 import com.android.systemui.qs.shared.style.liquidGlassRim
 import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.POPUP_COLOR_MODE_BLUR
 import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.POPUP_COLOR_MODE_SOLID_BLACK
@@ -134,10 +133,11 @@ fun PopupSurface(
         if (cardPadding > 0.dp) {
             { Box(Modifier.padding(cardPadding)) { content() } }
         } else content
-    if (liquidGlassEnabled() && colorMode != POPUP_COLOR_MODE_SOLID_BLACK) {
-        // Liquid glass: frosted blur of what is behind, a dark tint and the glass rim, like the
-        // ColorOS 17 live cards. Content is white in light and dark themes, so the tint must keep
-        // it readable over a light app too. The blur background blurs harder under a darker tint.
+    if (islandGlassCards() && colorMode != POPUP_COLOR_MODE_SOLID_BLACK) {
+        // ColorOS glass: frosted blur of what is behind, a dark tint and the glass rim, like the
+        // ColorOS 17 live cards. It follows the island's ColorOS style, not liquid glass. Content
+        // is white in light and dark themes, so the tint must keep it readable over a light app
+        // too. The blur background blurs harder under a darker tint.
         val heavy = colorMode == POPUP_COLOR_MODE_BLUR
         Box(
             modifier =
