@@ -9,6 +9,7 @@ import com.android.systemui.res.R
 import com.android.systemui.volume.Events
 import com.android.systemui.volume.dialog.appvolume.ui.viewmodel.VolumeDialogAppVolumeButtonViewModel
 import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
+import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogExpansionInteractor
 import com.android.systemui.volume.dialog.ui.binder.ViewBinder
 import com.android.systemui.volume.dialog.ui.viewmodel.VolumeDialogViewModel
 import javax.inject.Inject
@@ -22,6 +23,7 @@ class VolumeDialogAppVolumeButtonViewBinder
 constructor(
     private val viewModel: VolumeDialogAppVolumeButtonViewModel,
     private val dialogViewModel: VolumeDialogViewModel,
+    private val expansionInteractor: VolumeDialogExpansionInteractor,
 ) : ViewBinder {
     override fun CoroutineScope.bind(view: View) {
         val appVolumeButton = view.requireViewById<ImageButton>(R.id.app_volume_icon)
@@ -41,11 +43,16 @@ constructor(
             }
             .launchInTraced("VDAVBVB#isVisible", this)
 
-        // Match the settings button's dynamic Material You primary accent color, unless a custom
-        // volume panel look styles the button itself.
-        val accentColor =
-            appVolumeButton.context.getColor(com.android.internal.R.color.materialColorPrimary)
-        appVolumeButton.imageTintList = ColorStateList.valueOf(accentColor)
+        // Match the settings button's dynamic Material You primary accent color, unless the volume
+        // panel look colors the button like its own buttons.
+        if (expansionInteractor.look?.bindAppVolumeButton(appVolumeButton) != true) {
+            appVolumeButton.imageTintList =
+                ColorStateList.valueOf(
+                    appVolumeButton.context.getColor(
+                        com.android.internal.R.color.materialColorPrimary
+                    )
+                )
+        }
 
         appVolumeButton.setOnClickListener {
             viewModel.onButtonClicked()

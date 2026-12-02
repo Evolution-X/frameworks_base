@@ -21,12 +21,14 @@ import androidx.dynamicanimation.animation.FloatValueHolder
 import androidx.dynamicanimation.animation.SpringAnimation
 import androidx.dynamicanimation.animation.SpringForce
 import com.android.app.tracing.coroutines.launchInTraced
+import com.android.app.tracing.coroutines.launchTraced
 import com.android.systemui.volume.dialog.domain.interactor.ExpandedAudioTileDetailsFeatureInteractor
 import com.android.systemui.volume.dialog.sliders.dagger.VolumeDialogSliderScope
 import com.android.systemui.volume.dialog.sliders.ui.viewmodel.VolumeDialogOverscrollViewModel
 import com.android.systemui.volume.dialog.sliders.ui.viewmodel.VolumeDialogOverscrollViewModel.OverscrollEventModel
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.onEach
 
 @VolumeDialogSliderScope
@@ -72,6 +74,17 @@ constructor(
                 }
             }
             .launchInTraced("VDOVB#overscrollEvent", this)
+
+        // A rebind cancels this binder mid-bounce; leave the views where the layout put them.
+        launchTraced("VDOVB#resetOnUnbind") {
+            try {
+                awaitCancellation()
+            } finally {
+                animation.cancel()
+                animationValueHolder.value = 0f
+                viewsToAnimate.setTranslation(0f, isVolumeDialogVertical)
+            }
+        }
     }
 }
 

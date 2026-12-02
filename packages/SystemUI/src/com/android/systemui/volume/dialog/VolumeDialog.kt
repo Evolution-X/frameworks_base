@@ -31,6 +31,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentDialog
 import androidx.annotation.StyleRes
 import com.android.app.tracing.coroutines.coroutineScopeTraced
+import com.android.systemui.cos.VolumePanelLooks
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.res.R
@@ -40,6 +41,7 @@ import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogVisibili
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
+import java.util.Optional
 import kotlinx.coroutines.awaitCancellation
 import lineageos.providers.LineageSettings
 
@@ -59,9 +61,14 @@ constructor(
     @Application context: Context,
     private val componentFactory: VolumeDialogComponentFactory,
     private val visibilityInteractor: VolumeDialogVisibilityInteractor,
+    looks: Optional<VolumePanelLooks>,
     @Assisted private val isVolumeDialogVertical: Boolean,
     @Assisted private val animation: VolumeDialogAnimation,
 ) : ComponentDialog(context, R.style.Theme_SystemUI_Dialog_Volume) {
+
+    private val cardLayout: Int? =
+        looks.orElse(null)?.current(context)?.cardLayout?.takeIf { isVolumeDialogVertical }
+
     private var volumePanelOnLeft: Boolean = false
 
     private val volumePanelOnLeftObserver =
@@ -93,7 +100,13 @@ constructor(
             else
                 View.LAYOUT_DIRECTION_LTR
 
-        if (isVolumeDialogVertical) {
+        if (cardLayout != null) {
+            win.setLayout(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+            win.setGravity(side or Gravity.CENTER_VERTICAL)
+        } else if (isVolumeDialogVertical) {
             win.setLayout(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -133,7 +146,9 @@ constructor(
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (isVolumeDialogVertical) {
+        if (cardLayout != null) {
+            setContentView(cardLayout)
+        } else if (isVolumeDialogVertical) {
             setContentView(R.layout.volume_dialog)
         } else {
             setContentView(R.layout.volume_dialog_horizontal)
