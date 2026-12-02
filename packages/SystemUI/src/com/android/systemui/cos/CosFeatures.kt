@@ -28,6 +28,7 @@ enum class CosFeature(val key: String, val defaultOn: Boolean = false) {
     LockscreenGlass("cos_lockscreen_glass"),
     Clock("cos_clock"),
     Volume("cos_volume"),
+    MobileIcons("cos_mobile_icons"),
     Island("cos_island", defaultOn = true);
 
     companion object {

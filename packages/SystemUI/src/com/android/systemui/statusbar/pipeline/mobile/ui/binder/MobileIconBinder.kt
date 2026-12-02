@@ -18,6 +18,7 @@ package com.android.systemui.statusbar.pipeline.mobile.ui.binder
 
 import android.annotation.ColorInt
 import android.content.res.ColorStateList
+import android.graphics.drawable.Drawable
 import android.view.View
 import android.view.View.GONE
 import android.view.View.VISIBLE
@@ -32,6 +33,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.settingslib.graph.SignalDrawable
 import com.android.systemui.common.ui.binder.IconViewBinder
+import com.android.systemui.cos.CosFeature
+import com.android.systemui.cos.CosFeatures
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.plugins.DarkIconDispatcher
 import com.android.systemui.res.R
@@ -47,7 +50,9 @@ import com.android.systemui.statusbar.pipeline.shared.ui.binder.ModernStatusBarV
 import com.android.systemui.util.kotlin.pairwiseBy
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 
 data class MobileIconColors(@ColorInt val tint: Int, @ColorInt val contrast: Int)
 
@@ -67,11 +72,21 @@ object MobileIconBinder {
         val networkTypeView = view.requireViewById<ImageView>(R.id.mobile_type)
         val networkTypeContainer = view.requireViewById<FrameLayout>(R.id.mobile_type_container)
         val iconView = view.requireViewById<ImageView>(R.id.mobile_signal)
-        val mobileDrawable =
+        // The ColorOS bars and network type label are a part of the ColorOS experience.
+        val cosIcons = CosFeatures.state(view.context, CosFeature.MobileIcons)
+        val stockDrawable = SignalDrawable(view.context)
+        val cosDrawable =
             com.android.systemui.statusbar.pipeline.shared.ui.CosSignalDrawable(
                 view.context,
                 MOBILE_SIGNAL_HEIGHT_SP,
             )
+        // Shows the bars of the style in use at packedState, and returns the level shown.
+        fun setSignal(packedState: Int): Int {
+            val drawable: Drawable = if (cosIcons.value) cosDrawable else stockDrawable
+            iconView.setImageDrawable(drawable)
+            drawable.level = packedState
+            return packedState and 0xff
+        }
         val mobileHdView = view.requireViewById<ImageView>(R.id.mobile_hd)
         val mobileHdSpace = view.requireViewById<Space>(R.id.mobile_hd_space)
         val endSideRoamingView = view.requireViewById<ImageView>(R.id.mobile_roaming_updated)
@@ -145,12 +160,12 @@ object MobileIconBinder {
                             if (themed != null) {
                                 iconView.setImageDrawable(themed)
                             } else {
-                                iconView.setImageDrawable(mobileDrawable)
-                                mobileDrawable.level = icon.toSignalDrawableState()
+                                setSignal(icon.toSignalDrawableState())
                             }
                             mobileGroupView.invalidate()
                         }
                         ThemeIconController.registerRefreshCallback(refreshCallback)
+                        launch { cosIcons.drop(1).collect { refreshCallback.run() } }
 
                         try {
                         viewModel.icon
@@ -188,16 +203,17 @@ object MobileIconBinder {
                                             newIcon.level,
                                             newIcon.numberOfLevels
                                         )
-                                    if (themedDrawable != null) {
-                                        iconView.setImageDrawable(themedDrawable)
-                                    } else {
-                                        iconView.setImageDrawable(mobileDrawable)
-                                        mobileDrawable.level = packedSignalDrawableState
-                                    }
+                                    val unpackedLevel =
+                                        if (themedDrawable != null) {
+                                            iconView.setImageDrawable(themedDrawable)
+                                            packedSignalDrawableState and 0xff
+                                        } else {
+                                            setSignal(packedSignalDrawableState)
+                                        }
                                     viewModel.verboseLogger?.logBinderSignalIconResult(
                                         parentView = view,
                                         subId = viewModel.subscriptionId,
-                                        unpackedLevel = mobileDrawable.unpackLevel(),
+                                        unpackedLevel = unpackedLevel,
                                     )
                                 } else if (newIcon is SignalIconModel.Satellite) {
                                     viewModel.verboseLogger?.logBinderReceivedSignalSatelliteIcon(
@@ -225,41 +241,48 @@ object MobileIconBinder {
 
                     // Set the network type icon
                     launch {
-                        viewModel.networkTypeIcon.distinctUntilChanged().collect { dataTypeId ->
-                            viewModel.verboseLogger?.logBinderReceivedNetworkTypeIcon(
-                                view,
-                                viewModel.subscriptionId,
-                                dataTypeId,
-                            )
-                            dataTypeId?.let {
-                                val parts =
-                                    com.android.systemui.statusbar.pipeline.shared.ui
-                                        .cosNetworkTypeParts(view.context, it.resId)
-                                if (parts != null) {
-                                    networkTypeView.setImageDrawable(
-                                        com.android.systemui.statusbar.pipeline.shared.ui
-                                            .CosNetworkTypeDrawable(
-                                                view.context,
-                                                parts.first,
-                                                parts.second,
-                                                MOBILE_TYPE_HEIGHT_SP,
-                                            )
-                                    )
-                                    com.android.systemui.common.ui.binder
-                                        .ContentDescriptionViewBinder
-                                        .bind(it.contentDescription, networkTypeView)
-                                } else {
-                                    IconViewBinder.bind(it, networkTypeView)
+                        viewModel.networkTypeIcon
+                            .combine(cosIcons) { dataTypeId, cos -> dataTypeId to cos }
+                            .distinctUntilChanged()
+                            .collect { (dataTypeId, cos) ->
+                                viewModel.verboseLogger?.logBinderReceivedNetworkTypeIcon(
+                                    view,
+                                    viewModel.subscriptionId,
+                                    dataTypeId,
+                                )
+                                dataTypeId?.let {
+                                    val parts =
+                                        if (cos) {
+                                            com.android.systemui.statusbar.pipeline.shared.ui
+                                                .cosNetworkTypeParts(view.context, it.resId)
+                                        } else {
+                                            null
+                                        }
+                                    if (parts != null) {
+                                        networkTypeView.setImageDrawable(
+                                            com.android.systemui.statusbar.pipeline.shared.ui
+                                                .CosNetworkTypeDrawable(
+                                                    view.context,
+                                                    parts.first,
+                                                    parts.second,
+                                                    MOBILE_TYPE_HEIGHT_SP,
+                                                )
+                                        )
+                                        com.android.systemui.common.ui.binder
+                                            .ContentDescriptionViewBinder
+                                            .bind(it.contentDescription, networkTypeView)
+                                    } else {
+                                        IconViewBinder.bind(it, networkTypeView)
+                                    }
+                                }
+                                val prevVis = networkTypeContainer.visibility
+                                networkTypeContainer.visibility =
+                                    if (dataTypeId != null) VISIBLE else GONE
+
+                                if (prevVis != networkTypeContainer.visibility) {
+                                    view.requestLayout()
                                 }
                             }
-                            val prevVis = networkTypeContainer.visibility
-                            networkTypeContainer.visibility =
-                                if (dataTypeId != null) VISIBLE else GONE
-
-                            if (prevVis != networkTypeContainer.visibility) {
-                                view.requestLayout()
-                            }
-                        }
                     }
 
                     // Set the network type background
