@@ -102,4 +102,18 @@
             />
     </Constraint>
 
+    <!-- The notification settings button of the collapsed header fades out where it is -->
+    <Constraint
+        android:id="@+id/coloros_notification_settings">
+        <Layout
+            android:layout_width="@dimen/qqs_coloros_settings_size"
+            android:layout_height="@dimen/qqs_coloros_settings_size"
+            android:layout_marginTop="@dimen/qqs_coloros_settings_top"
+            app:layout_constraintEnd_toEndOf="@id/end_guide"
+            app:layout_constraintTop_toBottomOf="@id/qqs_header_bottom_guideline"
+            />
+        <PropertySet
+            android:visibility="gone"
+            />
+    </Constraint>
 </ConstraintSet>

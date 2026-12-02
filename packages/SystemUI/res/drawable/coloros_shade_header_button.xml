@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (C) 2026 The Evolution X Project
+  ~ SPDX-License-Identifier: Apache-2.0
+  -->
+<!-- The round ColorOS shade header button: a faint disc with a ripple. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="?android:attr/colorControlHighlight">
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="@color/coloros_shade_header_button_bg" />
+        </shape>
+    </item>
+</ripple>

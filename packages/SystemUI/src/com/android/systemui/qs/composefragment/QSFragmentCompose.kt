@@ -849,6 +849,17 @@ constructor(
         val launchProgress by shadeAnimationInteractor.launchProgress.collectAsStateWithLifecycle()
         val qqsPadding = viewModel.qqsHeaderHeight
         val bottomPadding = viewModel.qqsBottomPadding
+        // The ColorOS collapsed header runs below its fixed height with the large clock and the
+        // carrier row, so what is under it starts that much lower. A large screen header (no qqs
+        // padding) is not changed by the style.
+        val colorOSHeaderExtra =
+            if (LocalColorOSQsStyle.current && qqsPadding > 0) {
+                with(LocalDensity.current) {
+                    dimensionResource(R.dimen.qqs_coloros_header_extra).roundToPx()
+                }
+            } else {
+                0
+            }
         DisposableEffect(Unit) {
             qqsVisible.value = true
 
@@ -884,7 +895,10 @@ constructor(
                             val placeable = measurable.measure(constraints)
                             layout(placeable.width, placeable.height) { placeable.place(0, 0) }
                         }
-                        .padding(top = { qqsPadding }, bottom = { bottomPadding })
+                        .padding(
+                            top = { qqsPadding + colorOSHeaderExtra },
+                            bottom = { bottomPadding },
+                        )
             ) {
                 // When always compose is false, this will always be true, and we'll be
                 // listening whenever this is composed. When always compose is true, we

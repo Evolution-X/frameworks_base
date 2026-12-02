@@ -57,6 +57,19 @@
          104dp, so the tiles sit closer to the status row like in the ColorOS panel. -->
     <dimen name="qs_coloros_header_height">104dp</dimen>
 
+    <!-- ColorOS collapsed header, the top of the notification shade. Below the status row with
+         the date: the large clock, then the carrier and status row. -->
+    <!-- From the status row to the top of the clock, which then scales up about its middle -->
+    <dimen name="qqs_coloros_clock_top">16dp</dimen>
+    <item name="qqs_coloros_clock_scale" format="float" type="dimen">3.6</item>
+    <!-- From the status row to the carrier and status row, under the scaled clock -->
+    <dimen name="qqs_coloros_carrier_top">56dp</dimen>
+    <!-- The notification settings button at the end of the clock row -->
+    <dimen name="qqs_coloros_settings_size">40dp</dimen>
+    <dimen name="qqs_coloros_settings_top">8dp</dimen>
+    <!-- How far the header runs below its fixed height: the carrier row and its offset -->
+    <dimen name="qqs_coloros_header_extra">96dp</dimen>
+
     <!-- Largest cell of the Nothing style Quick Settings grid, 0dp for no limit -->
     <dimen name="qs_nothing_max_cell_size">0dp</dimen>
 

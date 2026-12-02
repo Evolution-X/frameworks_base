@@ -94,4 +94,18 @@
             app:layout_constraintHorizontal_bias="1"
         />
     </Constraint>
+
+    <!-- Only the ColorOS collapsed header shows it -->
+    <Constraint
+        android:id="@+id/coloros_notification_settings">
+        <Layout
+            android:layout_width="@dimen/qqs_coloros_settings_size"
+            android:layout_height="@dimen/qqs_coloros_settings_size"
+            app:layout_constraintEnd_toEndOf="@id/end_guide"
+            app:layout_constraintTop_toTopOf="parent"
+            />
+        <PropertySet
+            android:visibility="gone"
+            />
+    </Constraint>
 </ConstraintSet>
