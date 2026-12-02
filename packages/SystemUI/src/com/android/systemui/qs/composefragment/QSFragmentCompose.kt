@@ -199,6 +199,7 @@ import com.android.systemui.qs.ui.composable.QuickSettingsTheme
 import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.shade.domain.interactor.ShadeAnimationInteractor
+import com.android.systemui.shade.ui.composable.QuickSettingsOverlayHeader
 import com.android.systemui.statusbar.policy.ConfigurationController
 import com.android.systemui.statusbar.policy.ConfigurationController.ConfigurationListener
 import com.android.systemui.util.LifecycleFragment
@@ -1268,6 +1269,16 @@ constructor(
                                     }
                                 }
                         )
+                        // As in AOSP's dual shade, the quick settings side of the panels
+                        // without a header of their own opens with the carrier and the battery
+                        // estimate under the slim header.
+                        if (dualShadeLayout && LocalQsPanelStyle.current in AospHeaderStyles) {
+                            QuickSettingsOverlayHeader(
+                                viewModel = containerViewModel.shadeHeaderViewModel,
+                                modifier = Modifier.padding(horizontal = qsHorizontalMargin()),
+                            )
+                            Spacer(Modifier.height(QuickSettingsShade.Dimensions.ShortPadding))
+                        }
                         val BrightnessSlider: @Composable () -> Unit = {
                             Element(Elements.BrightnessSlider, modifier = modifier) {
                                 BrightnessSlider(viewModel, layoutState)
@@ -2225,6 +2236,10 @@ private object ResIdTags {
     const val qsScroll = "expanded_qs_scroll_view"
     const val qsFooterActions = "qs_footer_actions"
 }
+
+/** The panel styles that keep AOSP's shade headers, having none of their own. */
+private val AospHeaderStyles =
+    setOf(QsPanelStyle.DEFAULT, QsPanelStyle.CLASSIC, QsPanelStyle.NOTHING, QsPanelStyle.REMIX)
 
 @Composable private fun qsHorizontalMargin() = dimensionResource(id = R.dimen.qs_horizontal_margin)
 
