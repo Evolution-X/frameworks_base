@@ -1376,17 +1376,16 @@ constructor(
                                 OneUiQuickSettingsPanel(
                                     tiles = containerViewModel.tileGridViewModel.tileViewModels,
                                     largeTileSpecs = largeTiles.map { it.spec }.toSet(),
+                                    // The One UI pill, so brightness looks like the volume
+                                    // row under it.
                                     brightness = {
-                                        Element(Elements.BrightnessSlider, modifier = modifier) {
-                                            BrightnessSlider(
-                                                viewModel,
-                                                layoutState,
-                                                dimensions =
-                                                    BrightnessSliderDimensions.Default.copy(
-                                                        trackHeight = 72.dp,
-                                                        verticalPadding = 0.dp,
-                                                        backgroundRoundedCorner = 36.dp,
-                                                    ),
+                                        Element(
+                                            Elements.BrightnessSlider,
+                                            modifier = Modifier.fillMaxSize(),
+                                        ) {
+                                            OneUiBrightnessSlider(
+                                                containerViewModel.brightnessSliderViewModel,
+                                                Modifier.fillMaxSize(),
                                             )
                                         }
                                     },

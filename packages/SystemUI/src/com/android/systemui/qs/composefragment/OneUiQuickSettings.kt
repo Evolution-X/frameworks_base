@@ -59,20 +59,29 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
+import com.android.systemui.brightness.domain.model.GammaBrightness
+import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
+import com.android.systemui.brightness.ui.viewmodel.Drag
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.media.remedia.ui.compose.MediaUiBehavior
 import com.android.systemui.media.remedia.ui.viewmodel.MediaViewModel
@@ -84,7 +93,9 @@ import com.android.systemui.qs.shared.style.glassPress
 import com.android.systemui.qs.shared.style.glassRim
 import com.android.systemui.qs.shared.style.liquidGlassOn
 import com.android.systemui.res.R
+import com.android.systemui.util.policy.PolicyRestriction
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 val OneUiGap = 12.dp
 private val OneUiPillHeight = 80.dp
@@ -164,9 +175,7 @@ fun OneUiQuickSettingsPanel(
         }
         if (toggles.isNotEmpty()) OneUiTogglesCard(toggles, interactive = interactive)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = spacedBy(OneUiGap)) {
-            Box(Modifier.weight(1f).height(OneUiSliderHeight), contentAlignment = Alignment.Center) {
-                brightness()
-            }
+            Box(Modifier.weight(1f).height(OneUiSliderHeight)) { brightness() }
             darkMode?.let { OneUiRoundControl(it, OneUiSliderHeight) }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = spacedBy(OneUiGap)) {
@@ -393,50 +402,137 @@ private fun rememberAudioState(): Pair<AudioManager, AudioState> {
     return audioManager to state
 }
 
+/**
+ * The One UI slider: a pill with a white fill from the start and its glyph on the fill, used by
+ * both the brightness and the media volume rows so the two look the same.
+ */
 @Composable
-private fun OneUiMediaVolumeSlider(modifier: Modifier = Modifier) {
-    val (audioManager, audio) = rememberAudioState()
-    var dragged by remember { mutableIntStateOf(-1) }
-    val volume = if (dragged >= 0) dragged else audio.volume
-    fun setFrom(x: Float, width: Int) {
-        val target = ((x / width).coerceIn(0f, 1f) * audio.max).roundToInt()
-        dragged = target
-        if (target != audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)) {
-            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
-        }
-    }
+private fun OneUiSlider(
+    fraction: Float,
+    icon: Painter,
+    onChange: (Float) -> Unit,
+    onStop: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    onBlocked: (() -> Unit)? = null,
+) {
+    fun at(x: Float, width: Int) = (x / width).coerceIn(0f, 1f)
+    // The gesture detectors outlive a recomposition, so they read the latest state through these.
+    val currentFraction by rememberUpdatedState(fraction)
+    val currentOnChange by rememberUpdatedState(onChange)
+    val currentOnStop by rememberUpdatedState(onStop)
+    val currentOnBlocked by rememberUpdatedState(onBlocked)
     Box(
         modifier =
             modifier
                 .clip(RoundedCornerShape(OneUiPillCorner))
                 .background(oneUiOff())
                 .glassRim(RoundedCornerShape(OneUiPillCorner))
-                .pointerInput(audio.max) { detectTapGestures { setFrom(it.x, size.width) } }
-                .pointerInput(audio.max) {
+                .pointerInput(Unit) {
+                    detectTapGestures {
+                        val blocked = currentOnBlocked
+                        if (blocked != null) {
+                            blocked()
+                        } else {
+                            val f = at(it.x, size.width)
+                            currentOnChange(f)
+                            currentOnStop(f)
+                        }
+                    }
+                }
+                .pointerInput(Unit) {
+                    var last = 0f
                     detectHorizontalDragGestures(
-                        onDragEnd = { dragged = -1 },
-                        onDragCancel = { dragged = -1 },
+                        onDragStart = { last = currentFraction },
+                        onDragEnd = { if (currentOnBlocked == null) currentOnStop(last) },
+                        onDragCancel = { if (currentOnBlocked == null) currentOnStop(last) },
                     ) { change, _ ->
-                        setFrom(change.position.x, size.width)
+                        if (currentOnBlocked == null) {
+                            last = at(change.position.x, size.width)
+                            currentOnChange(last)
+                        }
                     }
                 },
         contentAlignment = Alignment.CenterStart,
     ) {
         Box(
             Modifier.fillMaxHeight()
-                .fillMaxWidth(volume.toFloat() / audio.max)
+                .fillMaxWidth(fraction.coerceIn(0f, 1f))
                 .clip(RoundedCornerShape(OneUiPillCorner))
                 .background(Color.White)
         )
         MaterialIcon(
-            imageVector =
-                if (volume == 0) Icons.AutoMirrored.Rounded.VolumeOff
-                else Icons.Rounded.MusicNote,
+            painter = icon,
             contentDescription = null,
             tint = Color(0xFF1C1B1F),
             modifier = Modifier.padding(start = 24.dp).size(26.dp),
         )
     }
+}
+
+/** The brightness row, drawn as the same pill as the media volume row under it. */
+@Composable
+internal fun OneUiBrightnessSlider(
+    viewModel: BrightnessSliderViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val gamma = viewModel.currentBrightness.value
+    val min = viewModel.minBrightness.value
+    val max = viewModel.maxBrightness.value
+    val restriction by
+        viewModel.policyRestriction.collectAsStateWithLifecycle(
+            initialValue = PolicyRestriction.NoRestriction
+        )
+    val scope = rememberCoroutineScope()
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    // Hold an empty track until the first real value.
+    val fraction =
+        dragging
+            ?: if (gamma == BrightnessSliderViewModel.initialValue.value) 0f
+            else (gamma - min).toFloat() / (max - min).coerceAtLeast(1)
+    fun gammaAt(f: Float) = GammaBrightness((min + f * (max - min)).roundToInt())
+
+    OneUiSlider(
+        fraction = fraction,
+        icon = painterResource(R.drawable.ic_brightness_full),
+        modifier = modifier,
+        onChange = { f ->
+            dragging = f
+            scope.launch { viewModel.onDrag(Drag.Dragging(gammaAt(f))) }
+        },
+        onStop = { f ->
+            dragging = null
+            scope.launch { viewModel.onDrag(Drag.Stopped(gammaAt(f))) }
+        },
+        onBlocked =
+            (restriction as? PolicyRestriction.Restricted)?.let {
+                { viewModel.showPolicyRestrictionDialog(it) }
+            },
+    )
+}
+
+@Composable
+private fun OneUiMediaVolumeSlider(modifier: Modifier = Modifier) {
+    val (audioManager, audio) = rememberAudioState()
+    var dragged by remember { mutableIntStateOf(-1) }
+    val volume = if (dragged >= 0) dragged else audio.volume
+    fun setTo(f: Float) {
+        val target = (f * audio.max).roundToInt()
+        dragged = target
+        if (target != audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)) {
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        }
+    }
+    OneUiSlider(
+        fraction = volume.toFloat() / audio.max,
+        icon =
+            rememberVectorPainter(
+                if (volume == 0) Icons.AutoMirrored.Rounded.VolumeOff
+                else Icons.Rounded.MusicNote
+            ),
+        modifier = modifier,
+        onChange = ::setTo,
+        onStop = { dragged = -1 },
+    )
 }
 
 @Composable
