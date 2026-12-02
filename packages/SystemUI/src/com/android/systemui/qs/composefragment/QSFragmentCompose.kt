@@ -71,7 +71,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.approachLayout
 import androidx.compose.ui.layout.layout
@@ -80,11 +83,13 @@ import androidx.compose.ui.layout.onLayoutRectChanged
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -152,6 +157,7 @@ import com.android.systemui.media.remedia.ui.viewmodel.MediaViewModel
 import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.plugins.qs.QS
 import com.android.systemui.plugins.qs.QSContainerController
+import com.android.systemui.qs.LunarisQsMotion
 import com.android.systemui.qs.composefragment.SceneKeys.QuickQuickSettings
 import com.android.systemui.qs.composefragment.SceneKeys.QuickSettings
 import com.android.systemui.qs.composefragment.SceneKeys.debugName
@@ -253,6 +259,8 @@ constructor(
     private val qqsPositionOnRoot = Rect()
     private val qsContentPositionOnRoot = Rect()
     private var dualShadeLayout by mutableStateOf(false)
+    private var switchArcProgress by mutableFloatStateOf(-1f)
+    private var switchArcFromQs by mutableStateOf(false)
     private val composeViewPositionOnScreen = Rect()
     private val scrollState = ScrollState(0)
     private val locationTemp = IntArray(2)
@@ -448,6 +456,7 @@ constructor(
                             // ComposeView is made alpha 0, but touches are still being captured
                             // by the composables.
                             .thenIf(viewModel.showingMirror) { Modifier.gesturesDisabled() }
+                            .switchArc()
                 ) {
                     CollapsableQuickSettingsSTL()
                 }
@@ -782,6 +791,41 @@ constructor(
 
     override fun setDualShade(dualShade: Boolean) {
         dualShadeLayout = dualShade
+    }
+
+    override fun setDualShadeSwitchArc(progress: Float, fromQs: Boolean) {
+        switchArcProgress = progress
+        switchArcFromQs = fromQs
+    }
+
+    /**
+     * Bows the panel with a running dual shade switch, as the notification rows bow with it
+     * (Lunaris' preparePanelSwipeCanvas): the content is drawn in thin bands across the panel,
+     * each shifted sideways by its depth on screen, so the lower part trails the switch more.
+     */
+    @Composable
+    private fun Modifier.switchArc(): Modifier {
+        val rootView = LocalView.current.rootView
+        var topInWindow by remember { mutableFloatStateOf(0f) }
+        return onGloballyPositioned { topInWindow = it.positionInWindow().y }
+            .drawWithContent {
+                val progress = switchArcProgress
+                if (progress < 0f || size.height <= 0f) {
+                    drawContent()
+                    return@drawWithContent
+                }
+                val rootHeight = rootView.height.coerceAtLeast(1).toFloat()
+                val band = size.height / SwitchArcBands
+                for (i in 0 until SwitchArcBands) {
+                    val top = band * i
+                    val depth = (topInWindow + top + band / 2f) / rootHeight
+                    val shift =
+                        LunarisQsMotion.panelRowOffset(progress, switchArcFromQs, depth, size.width)
+                    clipRect(-size.width, top, size.width * 2f, top + band) {
+                        translate(left = shift) { this@drawWithContent.drawContent() }
+                    }
+                }
+            }
     }
 
     override fun isPointInContent(x: Float, y: Float): Boolean {
@@ -1895,6 +1939,9 @@ private class ExpansionTransition(currentProgress: Float) :
 }
 
 private const val EDIT_MODE_TIME_MILLIS = 500
+
+/** How many bands the panel is drawn in while it bows with a dual shade switch. */
+private const val SwitchArcBands = 48
 
 /**
  * Performs different touch handling based on the state of the ComposeView:

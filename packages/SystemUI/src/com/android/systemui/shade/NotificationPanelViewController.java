@@ -992,6 +992,8 @@ public final class NotificationPanelViewController implements
                 && p > 0f && p < 1f;
         mNotificationStackScrollLayoutController.setDualShadeSwitchArc(switching ? p : -1f,
                 mDualShadeController.isSwitchFromQs(), (int) width);
+        mQsController.setDualShadeSwitchArc(switching ? p : -1f,
+                mDualShadeController.isSwitchFromQs());
         mScrimController.setNotificationsTranslationX(notificationsTranslation);
         mQsController.applyDualShadeProgress(active ? p : 1f,
                 active ? sign * (1f - p) * width : 0f, active && driveQs);
