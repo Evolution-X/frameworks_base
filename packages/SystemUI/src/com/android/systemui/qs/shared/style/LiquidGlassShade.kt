@@ -30,6 +30,7 @@ object LiquidGlassShade {
      * Whether the ColorOS QS panel is picked. It only picks the ColorOS card material, and keeps
      * the dual tone shade off.
      */
+    @JvmStatic
     fun colorOsPanel(context: Context): State<Boolean> =
         colorOsPanelState
             ?: synchronized(this) {
@@ -60,12 +61,27 @@ object LiquidGlassShade {
             }
 
     /**
-     * Whether the shade cards take the ColorOS glass: Liquid Glass with the Shade part of the COS
-     * experience.
+     * Whether the ColorOS shade is up: the ColorOS panel with the Shade part of the COS
+     * experience. It owns the whole shade, its glass behind it and the ColorOS material of its
+     * cards, whether or not Liquid Glass is on.
+     */
+    @JvmStatic
+    fun isColorOsShade(context: Context): Boolean =
+        colorOsPanel(context).value && CosFeatures.isOn(context, CosFeature.Shade)
+
+    /** Whether Liquid Glass styles the shade: it is on, and the ColorOS shade is not up. */
+    @JvmStatic
+    fun ownsShade(context: Context): Boolean =
+        LiquidGlass.isEnabled(context) && !isColorOsShade(context)
+
+    /**
+     * Whether the shade cards take the ColorOS glass: the ColorOS shade, or Liquid Glass with the
+     * Shade part of the COS experience.
      */
     @JvmStatic
     fun isCosStyle(context: Context): Boolean =
-        LiquidGlass.isEnabled(context) && CosFeatures.isOn(context, CosFeature.Shade)
+        isColorOsShade(context) ||
+            (LiquidGlass.isEnabled(context) && CosFeatures.isOn(context, CosFeature.Shade))
 
     /** Dual tone shade: Liquid Glass, the switch on, off under the ColorOS panel. */
     @JvmStatic

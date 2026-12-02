@@ -212,7 +212,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
 
     /** Strokes the Liquid Glass rim around a card. Not drawn on a card with a ColorOS material. */
     private void drawGlassRim(Canvas canvas, @Nullable Rect bounds) {
-        if (bounds == null || bounds.isEmpty() || !LiquidGlass.isEnabled(getContext())
+        if (bounds == null || bounds.isEmpty() || !LiquidGlassShade.ownsShade(getContext())
                 || (mCosMaterial != 0 && mBackgroundBlurDrawable != null)) {
             return;
         }
@@ -227,13 +227,15 @@ public class NotificationBackgroundView extends View implements Dumpable,
      * shade colors are never touched, those stay with ShadeColors and shade_color_style.
      */
     private int surfaceFor(int tintColor) {
-        if (tintColor != mNormalColor || !LiquidGlass.isEnabled(getContext())) return tintColor;
+        if (tintColor != mNormalColor) return tintColor;
         // The ColorOS material frosts the card itself, so the fill stays clear. The light card
         // material is too bright for the dark text, it gets a light frost under it.
         if (mCosMaterial != 0) {
             return mCosMaterial == BackgroundBlurDrawable.MATERIAL_CARD_LIGHT
                     ? COS_LIGHT_CARD_FROST : Color.TRANSPARENT;
         }
+        // The ColorOS shade keeps Liquid Glass out of the shade.
+        if (!LiquidGlassShade.ownsShade(getContext())) return tintColor;
         // The light theme keeps dark and accent notification text, which needs a light frost
         // behind it: the Liquid Glass surface is a dark smoke. The COS heads-up keeps its own
         // measured glass.
@@ -298,7 +300,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
         final int blurRadius;
         if (mCosMaterial != 0 && mHeadsUpGlass) {
             blurRadius = Math.round(COS_HEADS_UP_BLUR_DP * density);
-        } else if (mCosMaterial != 0 && LiquidGlass.isEnabled(getContext())) {
+        } else if (mCosMaterial != 0) {
             blurRadius = Math.round(COS_CARD_BLUR_DP * density);
         } else {
             blurRadius = getResources().getDimensionPixelSize(
