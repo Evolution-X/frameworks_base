@@ -160,4 +160,19 @@ frame when animating QS <-> QQS transition
 
     </FrameLayout>
 
+    <!-- The notification settings button of the ColorOS collapsed header, see
+         qqs_header_coloros. Every other header keeps it gone. -->
+    <ImageView
+        android:id="@+id/coloros_notification_settings"
+        android:layout_width="@dimen/qqs_coloros_settings_size"
+        android:layout_height="@dimen/qqs_coloros_settings_size"
+        android:padding="10dp"
+        android:background="@drawable/coloros_shade_header_button"
+        android:src="@drawable/ic_settings"
+        android:tint="@color/shade_header_text_color"
+        android:scaleType="fitCenter"
+        android:contentDescription="@string/notification_settings_button_description"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="@id/end_guide"
+        app:layout_constraintTop_toTopOf="parent" />
 </com.android.systemui.util.NoRemeasureMotionLayout>
