@@ -17,7 +17,6 @@
 package com.android.systemui.media.controls.ui.view
 
 import android.graphics.Typeface
-import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -35,6 +34,7 @@ import com.android.systemui.FontStyles.GSF_HEADLINE_SMALL
 import com.android.systemui.FontStyles.GSF_LABEL_MEDIUM
 import com.android.systemui.FontStyles.GSF_TITLE_MEDIUM
 import com.android.systemui.FontStyles.GSF_TITLE_MEDIUM_EMPHASIZED
+import com.android.systemui.media.controls.shared.MediaSeekBarStyle
 import com.android.systemui.res.R
 import com.android.systemui.surfaceeffects.view.loadingeffect.LoadingEffectView
 import com.android.systemui.surfaceeffects.view.ripple.MultiRippleView
@@ -105,60 +105,53 @@ class MediaViewHolder constructor(itemView: View) {
         replaceSeekBarIfNeeded()
     }
 
+    /**
+     * Swaps the layout's seek bar for the one of the media seek bar style. The style is read when
+     * the player is created, so a new style shows once the players are inflated again.
+     */
     private fun replaceSeekBarIfNeeded() {
-        val waveformEnabled = Settings.System.getInt(
-            player.context.contentResolver,
-            Settings.System.MEDIA_WAVEFORM_SEEKBAR,
-            0
-        ) == 1
+        val style = MediaSeekBarStyle.read(player.context)
+        val wanted: Class<out SeekBar> =
+            when (style) {
+                MediaSeekBarStyle.WAVEFORM -> WaveformSeekBar::class.java
+                MediaSeekBarStyle.GLOWING -> GlowingSeekBar::class.java
+                MediaSeekBarStyle.GRADIENT_WAVE -> GradientWaveSeekBar::class.java
+                MediaSeekBarStyle.COS -> CosSeekBar::class.java
+                MediaSeekBarStyle.COMET_TRAIL -> CometTrailSeekBar::class.java
+                MediaSeekBarStyle.DEFAULT -> SeekBar::class.java
+            }
+        if (seekBar.javaClass == wanted) return
 
-        if (waveformEnabled && seekBar !is WaveformSeekBar) {
-            val parent = seekBar.parent as ViewGroup
-            val layoutParams = seekBar.layoutParams
-            val index = parent.indexOfChild(seekBar)
-            
-            val oldProgress = seekBar.progress
-            val oldMax = seekBar.max
-            val oldEnabled = seekBar.isEnabled
-            val oldId = seekBar.id
-            
-            parent.removeView(seekBar)
-            
-            val waveformSeekBar = WaveformSeekBar(player.context).apply {
+        val parent = seekBar.parent as ViewGroup
+        val layoutParams = seekBar.layoutParams
+        val index = parent.indexOfChild(seekBar)
+        val oldProgress = seekBar.progress
+        val oldMax = seekBar.max
+        val oldEnabled = seekBar.isEnabled
+        val oldId = seekBar.id
+        val context = player.context
+
+        parent.removeView(seekBar)
+
+        val styled =
+            when (style) {
+                MediaSeekBarStyle.WAVEFORM -> WaveformSeekBar(context)
+                MediaSeekBarStyle.GLOWING -> GlowingSeekBar(context)
+                MediaSeekBarStyle.GRADIENT_WAVE -> GradientWaveSeekBar(context)
+                MediaSeekBarStyle.COS -> CosSeekBar(context)
+                MediaSeekBarStyle.COMET_TRAIL -> CometTrailSeekBar(context)
+                MediaSeekBarStyle.DEFAULT -> SeekBar(context)
+            }.apply {
                 id = oldId
                 this.layoutParams = layoutParams
-                progress = oldProgress
                 max = oldMax
+                progress = oldProgress
                 isEnabled = oldEnabled
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
             }
-            
-            parent.addView(waveformSeekBar, index)
-            seekBar = waveformSeekBar
-        } else if (!waveformEnabled && seekBar is WaveformSeekBar) {
-            val parent = seekBar.parent as ViewGroup
-            val layoutParams = seekBar.layoutParams
-            val index = parent.indexOfChild(seekBar)
-            
-            val oldProgress = seekBar.progress
-            val oldMax = seekBar.max
-            val oldEnabled = seekBar.isEnabled
-            val oldId = seekBar.id
-            
-            parent.removeView(seekBar)
-            
-            val defaultSeekBar = SeekBar(player.context).apply {
-                id = oldId
-                this.layoutParams = layoutParams
-                progress = oldProgress
-                max = oldMax
-                isEnabled = oldEnabled
-                layoutDirection = View.LAYOUT_DIRECTION_LTR
-            }
-            
-            parent.addView(defaultSeekBar, index)
-            seekBar = defaultSeekBar
-        }
+
+        parent.addView(styled, index)
+        seekBar = styled
     }
 
     fun getAction(id: Int): ImageButton {
