@@ -40,6 +40,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Arrangement.spacedBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -190,6 +191,7 @@ import com.android.systemui.qs.panels.ui.compose.infinitegrid.NothingSliderKind
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberNothingLayout
 import com.android.systemui.qs.panels.ui.compose.QsStyleSliderFrame
 import com.android.systemui.qs.panels.ui.compose.qsSliderStyle
+import com.android.systemui.qs.panels.ui.compose.toolbar.EditModeButton
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.ui.composable.QuickSettingsShade
 import com.android.systemui.qs.ui.composable.QuickSettingsShade.systemGestureExclusionInShade
@@ -971,6 +973,28 @@ constructor(
         }
     }
 
+    /**
+     * The edit button of the MyUI, Harmony and One UI panels. They draw their own tiles, so the
+     * button the stock grid shows by its page indicator is missing; PenguinOS puts it at the end
+     * under these panels.
+     */
+    @Composable
+    private fun StyledPanelEditButton() {
+        val editButton =
+            rememberViewModel("StyledPanelEditButton") {
+                viewModel.editModeButtonViewModelFactory.create()
+            }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            EditModeButton(
+                viewModel = editButton,
+                isVisible = viewModel.isQsVisibleAndAnyShadeExpanded,
+            )
+        }
+    }
+
     /** The panel style whose header stays on screen as QS collapses, or null for the others. */
     @Composable
     private fun styledHeaderStyle(): QsPanelStyle? =
@@ -1334,66 +1358,75 @@ constructor(
                                     )
                                 }
                             } else if (LocalQsPanelStyle.current == QsPanelStyle.MYUI) {
-                                MyUiQuickSettingsLayout(
-                                    showHeader = false,
-                                    tiles = containerViewModel.tileGridViewModel.tileViewModels,
-                                    brightnessViewModel =
-                                        containerViewModel.brightnessSliderViewModel,
-                                    audioVolumeInteractor = audioVolumeInteractor,
-                                    mediaViewModelFactory = viewModel.mediaViewModelFactory,
-                                    mediaBehavior = viewModel.qsMediaUiBehavior,
-                                    showMedia = viewModel.qsMediaVisible,
-                                    interactive = viewModel.isQsVisibleAndAnyShadeExpanded,
-                                )
+                                Column {
+                                    MyUiQuickSettingsLayout(
+                                        showHeader = false,
+                                        tiles = containerViewModel.tileGridViewModel.tileViewModels,
+                                        brightnessViewModel =
+                                            containerViewModel.brightnessSliderViewModel,
+                                        audioVolumeInteractor = audioVolumeInteractor,
+                                        mediaViewModelFactory = viewModel.mediaViewModelFactory,
+                                        mediaBehavior = viewModel.qsMediaUiBehavior,
+                                        showMedia = viewModel.qsMediaVisible,
+                                        interactive = viewModel.isQsVisibleAndAnyShadeExpanded,
+                                    )
+                                    StyledPanelEditButton()
+                                }
                             } else if (LocalQsPanelStyle.current == QsPanelStyle.HARMONY) {
-                                HarmonyQuickSettingsLayout(
-                                    showHeader = false,
-                                    tiles = containerViewModel.tileGridViewModel.tileViewModels,
-                                    brightness = {
-                                        Element(Elements.BrightnessSlider, modifier = modifier) {
-                                            BrightnessSlider(
-                                                viewModel,
-                                                layoutState,
-                                                dimensions =
-                                                    BrightnessSliderDimensions.Default.copy(
-                                                        trackHeight = 56.dp,
-                                                        verticalPadding = 0.dp,
-                                                        backgroundRoundedCorner = 28.dp,
-                                                    ),
-                                            )
-                                        }
-                                    },
-                                    mediaViewModelFactory = viewModel.mediaViewModelFactory,
-                                    mediaBehavior = viewModel.qsMediaUiBehavior,
-                                    showMedia = viewModel.qsMediaVisible,
-                                    interactive = viewModel.isQsVisibleAndAnyShadeExpanded,
-                                )
+                                Column {
+                                    HarmonyQuickSettingsLayout(
+                                        showHeader = false,
+                                        tiles = containerViewModel.tileGridViewModel.tileViewModels,
+                                        brightness = {
+                                            Element(Elements.BrightnessSlider, modifier = modifier) {
+                                                BrightnessSlider(
+                                                    viewModel,
+                                                    layoutState,
+                                                    dimensions =
+                                                        BrightnessSliderDimensions.Default.copy(
+                                                            trackHeight = 56.dp,
+                                                            verticalPadding = 0.dp,
+                                                            backgroundRoundedCorner = 28.dp,
+                                                        ),
+                                                )
+                                            }
+                                        },
+                                        mediaViewModelFactory = viewModel.mediaViewModelFactory,
+                                        mediaBehavior = viewModel.qsMediaUiBehavior,
+                                        showMedia = viewModel.qsMediaVisible,
+                                        interactive = viewModel.isQsVisibleAndAnyShadeExpanded,
+                                    )
+                                    StyledPanelEditButton()
+                                }
                             } else if (LocalQsPanelStyle.current == QsPanelStyle.ONEUI) {
                                 val largeTiles by
                                     viewModel.quickQuickSettingsViewModel.iconTilesViewModel
                                         .largeTiles
                                         .collectAsStateWithLifecycle()
-                                OneUiQuickSettingsPanel(
-                                    tiles = containerViewModel.tileGridViewModel.tileViewModels,
-                                    largeTileSpecs = largeTiles.map { it.spec }.toSet(),
-                                    // The One UI pill, so brightness looks like the volume
-                                    // row under it.
-                                    brightness = {
-                                        Element(
-                                            Elements.BrightnessSlider,
-                                            modifier = Modifier.fillMaxSize(),
-                                        ) {
-                                            OneUiBrightnessSlider(
-                                                containerViewModel.brightnessSliderViewModel,
-                                                Modifier.fillMaxSize(),
-                                            )
-                                        }
-                                    },
-                                    mediaViewModelFactory = viewModel.mediaViewModelFactory,
-                                    mediaBehavior = viewModel.qsMediaUiBehavior,
-                                    showMedia = viewModel.qsMediaVisible,
-                                    interactive = viewModel.isQsVisibleAndAnyShadeExpanded,
-                                )
+                                Column {
+                                    OneUiQuickSettingsPanel(
+                                        tiles = containerViewModel.tileGridViewModel.tileViewModels,
+                                        largeTileSpecs = largeTiles.map { it.spec }.toSet(),
+                                        // The One UI pill, so brightness looks like the volume
+                                        // row under it.
+                                        brightness = {
+                                            Element(
+                                                Elements.BrightnessSlider,
+                                                modifier = Modifier.fillMaxSize(),
+                                            ) {
+                                                OneUiBrightnessSlider(
+                                                    containerViewModel.brightnessSliderViewModel,
+                                                    Modifier.fillMaxSize(),
+                                                )
+                                            }
+                                        },
+                                        mediaViewModelFactory = viewModel.mediaViewModelFactory,
+                                        mediaBehavior = viewModel.qsMediaUiBehavior,
+                                        showMedia = viewModel.qsMediaVisible,
+                                        interactive = viewModel.isQsVisibleAndAnyShadeExpanded,
+                                    )
+                                    StyledPanelEditButton()
+                                }
                             } else {
                                 // The Nothing style draws the sliders inside its tile grid when
                                 // the layout has slider entries, instead of the top or bottom one.
