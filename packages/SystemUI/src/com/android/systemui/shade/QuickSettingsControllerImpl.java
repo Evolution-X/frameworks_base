@@ -84,6 +84,7 @@ import com.android.systemui.media.controls.domain.pipeline.MediaDataManager;
 import com.android.systemui.media.controls.ui.controller.MediaHierarchyManager;
 import com.android.systemui.plugins.FalsingManager;
 import com.android.systemui.plugins.qs.QS;
+import com.android.systemui.qs.shared.style.LiquidGlassShade;
 import com.android.systemui.res.R;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
 import com.android.systemui.screenrecord.ScreenRecordUxController;
@@ -585,11 +586,26 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
     }
 
     int getDualShadeNotificationsTop() {
-        return (int) mQuickQsHeaderHeight + mQsPanelPaddingTop + mDualShadeNotificationsTopMargin;
+        return (int) mQuickQsHeaderHeight + getDualShadeHeaderExtra()
+                + mDualShadeNotificationsTopMargin;
     }
 
     int getDualShadeHeaderBottom() {
-        return mQsFrame.getTop() + (int) mQuickQsHeaderHeight + mQsPanelPaddingTop;
+        return mQsFrame.getTop() + (int) mQuickQsHeaderHeight + getDualShadeHeaderExtra();
+    }
+
+    /**
+     * Whether the dual shade keeps the slim header, the status row of the collapsed shade, above
+     * both of its sides. The ColorOS panel keeps its own expanded header.
+     */
+    private boolean isSlimDualShadeHeader() {
+        return mDualShade.isActive()
+                && !LiquidGlassShade.colorOsPanel(mPanelView.getContext()).getValue();
+    }
+
+    /** How much taller than the slim header the dual shade header is. */
+    private int getDualShadeHeaderExtra() {
+        return isSlimDualShadeHeader() ? 0 : mQsPanelPaddingTop;
     }
 
     boolean isPointInQsContent(float x, float y) {
@@ -1214,7 +1230,8 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
                 ? getLockscreenShadeDragProgress()
                 : mShadeExpandedFraction;
         mShadeHeaderController.setShadeExpandedFraction(shadeExpandedFraction);
-        mShadeHeaderController.setQsExpandedFraction(dualShade ? 1f : qsExpansionFraction);
+        mShadeHeaderController.setQsExpandedFraction(
+                dualShade ? (isSlimDualShadeHeader() ? 0f : 1f) : qsExpansionFraction);
         mShadeHeaderController.setQsVisible(mVisible);
         updateDualShadeQsAlpha();
 
