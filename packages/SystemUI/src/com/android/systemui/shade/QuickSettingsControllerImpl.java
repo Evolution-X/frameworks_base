@@ -634,6 +634,13 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
                 y - mQsFrame.getY() - qsView.getY());
     }
 
+    /** Bows the quick settings with a running dual shade switch, see QS#setDualShadeSwitchArc. */
+    void setDualShadeSwitchArc(float progress, boolean fromQs) {
+        if (mQs != null) {
+            mQs.setDualShadeSwitchArc(progress, fromQs);
+        }
+    }
+
     void applyDualShadeProgress(float alpha, float translationX, boolean driveQs) {
         mQsFrame.setTranslationX(translationX);
         mDualShadeAlpha = alpha;
