@@ -964,7 +964,11 @@ constructor(
                         // collapses, so the collapsed shade is the top of the panel.
                         val headerStyle = styledHeaderStyle()
                         if (headerStyle != null) {
-                            PanelStyleHeader(headerStyle, title = false)
+                            // As with ColorOS, the notifications side of the dual shade has no
+                            // quick settings, only the slim header above it.
+                            if (!dualShadeLayout) {
+                                PanelStyleHeader(headerStyle, title = false)
+                            }
                         } else if (LocalColorOSQsStyle.current) {
                             // The top of the ColorOS panel. The notifications side of the dual
                             // shade has no quick settings at all, as on ColorOS, where the
@@ -1185,7 +1189,8 @@ constructor(
                     Modifier.padding(
                             top = {
                                 qqsPadding +
-                                    (if (colorOSHeader) 0 else qsExtraPadding.roundToPx()) +
+                                    (if (colorOSHeader || dualShadeLayout) 0
+                                    else qsExtraPadding.roundToPx()) +
                                     if (dualShadeLayout) dualShadeTopMargin.roundToPx() else 0
                             }
                         )
@@ -1253,7 +1258,7 @@ constructor(
                                         0
                                     } else {
                                         qqsPadding +
-                                            (if (colorOSHeader) 0
+                                            (if (colorOSHeader || dualShadeLayout) 0
                                             else qsExtraPadding.roundToPx()) +
                                             if (dualShadeLayout) {
                                                 dualShadeTopMargin.roundToPx()
