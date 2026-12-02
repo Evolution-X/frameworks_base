@@ -5374,9 +5374,12 @@ public class NotificationStackScrollLayout
      * Update colors of section headers, shade footer, and empty shade views.
      */
     void updateDecorViews() {
-        final @ColorInt int onSurface = mContext.getColor(
+        // Over Liquid Glass the shade is dark smoke in both themes, so the section headers and
+        // the empty shade read white, as in the dark theme.
+        final Context colors = LiquidGlass.whiteShadeContext(mContext);
+        final @ColorInt int onSurface = colors.getColor(
                 com.android.internal.R.color.materialColorOnSurface);
-        final @ColorInt int onSurfaceVariant = mContext.getColor(
+        final @ColorInt int onSurfaceVariant = colors.getColor(
                 com.android.internal.R.color.materialColorOnSurfaceVariant);
 
         ColorUpdateLogger colorUpdateLogger = ColorUpdateLogger.getInstance();

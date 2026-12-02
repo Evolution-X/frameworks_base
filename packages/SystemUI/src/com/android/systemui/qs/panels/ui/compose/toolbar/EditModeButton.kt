@@ -17,7 +17,6 @@
 package com.android.systemui.qs.panels.ui.compose.toolbar
 
 import com.android.systemui.qs.shared.style.liquidGlassOn
-import com.android.systemui.qs.shared.style.liquidGlassCosStyle
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CornerSize
@@ -80,12 +79,11 @@ fun EditModeButton(
     if (!viewModel.isEditButtonVisible) {
         return
     }
-    // The ColorOS glass panel is dark in both themes.
-    val cosGlass = liquidGlassOn && liquidGlassCosStyle()
+    // The Liquid Glass panel is dark in both themes.
     CompositionLocalProvider(
         value =
             LocalContentColor provides
-                if (cosGlass) Color.White else MaterialTheme.colorScheme.onSurface
+                if (liquidGlassOn) Color.White else MaterialTheme.colorScheme.onSurface
     ) {
         val tooltipState = rememberTooltipState(isPersistent = true)
         val showTooltip = isVisible && viewModel.showTooltip

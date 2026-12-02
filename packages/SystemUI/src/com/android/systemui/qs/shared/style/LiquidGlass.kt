@@ -190,6 +190,22 @@ object LiquidGlass {
     @JvmStatic
     fun whiteShadeContent(context: Context): Boolean = isEnabled(context)
 
+    /**
+     * [context] itself, or a dark-theme copy of it when [whiteShadeContent] asks for white shade
+     * content in the light theme: resolve on-surface colors from it.
+     */
+    @JvmStatic
+    fun whiteShadeContext(context: Context): Context {
+        val config = context.resources.configuration
+        val night = config.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        if (night || !whiteShadeContent(context)) return context
+        val dark = android.content.res.Configuration(config)
+        dark.uiMode = (dark.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        return context.createConfigurationContext(dark)
+    }
+
     @JvmStatic
     fun notificationGap(res: Resources, default: Int): Int =
         if (state?.value == true) (NOTIFICATION_GAP_DP * res.displayMetrics.density).roundToInt()
