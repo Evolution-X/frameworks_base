@@ -104,8 +104,12 @@ constructor(
                 repository.hasLockoutOccurred,
             ) { authMethod, featureEnabled, hasLockoutOccurred ->
                 // Disable auto-confirm if lockout occurred since the last successful
-                // authentication attempt.
-                authMethod != AuthenticationMethodModel.Sim && featureEnabled && !hasLockoutOccurred
+                // authentication attempt. Auto-confirm submits once the input reaches the stored
+                // PIN length, so it also needs that length to be available.
+                authMethod != AuthenticationMethodModel.Sim &&
+                    featureEnabled &&
+                    !hasLockoutOccurred &&
+                    repository.getPinLength() != LockPatternUtils.PIN_LENGTH_UNAVAILABLE
             }
             .stateIn(
                 scope = applicationScope,
