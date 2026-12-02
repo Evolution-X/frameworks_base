@@ -28,7 +28,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastMap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,8 +44,6 @@ import com.android.systemui.qs.panels.shared.model.SizedTile
 import com.android.systemui.qs.panels.shared.model.SizedTileImpl
 import com.android.systemui.qs.panels.shared.model.isBeside
 import com.android.systemui.qs.panels.shared.model.remixColumns
-import com.android.systemui.qs.panels.shared.model.splitInRowsSequence
-import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSQsStyle
 import com.android.systemui.qs.panels.shared.model.LocalQsStyle
 import com.android.systemui.qs.panels.shared.model.LocalQsTweaks
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalNothingQsStyle
@@ -69,7 +66,6 @@ import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberNothingQSC
 import com.android.systemui.qs.panels.ui.viewmodel.BounceableTileViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.QuickQuickSettingsViewModel
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements.toElementKey
-import com.android.systemui.res.R
 
 @Composable
 fun ContentScope.QuickQuickSettings(
@@ -92,40 +88,25 @@ fun ContentScope.QuickQuickSettings(
     val squishiness by viewModel.squishinessViewModel.squishiness.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val classicStyle = rememberQSPanelStyle()
-    // ColorOS style: QQS shows only the round icons, the labels stay in the expanded panel.
-    val colorOSStyle = LocalColorOSQsStyle.current
-    // ColorOS style: a row the next, too wide, tile did not fit into hands its free columns to its
-    // last icon tile, so QQS does not show a lone circle next to an empty gap.
-    val rowTiles =
-        remember(sizedTiles, columns, colorOSStyle, classicStyle) {
-            if (colorOSStyle && !classicStyle) {
-                sizedTiles.widenLastIconTiles(columns, viewModel.largeTilesSpan)
-            } else {
-                sizedTiles
-            }
-        }
 
     Box(modifier = modifier) {
         GridAnchor()
 
-        val bounceables = remember(rowTiles) { List(rowTiles.size) { BounceableTileViewModel() } }
-        val spans by remember(rowTiles) { derivedStateOf { rowTiles.fastMap { it.width } } }
+        val bounceables =
+            remember(sizedTiles) { List(sizedTiles.size) { BounceableTileViewModel() } }
+        val spans by remember(sizedTiles) { derivedStateOf { sizedTiles.fastMap { it.width } } }
         VerticalSpannedGrid(
             columns = columns,
             // Share the QS spacing so tiles don't shift when the panel expands.
-            columnSpacing =
-                if (colorOSStyle) dimensionResource(R.dimen.qs_tile_margin_horizontal)
-                else qsTileColumnSpacing(columns),
-            rowSpacing =
-                if (colorOSStyle) dimensionResource(R.dimen.qs_tile_margin_vertical)
-                else qsTileRowSpacing(columns, classicStyle),
+            columnSpacing = qsTileColumnSpacing(columns),
+            rowSpacing = qsTileRowSpacing(columns, classicStyle),
             spans = spans,
             modifier = Modifier.sysuiResTag("qqs_tile_layout"),
             // Center compact tiles on the same row as taller large tiles.
             verticalAlignment = Alignment.CenterVertically,
-            keys = { rowTiles[it].tile.spec },
+            keys = { sizedTiles[it].tile.spec },
         ) { spanIndex, column, isFirstInColumn, isLastInColumn ->
-            val it = rowTiles[spanIndex]
+            val it = sizedTiles[spanIndex]
             // Tile glass is a window blur region and ignores the element's fade, so a QQS tile
             // faded out over the expanded QS grid would still blur through it.
             val key = it.tile.spec.toElementKey()
@@ -151,14 +132,13 @@ fun ContentScope.QuickQuickSettings(
                                 isLastInRow = isLastInColumn,
                                 // Compact tiles bounce their content instead of their container.
                                 bouncesContainer = { index ->
-                                    colorOSStyle || !(classicStyle || rowTiles[index].isIcon)
+                                    !(classicStyle || sizedTiles[index].isIcon)
                                 },
                             ),
                         tileHapticsViewModelFactory = viewModel.tileHapticsViewModelFactory,
                         // There should be no QuickQuickSettings when the details view is enabled.
                         detailsViewModel = null,
                         isVisible = listening,
-                        hideLabel = colorOSStyle,
                     )
                 }
             }
@@ -276,28 +256,6 @@ private fun ContentScope.RemixQuickQuickSettings(
 
     TileListener(tiles, listening)
 }
-
-/**
- * Hands the free columns of every row of this [columns] wide grid to the last icon tile of the row,
- * widened up to [largeSpan], so a row never ends in a gap that the next tile did not fit into.
- */
-private fun <T> List<SizedTile<T>>.widenLastIconTiles(
-    columns: Int,
-    largeSpan: Int,
-): List<SizedTile<T>> =
-    splitInRowsSequence(this, columns)
-        .flatMap { row ->
-            val free = columns - row.sumOf { it.width }
-            val last = row.indexOfLast { it.isIcon }
-            row.mapIndexed { index, tile ->
-                if (index == last && free > 0) {
-                    SizedTileImpl(tile.tile, (tile.width + free).coerceAtMost(largeSpan))
-                } else {
-                    tile
-                }
-            }
-        }
-        .toList()
 
 /**
  * Nothing style QQS: the first two rows of the same 2D placements as the expanded panel, on 4
