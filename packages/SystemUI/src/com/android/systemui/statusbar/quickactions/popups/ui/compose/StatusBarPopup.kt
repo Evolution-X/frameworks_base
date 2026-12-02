@@ -629,7 +629,7 @@ internal fun IslandPopupContent(
             val model = popupContent.model
             val seekBarStyle = popupContent.seekBarStyle
             val redesigned = popupContent.useRedesignedMedia
-            val hasLyrics = !model.lyrics.isNullOrBlank() || !model.syncedLyrics.isNullOrBlank()
+            val hasLyrics = !model.lyrics.isNullOrBlank() || !model.syncedLines.isNullOrEmpty()
             if (hasLyrics) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
