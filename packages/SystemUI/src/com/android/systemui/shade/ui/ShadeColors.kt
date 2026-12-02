@@ -251,10 +251,6 @@ object ShadeColors {
     @Volatile private var observingStyle = false
 
     private fun style(context: Context): Style {
-        // The ColorOS shade has the plain AOSP panel where it cannot blur, whatever the setting
-        // is. This is read here and not cached, so the style follows the panel style at once and
-        // the setting keeps the choice of the user.
-        if (isColorOSPanel(context)) return Style.AOSP
         cachedStyle?.let { return it }
         ensureObservingStyle(context)
         val generation = styleGeneration
