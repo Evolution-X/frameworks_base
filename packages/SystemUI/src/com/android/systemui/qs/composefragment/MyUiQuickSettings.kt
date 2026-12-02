@@ -81,6 +81,10 @@ private fun Modifier.myUiClickable(onClick: () -> Unit, onLongClick: () -> Unit)
 
 private val CardSpecs = listOf("internet", "wifi", "cell", "bt")
 
+/** The tiles of the connectivity card: the first three of [CardSpecs] that are present. */
+internal fun myUiPinnedSpecs(present: List<String>): Set<String> =
+    CardSpecs.filter { it in present }.take(3).toSet()
+
 internal const val MyUiTileAspect = 166f / 188f
 
 internal const val MyUiGridRows = 3
