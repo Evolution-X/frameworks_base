@@ -81,7 +81,8 @@ public class NativeZygoteProcess implements IZygoteProcess {
     }
 
     private static native int nativeStartNativeProcess(
-            FileDescriptor fd, int uid, int gid, long startSeq, String packageName, String niceName,
+            FileDescriptor fd, int uid, int cgroupUid, int gid, long startSeq, String packageName,
+            String niceName,
             int targetSdkVersion, boolean startChildZygote, int runtimeFlags, String seInfo,
             boolean isTopApp, String instructionSet, String appDataDir)
             throws IOException;
@@ -125,8 +126,8 @@ public class NativeZygoteProcess implements IZygoteProcess {
         int pid;
         try {
             connectToZygote();
-            pid = nativeStartNativeProcess(mSocket.getFileDescriptor(), uid, gid, startSeq,
-                    packageName, niceName, targetSdkVersion, /*startChildZygote=*/false,
+            pid = nativeStartNativeProcess(mSocket.getFileDescriptor(), uid, cgroupUid, gid,
+                    startSeq, packageName, niceName, targetSdkVersion, /*startChildZygote=*/false,
                     runtimeFlags, seInfo, isTopApp, instructionSet, appDataDir);
             if (pid == -1) {
                 throw new RuntimeException("Failed to fork a native process");

@@ -2674,7 +2674,8 @@ public final class ProcessList extends ProcessListInternal
             final boolean useDeliQueue = mPlatformCompat.getUseDeliQueue(app.info);
             if (hostingRecord.usesWebviewZygote()) {
                 startResult = startWebView(entryPoint,
-                        app.processName, uid, uid, gids, runtimeFlags, mountExternal,
+                        app.processName, uid, app.getCgroupUid(), uid, gids,
+                        runtimeFlags, mountExternal,
                         app.info.targetSdkVersion, seInfo, requiredAbi, instructionSet,
                         app.info.dataDir, null, app.info.packageName,
                         app.getDisabledCompatChanges(), app.getEnabledCompatChanges(),
@@ -2700,7 +2701,8 @@ public final class ProcessList extends ProcessListInternal
 
                 // We can't isolate app data and storage data as parent zygote already did that.
                 startResult = appZygote.startProcess(entryPoint,
-                        app.processName, uid, gids, runtimeFlags, mountExternal,
+                        app.processName, uid, app.getCgroupUid(), gids,
+                        runtimeFlags, mountExternal,
                         app.info.targetSdkVersion, seInfo, requiredAbi, instructionSet,
                         app.info.dataDir, app.info.packageName, isTopApp,
                         app.getDisabledCompatChanges(), app.getEnabledCompatChanges(),

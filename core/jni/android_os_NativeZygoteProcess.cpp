@@ -137,10 +137,10 @@ bool waitUntilNativeZygoteReady() {
 namespace android {
 
 static jint android_os_NativeZygoteProcess_startNativeProcess(
-        JNIEnv* env, jclass /* classObj */, jobject sockFd, jint uid, jint gid, jlong startSeq,
-        jstring packageName, jstring niceName, jint targetSdkVersion, jboolean startChildZygote,
-        jint runtimeFlags, jstring seInfo, jboolean isTopApp, jstring instructionSet,
-        jstring appDataDir) {
+        JNIEnv* env, jclass /* classObj */, jobject sockFd, jint uid, jint cgroupUid, jint gid,
+        jlong startSeq, jstring packageName, jstring niceName, jint targetSdkVersion,
+        jboolean startChildZygote, jint runtimeFlags, jstring seInfo, jboolean isTopApp,
+        jstring instructionSet, jstring appDataDir) {
     int fd = jniGetFDFromFileDescriptor(env, sockFd);
     if (fd < 0) {
         jniThrowRuntimeException(env, "Failed to get a valid file descriptor");
@@ -162,7 +162,7 @@ static jint android_os_NativeZygoteProcess_startNativeProcess(
     auto spawnAndroidNativeCmd =
             CreateSpawnAndroidNativeDirect(builder, packageNamePtr, startSeq, targetSdkVersion,
                                            static_cast<unsigned>(runtimeFlags), is_top_app,
-                                           instructionSetPtr, appDataDirPtr);
+                                           instructionSetPtr, appDataDirPtr, cgroupUid);
     bool is_child_zygote = startChildZygote == JNI_TRUE;
     CreateSpawnParcel(builder, env, uid, gid, niceNamePtr, is_child_zygote, seInfoPtr,
                       /**subspecies_data=*/nullptr, SpawnPayload_SpawnAndroidNative,
@@ -280,7 +280,7 @@ static void android_os_NativeZygoteProcess_prewarmNativeZygote(JNIEnv* env, jcla
 static const JNINativeMethod method_table[] = {
         /* name, signature, funcPtr */
         {"nativeStartNativeProcess",
-         "(Ljava/io/FileDescriptor;IIJLjava/lang/String;Ljava/lang/String;IZILjava/lang/String;"
+         "(Ljava/io/FileDescriptor;IIIJLjava/lang/String;Ljava/lang/String;IZILjava/lang/String;"
          "ZLjava/lang/String;Ljava/lang/String;)I",
          (void*)android_os_NativeZygoteProcess_startNativeProcess},
         {"nativeStartNativeChildZygote",

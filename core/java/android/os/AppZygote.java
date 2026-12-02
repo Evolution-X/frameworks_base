@@ -130,6 +130,7 @@ public class AppZygote {
      *                     point.
      * @param niceName A more readable name to use for the process.
      * @param uid The user-id under which the process will run.
+     * @param cgroupUid The user-id used for the process group, if it's created by the zygote.
      * @param gids Additional group-ids associated with the process.
      * @param runtimeFlags Additional flags.
      * @param targetSdkVersion The target SDK version for the app.
@@ -151,7 +152,7 @@ public class AppZygote {
      */
     public final Process.ProcessStartResult startProcess(@NonNull final String processClass,
             final String niceName,
-            int uid, @Nullable int[] gids,
+            int uid, int cgroupUid, @Nullable int[] gids,
             int runtimeFlags, int mountExternal,
             int targetSdkVersion,
             @Nullable String seInfo,
@@ -200,7 +201,7 @@ public class AppZygote {
         final IZygoteProcess fallbackZygote =
                 mIsNativeService ? Process.NATIVE_ZYGOTE_PROCESS : Process.ZYGOTE_PROCESS;
         return fallbackZygote.start(
-                processClass, niceName, uid, uid, uid, gids, runtimeFlags, mountExternal,
+                processClass, niceName, uid, cgroupUid, uid, gids, runtimeFlags, mountExternal,
                 targetSdkVersion, seInfo, abi, instructionSet,
                 appDataDir, null, packageName,
                 /*zygotePolicyFlags=*/ ZYGOTE_POLICY_FLAG_EMPTY, isTopApp,

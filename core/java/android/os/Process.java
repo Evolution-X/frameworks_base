@@ -847,7 +847,8 @@ public class Process {
     @Hide
     public static ProcessStartResult startWebView(@NonNull final String processClass,
                                                   @Nullable final String niceName,
-                                                  int uid, int gid, @Nullable int[] gids,
+                                                  int uid, int cgroupUid, int gid,
+                                                  @Nullable int[] gids,
                                                   int runtimeFlags,
                                                   int mountExternal,
                                                   int targetSdkVersion,
@@ -869,7 +870,7 @@ public class Process {
                     processClass,
                     niceName,
                     uid,
-                    uid, // cgroupUid
+                    cgroupUid,
                     gid,
                     gids,
                     runtimeFlags,
