@@ -183,7 +183,12 @@ fun OneUiQuickSettingsPanel(
             OneUiSoundModeButton(OneUiSliderHeight)
         }
         if (showMedia) {
-            OneUiMediaCard(mediaViewModelFactory, mediaBehavior, interactive = interactive)
+            OneUiMediaCard(
+                mediaViewModelFactory,
+                mediaBehavior,
+                interactive = interactive,
+                empty = { OneUiIdleMedia() },
+            )
         } else {
             OneUiIdleMedia()
         }
