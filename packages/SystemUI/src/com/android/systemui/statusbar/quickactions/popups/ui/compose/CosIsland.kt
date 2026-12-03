@@ -107,12 +107,12 @@ internal fun CosIslandShell(
 ) {
     val density = LocalDensity.current
     val holePx = with(density) { hole.toPx() }
-    val (_, heightScale) = rememberDynamicIslandSizeScale()
+    val (widthScale, heightScale) = rememberDynamicIslandSizeScale()
     val heightPx = with(density) { CosIsland.height(hole, heightScale, tall).toPx() }
     val currentHeightPx by rememberUpdatedState(heightPx)
     val extraPx = with(density) { CosIsland.ExtraWidth.toPx() }
     val switchPx = with(density) { CosIsland.SwitchWidth.toPx() }
-    val maxWidthPx = with(density) { CosIsland.MaxWidth.roundToPx() }
+    val maxWidthPx = with(density) { (CosIsland.MaxWidth * widthScale).roundToPx() }
     val blurPx = with(density) { CosIsland.ContentBlur.toPx() }
 
     val width = remember { Animatable(0f) }
