@@ -508,6 +508,7 @@ constructor(
 
         clock.addOnLayoutChangeListener(clockPivotListener)
         clock.setOnClickListener { if (!switchWithChip(false)) launchClockActivity() }
+        date.setOnClickListener { if (!switchWithChip(false)) launchCalendarActivity() }
         colorOSNotificationSettings.setOnClickListener { launchNotificationSettings() }
 
         dumpManager.registerDumpable(this)
@@ -529,6 +530,7 @@ constructor(
 
     override fun onViewDetached() {
         clock.setOnClickListener(null)
+        date.setOnClickListener(null)
         colorOSNotificationSettings.setOnClickListener(null)
         clock.removeOnLayoutChangeListener(clockPivotListener)
         privacyIconsController.chipVisibilityListener = null
@@ -603,6 +605,14 @@ constructor(
             activityStarter.postStartActivityDismissingKeyguard(nextAlarmIntent)
         } else {
             activityStarter.postStartActivityDismissingKeyguard(DEFAULT_CLOCK_INTENT, 0 /*delay */)
+        }
+    }
+
+    private fun launchCalendarActivity() {
+        val intent =
+            Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR)
+        if (intent.resolveActivity(context.packageManager) != null) {
+            activityStarter.postStartActivityDismissingKeyguard(intent, 0 /* delay */)
         }
     }
 
@@ -708,11 +718,9 @@ constructor(
         val wasShown = dualShadeChips.shown
         dualShadeChips.update(shown, progress)
         if (shown == wasShown) return
-        // The date and the status icons have no tap of their own in the slim header, so they
-        // take the chip's tap while the chips are shown. The clock and the battery keep theirs on
-        // the chip of the side that is shown, see switchWithChip.
-        date.setOnClickListener(if (shown) View.OnClickListener { switchWithChip(false) } else null)
-        date.isClickable = shown
+        // The status icons have no tap of their own in the slim header, so they take the chip's
+        // tap while the chips are shown. The clock, the date and the battery keep theirs on the
+        // chip of the side that is shown, see switchWithChip.
         if (!largeScreenActive) {
             systemIconsHoverContainer.setOnClickListener(
                 if (shown) View.OnClickListener { switchWithChip(true) } else null
