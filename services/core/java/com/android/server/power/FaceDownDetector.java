@@ -24,6 +24,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.database.ContentObserver;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -32,7 +33,9 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.os.UserHandle;
 import android.provider.DeviceConfig;
+import android.provider.Settings;
 import android.util.Slog;
 
 import com.android.internal.annotations.VisibleForTesting;
@@ -79,6 +82,15 @@ public class FaceDownDetector implements SensorEventListener {
     private boolean mIsEnabled;
     // Defaults to true, we only want to disable if this is specifically requested.
     private boolean mEnabledOverride = true;
+
+    private final ContentObserver mSettingObserver =
+            new ContentObserver(new Handler(Looper.getMainLooper())) {
+                @Override
+                public void onChange(boolean selfChange) {
+                    readValuesFromDeviceConfig();
+                    updateActiveState();
+                }
+            };
 
     private int mSensorMaxLatencyMicros;
 
@@ -185,6 +197,9 @@ public class FaceDownDetector implements SensorEventListener {
         DeviceConfig.addOnPropertiesChangedListener(NAMESPACE_ATTENTION_MANAGER_SERVICE,
                 ActivityThread.currentApplication().getMainExecutor(),
                 (properties) -> onDeviceConfigChange(properties.getKeyset()));
+        context.getContentResolver().registerContentObserver(
+                Settings.System.getUriFor(Settings.System.FACE_DOWN_DETECTION),
+                /* notifyForDescendants= */ false, mSettingObserver, UserHandle.USER_ALL);
         updateActiveState();
     }
 
@@ -343,8 +358,11 @@ public class FaceDownDetector implements SensorEventListener {
     }
 
     private boolean isEnabled() {
-        return mEnabledOverride && DeviceConfig.getBoolean(NAMESPACE_ATTENTION_MANAGER_SERVICE,
-                KEY_FEATURE_ENABLED, DEFAULT_FEATURE_ENABLED) && mContext.getResources().getBoolean(
+        // GMS Phenotype keeps pushing KEY_FEATURE_ENABLED back to true, so the user's choice
+        // comes from Settings.System.FACE_DOWN_DETECTION instead of the DeviceConfig flag.
+        return mEnabledOverride && Settings.System.getIntForUser(mContext.getContentResolver(),
+                Settings.System.FACE_DOWN_DETECTION, DEFAULT_FEATURE_ENABLED ? 1 : 0,
+                UserHandle.USER_CURRENT) != 0 && mContext.getResources().getBoolean(
                 com.android.internal.R.bool.config_flipToScreenOffEnabled);
     }
 
