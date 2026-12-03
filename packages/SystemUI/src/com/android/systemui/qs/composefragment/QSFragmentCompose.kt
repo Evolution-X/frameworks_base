@@ -144,6 +144,7 @@ import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.lifecycle.setSnapshotBinding
 import com.android.systemui.log.table.TableLogBuffer
 import com.android.systemui.media.controls.domain.pipeline.MediaDataManager
+import com.android.systemui.media.controls.shared.model.MediaData
 import com.android.systemui.media.controls.ui.view.MediaHost
 import com.android.systemui.media.dialog.MediaOutputDialogManager
 import com.android.systemui.media.remedia.shared.flag.MediaControlsInComposeFlag
@@ -294,11 +295,15 @@ constructor(
     /** Media sessions for the ColorOS-style QS media card. */
     private val colorOSMediaSessions = ColorOSMediaSessions()
 
-    /** The session the Remix Media tile draws while the media controls are not in compose. */
+    /**
+     * The session the Remix Media tile and the media cards of the styled panels draw while the
+     * media controls are not in compose.
+     */
     private val legacyMediaSource =
         LegacyMediaSource(
             current = { colorOSMediaSessions.current },
             open = { intent -> activityStarter.postStartActivityDismissingKeyguard(intent) },
+            outputSwitcher = { mediaData -> showMediaOutput(mediaData) },
         )
 
     /**
@@ -1153,27 +1158,31 @@ constructor(
             data = data,
             artFill = colorOSArtFill,
             onOpen = { intent -> activityStarter.postStartActivityDismissingKeyguard(intent) },
-            onOutputSwitcher = { mediaData ->
-                // Same as the stock player: the app's own output intent when it has one, the
-                // system output switcher otherwise.
-                val deviceIntent = mediaData.device?.intent
-                if (deviceIntent != null) {
-                    if (deviceIntent.isActivity) {
-                        activityStarter.postStartActivityDismissingKeyguard(deviceIntent)
-                    }
-                } else {
-                    mediaOutputDialogManager.createAndShow(
-                        mediaData.packageName,
-                        /* aboveStatusBar= */ true,
-                        /* view= */ null,
-                        UserHandle.getUserHandleForUid(mediaData.appUid),
-                        mediaData.token,
-                        /* useSystemColors= */ false,
-                    )
-                }
-            },
+            onOutputSwitcher = ::showMediaOutput,
             modifier = mediaModifier,
         )
+    }
+
+    /**
+     * Same as the stock player: the app's own output intent when it has one, the system output
+     * switcher otherwise.
+     */
+    private fun showMediaOutput(mediaData: MediaData) {
+        val deviceIntent = mediaData.device?.intent
+        if (deviceIntent != null) {
+            if (deviceIntent.isActivity) {
+                activityStarter.postStartActivityDismissingKeyguard(deviceIntent)
+            }
+        } else {
+            mediaOutputDialogManager.createAndShow(
+                mediaData.packageName,
+                /* aboveStatusBar= */ true,
+                /* view= */ null,
+                UserHandle.getUserHandleForUid(mediaData.appUid),
+                mediaData.token,
+                /* useSystemColors= */ false,
+            )
+        }
     }
 
     /** The panel style whose header stays on screen as QS collapses, or null for the others. */

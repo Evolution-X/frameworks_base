@@ -52,7 +52,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,7 +62,6 @@ import com.android.systemui.common.shared.model.Icon as CommonIcon
 import com.android.systemui.cos.LocalCosSeekColor
 import com.android.systemui.cos.cosSeekGlow
 import com.android.systemui.cos.rememberCosMediaColor
-import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.media.remedia.ui.compose.MediaUiBehavior
 import com.android.systemui.media.remedia.ui.viewmodel.MediaCardViewModel
 import com.android.systemui.media.remedia.ui.viewmodel.MediaNavigationViewModel
@@ -87,15 +85,8 @@ fun OneUiMediaCard(
     empty: @Composable () -> Unit = {},
 ) {
     CompositionLocalProvider(LocalMediaCardInteractive provides interactive) {
-        val context = LocalContext.current
-        val viewModel =
-            rememberViewModel("OneUiMediaCard") {
-                viewModelFactory.create(
-                    context = context,
-                    carouselVisibility = behavior.carouselVisibility,
-                )
-            }
-        val cards = viewModel.cards
+        val mediaCards = rememberStyledMediaCards(viewModelFactory, behavior, "OneUiMediaCard")
+        val cards = mediaCards.cards
         // The media host can count a session the cards leave out, so the panel may ask for the
         // card while it has none to show: draw [empty] in its place then.
         if (cards.isEmpty()) {
@@ -105,7 +96,7 @@ fun OneUiMediaCard(
         val pagerState = rememberPagerState(pageCount = { cards.size })
         LaunchedEffect(pagerState, cards.size) {
             snapshotFlow { pagerState.settledPage }
-                .collect { if (it < cards.size) viewModel.onCardSelected(it) }
+                .collect { if (it < cards.size) mediaCards.onCardSelected(it) }
         }
         HorizontalPager(state = pagerState, pageSpacing = PageGap, modifier = modifier) { page ->
             val card = cards[page]
