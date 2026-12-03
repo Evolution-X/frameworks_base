@@ -401,63 +401,8 @@ private fun rememberColorOSFixedTiles(
 }
 
 /**
- * The quick settings of the collapsed shade in the ColorOS style: the three top modules of the
- * panel, laid out as the panel lays them out, so the collapsed shade shows the top of the panel
- * and not the stock tiles. They cascade in with the shade as it is pulled, and their glass, a
- * window blur that takes no fade of its own, follows [glassAlpha].
- */
-@Composable
-internal fun ContentScope.ColorOSQuickQuickSettings(
-    tiles: List<TileViewModel>,
-    infiniteGridLayout: InfiniteGridLayout,
-    brightnessViewModel: BrightnessSliderViewModel,
-    audioVolumeInteractor: AudioVolumeInteractor,
-    showMedia: Boolean,
-    media: @Composable (Modifier) -> Unit,
-    mediaHost: @Composable (Modifier) -> Unit,
-    listening: () -> Boolean,
-    glassAlpha: () -> Float,
-    expansion: () -> Float,
-    onOpenDevices: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val (fixed, pillTile) = rememberColorOSFixedTiles(tiles)
-    // The fixed tiles are not part of a grid, so make them listen ourselves.
-    TileListener(fixed + listOfNotNull(pillTile), listening)
-    val reveal: () -> Float = { colorOSExpansionReveal(expansion()) }
-    val glassBlur = rememberColorOSGlassBlur(glassAlpha)
-    val glass = colorOSGlass(blurred = glassBlur != null)
-    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        // The panel's four equal columns; the collapsed shade has the room for full size tiles.
-        val columnSize = (maxWidth - ColorOSGap * 3) / 4
-        CompositionLocalProvider(
-            LocalColorOSTileSize provides columnSize,
-            LocalColorOSGlassBlur provides glassBlur,
-        ) {
-            ColorOSTopModules(
-                fixed = fixed,
-                pillTile = pillTile,
-                infiniteGridLayout = infiniteGridLayout,
-                brightnessViewModel = brightnessViewModel,
-                audioVolumeInteractor = audioVolumeInteractor,
-                showMedia = showMedia,
-                media = media,
-                mediaHost = mediaHost,
-                listening = listening,
-                reveal = reveal,
-                glass = glass,
-                tileSize = columnSize,
-                columnSize = columnSize,
-                onOpenDevices = onOpenDevices,
-            )
-        }
-    }
-}
-
-/**
  * The three top modules of the ColorOS panel: the Wi-Fi and Bluetooth tiles, the media card with
- * the tall sliders, and My Devices with the ringer switch. The expanded panel and the collapsed
- * shade lay them out the same.
+ * the tall sliders, and My Devices with the ringer switch.
  */
 @Composable
 internal fun ContentScope.ColorOSTopModules(

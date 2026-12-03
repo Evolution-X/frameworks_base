@@ -44,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.constraintlayout.motion.widget.MotionLayout
+import androidx.constraintlayout.widget.ConstraintSet
 import androidx.core.view.doOnLayout
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.app.animation.Interpolators
@@ -324,6 +325,9 @@ constructor(
     private val chipVisibilityListener: ChipVisibilityListener =
         object : ChipVisibilityListener {
             override fun onChipVisibilityRefreshed(visible: Boolean) {
+                // The ColorOS header keeps the privacy chip in the date row and the status icons
+                // in the carrier row under the clock, so both are shown together.
+                if (colorOSStyle) return
                 // If the privacy chip is visible, we hide the status icons and battery remaining
                 // icon, only in QQS.
                 val update =
@@ -690,24 +694,49 @@ constructor(
                 header.paddingEnd,
             )
 
-        if (cutout != null) {
-            val topCutout = cutout.boundingRectTop
-            if (topCutout.isEmpty || hasCornerCutout) {
-                changes += combinedShadeHeadersConstraintManager.emptyCutoutConstraints()
-            } else {
-                changes +=
+        val centerCutoutOffset =
+            cutout
+                ?.boundingRectTop
+                ?.takeUnless { it.isEmpty || hasCornerCutout }
+                ?.let { (view.width - view.paddingLeft - view.paddingRight - it.width()) / 2 }
+        changes +=
+            when {
+                colorOSStyle -> colorOSCutoutConstraints(view.isLayoutRtl, centerCutoutOffset)
+                centerCutoutOffset == null ->
+                    combinedShadeHeadersConstraintManager.emptyCutoutConstraints()
+                else ->
                     combinedShadeHeadersConstraintManager.centerCutoutConstraints(
                         view.isLayoutRtl,
-                        (view.width - view.paddingLeft - view.paddingRight - topCutout.width()) / 2,
+                        centerCutoutOffset,
                     )
             }
-        } else {
-            changes += combinedShadeHeadersConstraintManager.emptyCutoutConstraints()
-        }
 
         view.setPadding(view.paddingLeft, sbInsets.top, view.paddingRight, view.paddingBottom)
         view.updateAllConstraints(changes)
         updateBatteryMode()
+    }
+
+    /**
+     * Cutout changes for the ColorOS header. AOSP's ones lay out a single top row, tying the status
+     * icons to the end of the date, which pulled the icons of the ColorOS carrier row towards the
+     * middle and squeezed the date away. The ColorOS header lays out its own rows, so only keep
+     * the date in the top row clear of a center cutout.
+     */
+    private fun colorOSCutoutConstraints(rtl: Boolean, offsetFromEdge: Int?): ConstraintsChanges {
+        if (offsetFromEdge == null) return ConstraintsChanges()
+        val centerStart = if (!rtl) R.id.center_left else R.id.center_right
+        val centerEnd = if (!rtl) R.id.center_right else R.id.center_left
+        val center =
+            combinedShadeHeadersConstraintManager.centerCutoutConstraints(rtl, offsetFromEdge)
+        return ConstraintsChanges(
+            qqsConstraintsChanges = {
+                setGuidelineBegin(centerStart, offsetFromEdge)
+                setGuidelineEnd(centerEnd, offsetFromEdge)
+                connect(R.id.date, ConstraintSet.END, centerStart, ConstraintSet.START)
+                constrainedWidth(R.id.date, true)
+            },
+            qsConstraintsChanges = center.qsConstraintsChanges,
+        )
     }
 
     /**
