@@ -327,6 +327,7 @@ constructor(
         val longerDuration = recordDetailsParametersViewModel.longerDuration
         val hevc = recordDetailsParametersViewModel.hevc
         val keepScreenAwake = recordDetailsParametersViewModel.keepScreenAwake
+        val delay = recordDetailsParametersViewModel.recordingDelay
         when (target) {
             is ScreenCaptureTarget.Fullscreen -> {
                 val shouldShowTaps = recordDetailsParametersViewModel.shouldShowTaps
@@ -341,7 +342,8 @@ constructor(
                         longerDuration = longerDuration,
                         hevc = hevc,
                         keepScreenAwake = keepScreenAwake,
-                    )
+                    ),
+                    delay = delay,
                 )
             }
             is ScreenCaptureTarget.App -> {
@@ -382,7 +384,8 @@ constructor(
                         longerDuration = longerDuration,
                         hevc = hevc,
                         keepScreenAwake = keepScreenAwake,
-                    )
+                    ),
+                    delay = delay,
                 )
             }
             else -> error("Unsupported target=$target")

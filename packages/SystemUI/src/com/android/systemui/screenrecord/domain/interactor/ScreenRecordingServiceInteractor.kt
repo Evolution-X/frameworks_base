@@ -28,7 +28,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
-private val defaultRecordingRelay: Duration = 3.seconds
+internal val defaultRecordingRelay: Duration = 3.seconds
 
 @SysUISingleton
 class ScreenRecordingServiceInteractor

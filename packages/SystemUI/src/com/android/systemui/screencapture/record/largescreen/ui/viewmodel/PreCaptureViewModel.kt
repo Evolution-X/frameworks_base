@@ -380,7 +380,8 @@ constructor(
                 longerDuration = toolbarViewModel.recordParametersViewModel.longerDuration,
                 hevc = toolbarViewModel.recordParametersViewModel.hevc,
                 keepScreenAwake = toolbarViewModel.recordParametersViewModel.keepScreenAwake,
-            )
+            ),
+            delay = toolbarViewModel.recordParametersViewModel.recordingDelay,
         )
         hideUi()
         closeUi()

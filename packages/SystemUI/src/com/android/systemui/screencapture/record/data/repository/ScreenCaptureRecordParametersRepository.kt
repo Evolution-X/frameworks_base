@@ -135,6 +135,14 @@ constructor(
             Prefs.putInt(userContext, PREF_KEEP_AWAKE, if (value) 1 else 0)
         }
 
+    private val skipTimeState = mutableStateOf(Prefs.getInt(userContext, PREF_SKIP, 0) == 1)
+    var skipTime: Boolean
+        get() = skipTimeState.value
+        set(value) {
+            skipTimeState.value = value
+            Prefs.putInt(userContext, PREF_SKIP, if (value) 1 else 0)
+        }
+
     private fun loadAudioSource(): ScreenRecordingAudioSource {
         val useAudio = Prefs.getInt(userContext, PREF_AUDIO, -1)
         if (useAudio == -1) return defaultAudioSource
@@ -160,5 +168,6 @@ constructor(
         private const val PREF_AUDIO_SOURCE = "screenrecord_audio_source"
         private const val PREF_HEVC = "screenrecord_use_hevc"
         private const val PREF_KEEP_AWAKE = "screenrecord_keep_screen_awake"
+        private const val PREF_SKIP = "screenrecord_skip_timer"
     }
 }

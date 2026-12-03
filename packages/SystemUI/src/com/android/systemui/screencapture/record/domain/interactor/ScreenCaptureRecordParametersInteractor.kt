@@ -113,6 +113,12 @@ constructor(
         }
         get() = repository.keepScreenAwake
 
+    var skipTime: Boolean
+        set(value) {
+            repository.skipTime = value
+        }
+        get() = repository.skipTime
+
     val canChangeAudioSource: StateFlow<Boolean> =
         serviceInteractor.status
             .map { it.canChangeAudioSource() && recordingUiParameters.canChangeAudioSource() }
