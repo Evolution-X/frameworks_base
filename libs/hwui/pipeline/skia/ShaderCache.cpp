@@ -85,7 +85,9 @@ void ShaderCache::initShaderDiskCache(const void* identity, ssize_t size) {
     ATRACE_NAME("initShaderDiskCache");
     std::lock_guard lock(mMutex);
 
-    if (mInitialized) return;
+    // Keep the in-memory cache across reloads, but still load from disk if it
+    // was released (ShaderCacheTestUtils::terminate() drops mBlobCache).
+    if (mInitialized && mBlobCache) return;
 
     // Emulators can switch between different renders either as part of config
     // or snapshot migration. Also, program binaries may not work well on some
