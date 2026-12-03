@@ -5,12 +5,6 @@
 
 package com.android.systemui.statusbar.quickactions.popups.ui.compose
 
-import androidx.compose.foundation.ScrollState
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
@@ -34,13 +28,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -120,12 +114,10 @@ internal fun IslandCardStack(
     val scroll = rememberScrollState()
     // Every open starts at the top card, whatever an earlier open was scrolled to.
     LaunchedEffect(isVisible) { if (isVisible) scroll.scrollTo(0) }
-    val glass = islandGlassCards()
     Column(
         modifier =
             Modifier.width(cardWidth)
                 .heightIn(max = maxHeight)
-                .then(if (glass) Modifier else Modifier.fadeScrolledEdge(scroll))
                 .verticalScroll(scroll)
     ) {
         rendered.forEachIndexed { index, id ->
@@ -271,30 +263,6 @@ private fun StackedCard(
     }
 }
 
-/**
- * Fades the bottom edge out while more cards are below it, instead of cutting a card off. Glass
- * cards skip this: their blur is drawn by the window and would stay behind the faded content.
- */
-private fun Modifier.fadeScrolledEdge(scroll: ScrollState): Modifier =
-    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-        .drawWithContent {
-            drawContent()
-            if (scroll.value < scroll.maxValue) {
-                val fade = StackFadeEdge.toPx().coerceAtMost(size.height / 2f)
-                drawRect(
-                    brush =
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            1f to Color.Black,
-                            startY = size.height - fade,
-                            endY = size.height,
-                        ),
-                    blendMode = BlendMode.DstOut,
-                )
-            }
-        }
-
-private val StackFadeEdge = 48.dp
 private val StackSideMargin = 16.dp
 private val StackMaxWidth = 420.dp
 private val StackGap = 8.dp
