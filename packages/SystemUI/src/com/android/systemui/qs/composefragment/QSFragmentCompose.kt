@@ -73,7 +73,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.approachLayout
@@ -815,11 +814,11 @@ constructor(
     }
 
     /**
-     * Bows the panel with a running dual shade switch, as the notification rows bow with it
-     * (Lunaris' preparePanelSwipeCanvas): the content is drawn in thin bands across the panel,
-     * each shifted sideways by its depth on screen, so the lower part trails the switch more. The
-     * ColorOS panel bows its rows itself, see colorOSSwitchArc, since its glass cannot be drawn in
-     * bands.
+     * Moves the panel with a running dual shade switch as the notification rows bow with it
+     * (Lunaris' panel row offset): the panel trails the switch by the depth of its middle on
+     * screen, in one piece. Drawing it in thin bands, each shifted by its own depth, cut the
+     * tiles, sliders and text in between apart mid-switch. The ColorOS panel bows its rows
+     * itself, see colorOSSwitchArc.
      */
     @Composable
     private fun Modifier.switchArc(): Modifier {
@@ -833,16 +832,10 @@ constructor(
                     return@drawWithContent
                 }
                 val rootHeight = rootView.height.coerceAtLeast(1).toFloat()
-                val band = size.height / SwitchArcBands
-                for (i in 0 until SwitchArcBands) {
-                    val top = band * i
-                    val depth = (topInWindow + top + band / 2f) / rootHeight
-                    val shift =
-                        LunarisQsMotion.panelRowOffset(progress, switchArcFromQs, depth, size.width)
-                    clipRect(-size.width, top, size.width * 2f, top + band) {
-                        translate(left = shift) { this@drawWithContent.drawContent() }
-                    }
-                }
+                val depth = (topInWindow + size.height / 2f) / rootHeight
+                val shift =
+                    LunarisQsMotion.panelRowOffset(progress, switchArcFromQs, depth, size.width)
+                translate(left = shift) { this@drawWithContent.drawContent() }
             }
     }
 
@@ -1972,9 +1965,6 @@ private class ExpansionTransition(currentProgress: Float) :
 }
 
 private const val EDIT_MODE_TIME_MILLIS = 500
-
-/** How many bands the panel is drawn in while it bows with a dual shade switch. */
-private const val SwitchArcBands = 48
 
 /**
  * Performs different touch handling based on the state of the ComposeView:
