@@ -65,7 +65,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -82,7 +81,6 @@ import com.android.compose.ui.graphics.painter.rememberDrawablePainter
 import com.android.systemui.animation.Expandable
 import com.android.systemui.common.shared.model.Icon as CommonIcon
 import com.android.systemui.common.ui.compose.Icon
-import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.media.remedia.shared.model.MediaCardActionButtonLayout
 import com.android.systemui.media.remedia.shared.model.MediaSessionState
 import com.android.systemui.media.remedia.ui.compose.MediaUiBehavior
@@ -227,20 +225,13 @@ private fun MyUiMediaCardContent(
     behavior: MediaUiBehavior,
     modifier: Modifier,
 ) {
-    val context = LocalContext.current
-    val viewModel =
-        rememberViewModel("MyUiMediaCard") {
-            viewModelFactory.create(
-                context = context,
-                carouselVisibility = behavior.carouselVisibility,
-            )
-        }
-    val cards = viewModel.cards
+    val mediaCards = rememberStyledMediaCards(viewModelFactory, behavior, "MyUiMediaCard")
+    val cards = mediaCards.cards
     if (cards.isEmpty()) return
     val pagerState = rememberPagerState(pageCount = { cards.size })
     LaunchedEffect(pagerState, cards.size) {
         snapshotFlow { pagerState.settledPage }
-            .collect { if (it < cards.size) viewModel.onCardSelected(it) }
+            .collect { if (it < cards.size) mediaCards.onCardSelected(it) }
     }
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val height = maxOf(maxWidth / 4, MyUiMinHeight)
