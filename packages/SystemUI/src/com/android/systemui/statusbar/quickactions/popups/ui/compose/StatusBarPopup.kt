@@ -187,13 +187,11 @@ fun StatusBarPopup(
                         }
                     val y =
                         if (popupTopPx != null) {
-                            // A ColorOS card opens fully below the camera, so its surface and
-                            // tint are one piece. The others run up behind it and push their
-                            // content down by the camera clearance instead. Over the cutout the
-                            // card opens from the top of the capsule.
+                            // A card opens fully below the camera, so nothing of it sits behind
+                            // the lens. Over the cutout it opens from the top of the capsule.
                             (popupTopPx - edgePaddingPx)
                                 .let {
-                                    if (cos && !cardLayout.coverCutout) {
+                                    if (!cardLayout.coverCutout) {
                                         it.coerceAtLeast(cameraBottomPx ?: 0)
                                     } else {
                                         it
