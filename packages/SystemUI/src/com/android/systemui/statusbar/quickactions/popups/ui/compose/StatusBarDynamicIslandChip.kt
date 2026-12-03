@@ -196,9 +196,15 @@ fun StatusBarDynamicIslandChip(
         cutoutSpec.embeddedGapWidth.takeIf {
             !isMediaChip && !isStartAnchored && cutoutSpec.cutoutCenterX != null
         }
+    // The ColorOS capsule skips the utility chip, so it draws the start text (such as the
+    // charger's rating) itself, by the icon on the near side of the lens.
+    val cosStartText =
+        viewModel.startText?.takeIf {
+            cos && viewModel.popupContent.isUtilityStatusContent() && it.isNotBlank()
+        }
 
     CameraSplitRow(
-        leadingCount = viewModel.icons.size,
+        leadingCount = viewModel.icons.size + if (cosStartText != null) 1 else 0,
         cameraGap = cameraGap,
         modifier =
             modifier
@@ -308,6 +314,22 @@ fun StatusBarDynamicIslandChip(
                     tint =
                         if (isArtworkLike || !chipIcon.tint) Color.Unspecified
                         else chipContentColor,
+                )
+            }
+        }
+
+        cosStartText?.let { text ->
+            UprightContent {
+                Text(
+                    text = text,
+                    style =
+                        MaterialTheme.typography.labelLarge.copy(
+                            fontSize = CosIsland.TextSize,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                    color = viewModel.contentTint ?: CosIsland.TextColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
