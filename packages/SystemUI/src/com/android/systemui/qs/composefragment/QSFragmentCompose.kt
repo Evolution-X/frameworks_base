@@ -194,6 +194,7 @@ import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalNothingQsStyl
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalNothingSliderContent
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalQsPanelStyle
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalRemixQsStyle
+import com.android.systemui.qs.shared.style.LocalGlassBlurAlpha
 import com.android.systemui.qs.shared.style.liquidGlassOn
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.NothingSliderKind
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberNothingLayout
@@ -577,7 +578,7 @@ constructor(
             scene(QuickSettings, alwaysCompose = true) {
                 LaunchedEffect(Unit) { viewModel.onQSOpen() }
                 Element(QuickSettings.rootElementKey, Modifier) {
-                    ColorOSOverscroll { QuickSettingsElement() }
+                    ColorOSOverscroll { PanelGlassFade { QuickSettingsElement() } }
                 }
             }
 
@@ -585,7 +586,9 @@ constructor(
                 LaunchedEffect(Unit) { viewModel.onQQSOpen() }
                 // Cannot pass the element modifier in because the top element has a `testTag`
                 // and this would overwrite it.
-                Element(QuickQuickSettings.rootElementKey, Modifier) { QuickQuickSettingsElement() }
+                Element(QuickQuickSettings.rootElementKey, Modifier) {
+                    PanelGlassFade { QuickQuickSettingsElement() }
+                }
             }
 
             scene(SceneKeys.EditMode) {
@@ -1226,6 +1229,30 @@ constructor(
                 }
             }
         }
+    }
+
+    /**
+     * Fades the glass of the tiles in [content] out like the ColorOS glass while an activity opens
+     * from the shade, and hides it whenever the panel is. The MyUI, Harmony and One UI panels draw
+     * their tile backgrounds as blur regions of the window, which SurfaceFlinger draws and which do
+     * not follow the alpha of the content. The shade is closed in a single step when the launch
+     * ends, so without this the backgrounds stayed over the app for a few frames and flickered.
+     */
+    @Composable
+    private fun PanelGlassFade(content: @Composable () -> Unit) {
+        val launchProgress by shadeAnimationInteractor.launchProgress.collectAsStateWithLifecycle()
+        val outer = LocalGlassBlurAlpha.current
+        val alpha =
+            remember(outer) {
+                {
+                    if (viewModel.isQsVisibleAndAnyShadeExpanded) {
+                        outer() * viewModel.viewAlpha * colorOSLaunchGlassFade(launchProgress)
+                    } else {
+                        0f
+                    }
+                }
+            }
+        CompositionLocalProvider(LocalGlassBlurAlpha provides alpha, content = content)
     }
 
     /**
