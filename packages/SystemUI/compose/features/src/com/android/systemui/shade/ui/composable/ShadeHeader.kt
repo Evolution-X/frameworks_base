@@ -265,7 +265,12 @@ fun ContentScope.CollapsedShadeHeader(
                     textColor = textColor,
                     modifier =
                         Modifier.element(ShadeHeader.Elements.CollapsedContentStart)
-                            .weight(1f, fill = false),
+                            .weight(1f, fill = false)
+                            .clickable(
+                                interactionSource = null,
+                                indication = null,
+                                onClick = viewModel::onDateClicked,
+                            ),
                 )
             }
         },
@@ -521,7 +526,13 @@ fun ContentScope.ExpandedShadeHeader(
                     longerDateText = viewModel.clockViewModel.dateTexts.longerDateText,
                     shorterDateText = viewModel.clockViewModel.dateTexts.shorterDateText,
                     textColor = textColor,
-                    modifier = Modifier.sysuiResTag("expanded_shade_header_day_date"),
+                    modifier =
+                        Modifier.sysuiResTag("expanded_shade_header_day_date")
+                            .clickable(
+                                interactionSource = null,
+                                indication = null,
+                                onClick = viewModel::onDateClicked,
+                            ),
                 )
                 ShadeHighlightChip(isClickable = false) {
                     val paddingEnd = with(LocalDensity.current) { 3.sp.toDp() }

@@ -86,6 +86,14 @@ constructor(
         }
     }
 
+    fun launchCalendarActivity() {
+        val intent =
+            Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR)
+        if (intent.resolveActivity(context.packageManager) != null) {
+            activityStarter.postStartActivityDismissingKeyguard(intent, 0)
+        }
+    }
+
     /** The current formatters that can turn a current time into texts to be used on the UI. */
     private val formatters: StateFlow<ClockFormatters> =
         combine(onTimeFormatChange, showSeconds, currentTimeZone) { _, showSeconds, timeZone ->

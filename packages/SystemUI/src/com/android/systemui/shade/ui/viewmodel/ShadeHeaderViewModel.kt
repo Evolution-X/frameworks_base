@@ -227,6 +227,11 @@ constructor(
         clockInteractor.launchClockActivity()
     }
 
+    /** Notifies that the date was clicked. */
+    fun onDateClicked() {
+        clockInteractor.launchCalendarActivity()
+    }
+
     /** Notifies that the Notifications chip was clicked. Only called in Dual Shade. */
     fun onNotificationsChipClicked() {
         val loggingReason = "ShadeHeaderViewModel.onNotificationsChipClicked"
