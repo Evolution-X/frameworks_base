@@ -117,6 +117,18 @@ class StyledVolumePanelLook(private val style: VolumePanelStyle) : VolumePanelLo
         return false
     }
 
+    override fun bindAppVolumeButton(button: ImageButton): Boolean {
+        if (isColumn) {
+            button.setBackgroundResource(R.drawable.volume_panel_expandable_button_background)
+            button.imageTintList =
+                ColorStateList.valueOf(
+                    button.context.getColor(R.color.volume_panel_expandable_icon_on_inactive)
+                )
+        }
+        // The card looks tint it in their layouts, like their settings button.
+        return true
+    }
+
     override fun settingsIntent(): Intent? =
         if (cardLayout != null) Intent(Settings.ACTION_SOUND_SETTINGS) else null
 
@@ -324,7 +336,10 @@ class StyledVolumePanelLook(private val style: VolumePanelStyle) : VolumePanelLo
     private fun View.applyCosChrome(isExpanded: Boolean) {
         findViewById<View>(R.id.volume_dialog_top_section_container)?.visibility =
             if (isExpanded) View.VISIBLE else View.GONE
-        for (id in intArrayOf(R.id.odi_captions_icon, R.id.volume_dialog_settings)) {
+        // The buttons of the expanded panel, which the collapsed bar leaves out.
+        val buttons =
+            intArrayOf(R.id.odi_captions_icon, R.id.app_volume_icon, R.id.volume_dialog_settings)
+        for (id in buttons) {
             findViewById<View>(id)?.apply {
                 alpha = if (isExpanded) 1f else 0f
                 isEnabled = isExpanded
