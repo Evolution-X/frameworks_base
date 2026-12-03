@@ -7298,6 +7298,16 @@ public final class Settings {
         public static final String SMART_5G = "smart_5g";
 
         /**
+         * Whether to turn off the screen when the device is flipped face down.
+         * The DeviceConfig flag attention_manager_service/enable_flip_to_screen_off is pushed by
+         * GMS, so the user's choice lives here instead.
+         * Default: 1
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String FACE_DOWN_DETECTION = "face_down_detection";
+
+        /**
          * @hide
          */
         @android.annotation.Hide
