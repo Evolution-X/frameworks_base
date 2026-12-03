@@ -23,6 +23,7 @@ import com.android.app.displaylib.PerDisplayRepository
 import com.android.internal.statusbar.StatusBarIcon
 import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent
 import com.android.systemui.lifecycle.HydratedActivatable
+import com.android.systemui.statusbar.phone.ui.StatusBarIconController
 import com.android.systemui.statusbar.systemstatusicons.SystemStatusIconsInCompose
 import com.android.systemui.statusbar.systemstatusicons.airplane.ui.viewmodel.AirplaneModeIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.alarm.ui.viewmodel.NextAlarmIconViewModel
@@ -45,9 +46,12 @@ import com.android.systemui.statusbar.systemstatusicons.tty.ui.viewmodel.TtyIcon
 import com.android.systemui.statusbar.systemstatusicons.vpn.ui.viewmodel.VpnIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.wifi.ui.viewmodel.WifiIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.zenmode.ui.viewmodel.ZenModeIconViewModel
+import com.android.systemui.tuner.TunerService
+import com.android.systemui.utils.coroutines.flow.conflatedCallbackFlow
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.map
 
 /**
@@ -79,6 +83,7 @@ constructor(
     @Assisted private val systemStatusIconBlocklistInteractor: SystemStatusIconBlocklistInteractor,
     private val orderedIconSlotNamesInteractor: OrderedIconSlotNamesInteractor,
     private val externalSystemStatusIconInteractor: ExternalSystemStatusIconInteractor,
+    private val tunerService: TunerService,
     airplaneModeIconViewModel: AirplaneModeIconViewModel,
     bluetoothIconViewModel: BluetoothIconViewModel,
     connectedDisplayIconViewModel: ConnectedDisplayIconViewModel,
@@ -112,21 +117,22 @@ constructor(
     override val iconViewModels: List<SystemStatusIconViewModel> by derivedStateOf {
         buildList(capacity = externalIcons.size + unOrderedIconViewModels.size) {
             for (icon in externalIcons) {
-                if (icon.visible) add(icon)
+                if (icon.visible && icon.slotName !in hiddenSlots) add(icon)
             }
 
             for (viewModel in unOrderedIconViewModels) {
                 if (
                     viewModel.visible &&
                         viewModel.slotName !in slotNames &&
-                        viewModel.slotName !in blockedSlots
+                        viewModel.slotName !in blockedSlots &&
+                        viewModel.slotName !in hiddenSlots
                 ) {
                     add(viewModel)
                 }
             }
 
             for (slotName in slotNames) {
-                if (slotName in blockedSlots) {
+                if (slotName in blockedSlots || slotName in hiddenSlots) {
                     continue
                 }
 
@@ -171,6 +177,18 @@ constructor(
         systemStatusIconBlocklistInteractor.blockedIconSlots.hydratedStateOf(
             initialValue = emptySet()
         )
+
+    /** Slots the user hid through [StatusBarIconController.ICON_HIDE_LIST]. */
+    private val hiddenSlots by
+        conflatedCallbackFlow<Set<String>> {
+                val tunable =
+                    TunerService.Tunable { _, hideList ->
+                        trySend(StatusBarIconController.getIconHideList(context, hideList))
+                    }
+                tunerService.addTunable(tunable, StatusBarIconController.ICON_HIDE_LIST)
+                awaitClose { tunerService.removeTunable(tunable) }
+            }
+            .hydratedStateOf(initialValue = emptySet())
 
     private val externalIcons by
         externalSystemStatusIconInteractor.icons
