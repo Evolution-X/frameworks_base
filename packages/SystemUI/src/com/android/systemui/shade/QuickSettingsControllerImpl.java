@@ -1680,9 +1680,36 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
         return (int) totalHeight;
     }
 
+    /**
+     * How much taller than the slim header the collapsed header of the combined shade is: the
+     * large clock of the ColorOS panel, which the notifications start under. The large screen
+     * header and the split shade have no such header.
+     */
+    private int getCombinedShadeHeaderExtra() {
+        if (mSplitShadeEnabled || mUseLargeScreenShadeHeader) {
+            return 0;
+        }
+        return isColorOsPanel() ? mColorOsHeaderExtra : 0;
+    }
+
+    /**
+     * The lowest the notifications are clipped at while they scroll: the bottom of the header. In
+     * the ColorOS panel the header is taller than the slim one by its large clock, in the dual
+     * shade and in the combined shade, which the notifications would otherwise scroll over.
+     */
+    private float getHeaderClipFloor() {
+        float headerHeight = mQuickQsHeaderHeight;
+        if (mBarState != KEYGUARD) {
+            headerHeight += mDualShade.isActive()
+                    ? getDualShadeHeaderExtra()
+                    : getCombinedShadeHeaderExtra();
+        }
+        return headerHeight * mAmbientState.getExpansionFraction();
+    }
+
     private float getEdgePosition() {
         // TODO: replace StackY with unified calculation
-        return Math.max(mQuickQsHeaderHeight * mAmbientState.getExpansionFraction(),
+        return Math.max(getHeaderClipFloor(),
                 mAmbientState.getStackY()
                         // need to adjust for extra margin introduced by large screen shade header
                         + mAmbientState.getStackTopMargin() * mAmbientState.getExpansionFraction()

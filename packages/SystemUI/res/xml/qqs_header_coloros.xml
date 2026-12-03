@@ -53,16 +53,8 @@
             android:scaleY="@dimen/qqs_coloros_clock_scale"
             />
     </Constraint>
-    <Constraint
-        android:id="@+id/custom_clock">
-        <Layout
-            android:layout_width="wrap_content"
-            android:layout_height="@dimen/large_screen_shade_header_min_height"
-            android:layout_marginTop="@dimen/qqs_coloros_clock_top"
-            app:layout_constraintStart_toStartOf="@id/begin_guide"
-            app:layout_constraintTop_toBottomOf="@id/qqs_header_bottom_guideline"
-            />
-    </Constraint>
+    <!-- The carrier name at the start, up to the icons, which stay at the end on their own so
+         they do not move when the name changes or goes away. -->
     <Constraint
         android:id="@+id/carrier_group">
         <Layout
@@ -75,7 +67,7 @@
             app:layout_constraintStart_toStartOf="@id/begin_guide"
             app:layout_constraintEnd_toStartOf="@id/shade_header_system_icons"
             app:layout_constraintTop_toBottomOf="@id/qqs_header_bottom_guideline"
-            app:layout_constraintHorizontal_chainStyle="spread_inside"
+            app:layout_constraintHorizontal_bias="0"
             />
         <PropertySet
             android:alpha="1"
@@ -84,11 +76,8 @@
     <Constraint
         android:id="@+id/shade_header_system_icons">
         <Layout
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="@dimen/large_screen_shade_header_min_height"
-            app:layout_constrainedWidth="true"
-            app:layout_constraintWidth_default="wrap"
-            app:layout_constraintStart_toEndOf="@id/carrier_group"
             app:layout_constraintEnd_toEndOf="@id/end_guide"
             app:layout_constraintTop_toTopOf="@id/carrier_group"
             app:layout_constraintBottom_toBottomOf="@id/carrier_group"

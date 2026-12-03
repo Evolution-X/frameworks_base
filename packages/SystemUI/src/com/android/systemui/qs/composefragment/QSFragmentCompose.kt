@@ -503,7 +503,8 @@ constructor(
                         from(QuickQuickSettings, QuickSettings) {
                             // The ColorOS layout puts tiles in different places and shapes than QQS,
                             // so morphing each tile across makes them fly over each other. There,
-                            // QQS fades out and the panel fades/slides in.
+                            // the panel fades/slides in, as the ColorOS QQS has no tiles of its
+                            // own.
                             quickQuickSettingsToQuickSettings(
                                 animateTilesExpansion = {
                                     viewModel.animateTilesExpansion &&
@@ -518,7 +519,7 @@ constructor(
                                         (myUiQsStyle && !oneUiQsStyle) ||
                                         nothingSlidersInGrid
                                 },
-                                fadeOutQqsTiles = { colorOSQsStyle || myUiQsStyle },
+                                fadeOutQqsTiles = { myUiQsStyle },
                             )
                         }
                         to(SceneKeys.EditMode) {
@@ -910,7 +911,6 @@ constructor(
 
     @Composable
     private fun ContentScope.QuickQuickSettingsElement(modifier: Modifier = Modifier) {
-        val launchProgress by shadeAnimationInteractor.launchProgress.collectAsStateWithLifecycle()
         val qqsPadding = viewModel.qqsHeaderHeight
         val bottomPadding = viewModel.qqsBottomPadding
         // The ColorOS collapsed header runs below its fixed height with the large clock and the
@@ -1040,7 +1040,10 @@ constructor(
                                 .padding(horizontal = qsHorizontalMargin())
                     ) {
                         // The MyUI and Harmony panels keep their header on screen while QS
-                        // collapses, so the collapsed shade is the top of the panel.
+                        // collapses, so the collapsed shade is the top of the panel. The ColorOS
+                        // one has nothing under its header, in the combined shade as in the dual
+                        // shade: as on ColorOS, its tiles only go in the expanded panel, which
+                        // is the control center of its own.
                         val headerStyle = styledHeaderStyle()
                         if (headerStyle != null) {
                             // As with ColorOS, the notifications side of the dual shade has no
@@ -1048,14 +1051,7 @@ constructor(
                             if (!dualShadeLayout) {
                                 PanelStyleHeader(headerStyle, title = false)
                             }
-                        } else if (LocalColorOSQsStyle.current) {
-                            // The top of the ColorOS panel. The notifications side of the dual
-                            // shade has no quick settings at all, as on ColorOS, where the
-                            // control center is a shade of its own.
-                            if (!dualShadeLayout) {
-                                ColorOSCollapsedQuickSettings(isListening, { launchProgress })
-                            }
-                        } else {
+                        } else if (!LocalColorOSQsStyle.current) {
                             QuickQuickSettingsLayout(
                                 brightness =
                                     if (viewModel.brightnessInGrid) { {} } else BrightnessSlider,
@@ -1095,63 +1091,7 @@ constructor(
         }
     }
 
-    /**
-     * The quick settings of the collapsed shade in the ColorOS style: the top modules of the
-     * panel, with the same media card, and the stock media host hidden under it so the media
-     * animation of the shade still has a place to land.
-     */
-    @Composable
-    private fun ContentScope.ColorOSCollapsedQuickSettings(
-        isListening: () -> Boolean,
-        launchProgress: () -> Float,
-    ) {
-        val containerViewModel = viewModel.containerViewModel
-        ColorOSQuickQuickSettings(
-            tiles = containerViewModel.tileGridViewModel.tileViewModels,
-            infiniteGridLayout = infiniteGridLayout,
-            brightnessViewModel = containerViewModel.brightnessSliderViewModel,
-            audioVolumeInteractor = audioVolumeInteractor,
-            showMedia = viewModel.qqsMediaVisible && colorOSMediaSessions.current != null,
-            media = { mediaModifier -> ColorOSMedia(mediaModifier) },
-            mediaHost = { hostModifier ->
-                if (viewModel.qqsMediaVisible) {
-                    MediaObject(
-                        mediaHost = viewModel.qqsMediaHost,
-                        modifier = hostModifier.graphicsLayer { alpha = 0f },
-                        mediaViewModelFactory = viewModel.mediaViewModelFactory,
-                        mediaPresentationStyle = MediaPresentationStyle.Compressed,
-                        onSwipeToDismiss = viewModel::onMediaSwipeToDismiss,
-                        behavior = viewModel.qqsMediaUiBehavior,
-                        visible = isListening,
-                        location = Media.Location.SHADE,
-                        expansion = { 0f },
-                    )
-                }
-            },
-            listening = isListening,
-            // The same margins as the panel, so the modules line up with its top.
-            modifier = Modifier.padding(horizontal = 23.dp),
-            // The glass fades out with the collapsed shade as the panel takes over.
-            glassAlpha = {
-                if (viewModel.isQsVisibleAndAnyShadeExpanded && !viewModel.isEditing) {
-                    viewModel.viewAlpha *
-                        (1f - viewModel.expansionState.progress) *
-                        colorOSLaunchGlassFade(launchProgress())
-                } else {
-                    0f
-                }
-            },
-            expansion = { viewModel.panelExpansionFraction },
-            onOpenDevices = {
-                activityStarter.postStartActivityDismissingKeyguard(
-                    Intent(Settings.ACTION_BLUETOOTH_SETTINGS),
-                    /* delay= */ 0,
-                )
-            },
-        )
-    }
-
-    /** The ColorOS media card of the playing session, in the panel and the collapsed shade. */
+    /** The ColorOS media card of the playing session, in the panel. */
     @Composable
     private fun ColorOSMedia(mediaModifier: Modifier) {
         val data = colorOSMediaSessions.current ?: return

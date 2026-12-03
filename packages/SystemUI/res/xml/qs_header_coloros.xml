@@ -65,8 +65,9 @@
             />
     </Constraint>
 
-    <!-- The head of a chain with the icons: carrier name at the start, icons at the end.
-         The start margin puts the name where it is in the ColorOS panel, a little before the edit button. -->
+    <!-- The carrier name at the start, up to the icons, which stay at the end on their own so
+         they do not move when the name changes or goes away. The start margin puts the name where
+         it is in the ColorOS panel, a little before the edit button. -->
     <Constraint
         android:id="@+id/carrier_group">
         <Layout
@@ -80,7 +81,7 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintEnd_toStartOf="@id/shade_header_system_icons"
             app:layout_constraintTop_toTopOf="parent"
-            app:layout_constraintHorizontal_chainStyle="spread_inside"
+            app:layout_constraintHorizontal_bias="0"
             />
         <PropertySet
             android:alpha="1"
@@ -90,12 +91,9 @@
     <Constraint
         android:id="@+id/shade_header_system_icons">
         <Layout
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="@dimen/large_screen_shade_header_min_height"
             android:layout_marginEnd="23dp"
-            app:layout_constrainedWidth="true"
-            app:layout_constraintWidth_default="wrap"
-            app:layout_constraintStart_toEndOf="@id/carrier_group"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toTopOf="@id/carrier_group"
             app:layout_constraintBottom_toBottomOf="@id/carrier_group"
