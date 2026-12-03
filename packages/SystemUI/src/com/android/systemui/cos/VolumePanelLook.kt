@@ -43,6 +43,12 @@ interface VolumePanelLook {
 
     fun bindSettingsButton(button: ImageButton): Boolean = false
 
+    /**
+     * Styles the per-app volume button like the look's other buttons. Returns whether the look
+     * colors its icon, so the stock color is left off it.
+     */
+    fun bindAppVolumeButton(button: ImageButton): Boolean = false
+
     fun settingsIntent(): Intent? = null
 
     @Composable fun Slider(slider: SliderHost)

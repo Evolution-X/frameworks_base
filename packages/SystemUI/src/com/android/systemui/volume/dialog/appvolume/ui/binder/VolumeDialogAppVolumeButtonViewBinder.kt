@@ -7,6 +7,7 @@ import com.android.systemui.res.R
 import com.android.systemui.volume.Events
 import com.android.systemui.volume.dialog.appvolume.ui.viewmodel.VolumeDialogAppVolumeButtonViewModel
 import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
+import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogExpansionInteractor
 import com.android.systemui.volume.dialog.ui.binder.ViewBinder
 import com.android.systemui.volume.dialog.ui.viewmodel.VolumeDialogViewModel
 import javax.inject.Inject
@@ -20,6 +21,7 @@ class VolumeDialogAppVolumeButtonViewBinder
 constructor(
     private val viewModel: VolumeDialogAppVolumeButtonViewModel,
     private val dialogViewModel: VolumeDialogViewModel,
+    private val expansionInteractor: VolumeDialogExpansionInteractor,
 ) : ViewBinder {
     override fun CoroutineScope.bind(view: View) {
         val appVolumeButton = view.requireViewById<android.widget.ImageButton>(R.id.app_volume_icon)
@@ -39,12 +41,15 @@ constructor(
             }
             .launchInTraced("VDAVBVB#isVisible", this)
 
-        // Set color filter to match captions button disabled state (theme-aware)
-        appVolumeButton.setColorFilter(
-            appVolumeButton.context.getColor(
-                com.android.internal.R.color.materialColorOnSurface
+        // Set color filter to match captions button disabled state (theme-aware), unless the
+        // volume panel look colors the button like its own buttons.
+        if (expansionInteractor.look?.bindAppVolumeButton(appVolumeButton) != true) {
+            appVolumeButton.setColorFilter(
+                appVolumeButton.context.getColor(
+                    com.android.internal.R.color.materialColorOnSurface
+                )
             )
-        )
+        }
 
         appVolumeButton.setOnClickListener {
             viewModel.onButtonClicked()
