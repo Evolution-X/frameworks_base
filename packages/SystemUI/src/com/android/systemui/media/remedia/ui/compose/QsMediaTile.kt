@@ -79,10 +79,15 @@ import kotlinx.coroutines.withContext
 private const val SEGMENTS = 14
 
 /**
- * Where the Media tile gets its session while the media controls are not in compose. The compose
- * media pipeline does not run then, so the tile reads the legacy one, like the ColorOS card does.
+ * Where the Media tile and the media cards of the styled panels get their session while the media
+ * controls are not in compose. The compose media pipeline does not run then, so they read the
+ * legacy one, like the ColorOS card does.
  */
-class LegacyMediaSource(val current: () -> MediaData?, val open: (PendingIntent) -> Unit)
+class LegacyMediaSource(
+    val current: () -> MediaData?,
+    val open: (PendingIntent) -> Unit,
+    val outputSwitcher: (MediaData) -> Unit = {},
+)
 
 val LocalLegacyMediaSource = staticCompositionLocalOf<LegacyMediaSource?> { null }
 
