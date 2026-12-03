@@ -214,9 +214,9 @@ fun StatusBarDynamicIslandChip(
                             )
                             .widthIn(
                                 min =
-                                    if (viewModel.isCallChip()) CosIsland.CallMinWidth
-                                    else CosIsland.MinWidth,
-                                max = CosIsland.MaxWidth,
+                                    (if (viewModel.isCallChip()) CosIsland.CallMinWidth
+                                    else CosIsland.MinWidth) * widthScale,
+                                max = CosIsland.MaxWidth * widthScale,
                             )
                             // The tint is inside the capsule, not a box over its rounded ends.
                             .background(cosArtTint, RoundedCornerShape(50))
