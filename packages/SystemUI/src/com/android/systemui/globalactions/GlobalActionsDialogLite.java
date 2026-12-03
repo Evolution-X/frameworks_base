@@ -16,6 +16,7 @@
 
 package com.android.systemui.globalactions;
 
+import android.widget.ListAdapter;
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 import static android.view.WindowManager.LayoutParams.TYPE_STATUS_BAR_SUB_PANEL;
@@ -3337,20 +3338,29 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             return popup;
         }
 
+        private Dialog createSubDialog(ListAdapter adapter) {
+            Window parentWindow = mCurrentDialog != null ? mCurrentDialog.getWindow() : null;
+            Drawable parentBackground = mGlobalActionsLayout != null
+                    ? mGlobalActionsLayout.getListView().getBackground() : null;
+            return GlobalActionsPowerDialog.create(mContext, adapter, parentWindow,
+                    parentBackground);
+        }
+
         public void showPowerOptionsMenu() {
-            mPowerOptionsDialog = GlobalActionsPowerDialog.create(mContext, mPowerOptionsAdapter,
-                    mBlurUtils);
+            dismissPowerOptions();
+            mPowerOptionsDialog = createSubDialog(mPowerOptionsAdapter);
             mPowerOptionsDialog.show();
         }
 
         public void showRestartOptionsMenu() {
-            mRestartOptionsDialog = GlobalActionsPowerDialog.create(mContext,
-                    mRestartOptionsAdapter, mBlurUtils);
+            dismissRestartOptions();
+            mRestartOptionsDialog = createSubDialog(mRestartOptionsAdapter);
             mRestartOptionsDialog.show();
         }
 
         public void showUsersMenu() {
-            mUsersDialog = GlobalActionsPowerDialog.create(mContext, mUsersAdapter, mBlurUtils);
+            dismissUsers();
+            mUsersDialog = createSubDialog(mUsersAdapter);
             mUsersDialog.show();
         }
 
@@ -3645,7 +3655,8 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
 
                 // Override the dialog dismiss so that we can animate in-window before dismissing
                 // the dialog.
-                mCurrentDialog.setDismissOverride(() ->
+                mCurrentDialog.setDismissOverride(() -> {
+                        dismissSubDialogs();
                         startAnimation(mCurrentDialog, false /* isEnter */,
                                 () -> setBlurRadius(mBlurRadius),
                                 () -> {
@@ -3657,9 +3668,8 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                                     // Hide then dismiss to instantly dismiss.
                                     hide();
                                     dismiss();
-                                }, progress -> setBlurRadius((int) (mBlurRadius * (1 - progress)))
-                        )
-                );
+                                }, progress -> setBlurRadius((int) (mBlurRadius * (1 - progress))));
+                });
             }
         }
 
@@ -3782,11 +3792,15 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         }
 
         private void onDismiss() {
+            dismissSubDialogs();
+            mTopUiController.setRequestTopUi(false, TAG);
+        }
+
+        private void dismissSubDialogs() {
             dismissOverflow();
             dismissPowerOptions();
             dismissRestartOptions();
             dismissUsers();
-            mTopUiController.setRequestTopUi(false, TAG);
         }
 
         private void dismissOverflow() {
