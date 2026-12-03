@@ -50,9 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.android.systemui.axdynamicbar.model.LyricLine
 import com.android.systemui.statusbar.quickactions.media.shared.model.MediaControlChipModel
-import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.POPUP_COLOR_MODE_SOLID_BLACK
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.PopupSurface
-import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberPopupColorMode
 import kotlinx.coroutines.delay
 
 private val PopupShape = RoundedCornerShape(34.dp)
@@ -74,7 +72,7 @@ fun LyricsCard(
 
     PopupSurface(
         shape = PopupShape,
-        colorMode = if (useRedesignedMedia) POPUP_COLOR_MODE_SOLID_BLACK else rememberPopupColorMode(),
+        forceDark = useRedesignedMedia,
         modifier = modifier.widthIn(min = 320.dp, max = 400.dp).height(200.dp),
     ) {
         if (lyricLines.isNotEmpty()) {
