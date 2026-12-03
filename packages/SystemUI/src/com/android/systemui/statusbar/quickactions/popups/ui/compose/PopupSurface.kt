@@ -27,8 +27,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -133,71 +133,38 @@ fun PopupSurface(
         if (cardPadding > 0.dp) {
             { Box(Modifier.padding(cardPadding)) { content() } }
         } else content
-    if (islandGlassCards() && colorMode != POPUP_COLOR_MODE_SOLID_BLACK) {
-        // ColorOS glass: frosted blur of what is behind, a dark tint and the glass rim, like the
-        // ColorOS 17 live cards. It follows the island's ColorOS style, not liquid glass. Content
-        // is white in light and dark themes, so the tint must keep it readable over a light app
-        // too. The blur background blurs harder under a darker tint.
-        val heavy = colorMode == POPUP_COLOR_MODE_BLUR
-        Box(
-            modifier =
-                modifier
-                    .plainBlurBehind(
-                        shape,
-                        // Dark enough for white text over a white app (about 5.7:1); tune with
-                        // debug.lg.island_blur (dp) and debug.lg.island_surface.
-                        tint =
-                            if (heavy) LiquidGlassTune.color("island_blur_surface", HeavyGlassTint)
-                            else LiquidGlassTune.color("island_surface", GlassTint),
-                        radius =
-                            if (heavy) PopupBlurRadius
-                            else LiquidGlassTune.f("island_blur", 14f).dp,
-                    )
-                    .liquidGlassRim(shape)
-                    .clip(shape)
-        ) {
-            CompositionLocalProvider(LocalContentColor provides Color.White) { body() }
-        }
+    if (colorMode == POPUP_COLOR_MODE_SOLID_BLACK) {
+        Surface(
+            color = Color.Black,
+            contentColor = Color.White,
+            shape = shape,
+            shadowElevation = shadowElevation,
+            modifier = modifier,
+        ) { body() }
         return
     }
-    if (forceDark && colorMode != POPUP_COLOR_MODE_SOLID_BLACK) {
-        // Content drawn white in both themes (Lunaris' redesigned media card): keep the blur but
-        // always tint it dark, as Lunaris' RedesignedMediaPopupBackground does, so the white text
-        // stays readable over a light theme and a light app.
-        Box(modifier = modifier.plainBlurBehind(shape, tint = DarkPopupTint).clip(shape)) {
-            CompositionLocalProvider(LocalContentColor provides Color.White) { body() }
-        }
-        return
-    }
-    when (colorMode) {
-        POPUP_COLOR_MODE_BLUR -> {
-            Box(modifier = modifier.plainBlurBehind(shape).clip(shape)) {
-                CompositionLocalProvider(
-                    LocalContentColor provides MaterialTheme.colorScheme.onSurface
-                ) {
-                    body()
-                }
-            }
-        }
-        POPUP_COLOR_MODE_SOLID_BLACK -> {
-            Surface(
-                color = Color.Black,
-                contentColor = Color.White,
-                shape = shape,
-                shadowElevation = shadowElevation,
-                modifier = modifier,
-            ) { body() }
-        }
-        else -> {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                shape = shape,
-                // The island window clips the shadow into ghost edges.
-                shadowElevation = 0.dp,
-                modifier = modifier,
-            ) { body() }
-        }
+    // ColorOS glass: frosted blur of what is behind, a dark tint and the glass rim, like the
+    // ColorOS 17 live cards. Content is white in light and dark themes, so the tint must keep
+    // it readable over a light app too. The blur background blurs harder under a darker tint.
+    val heavy = colorMode == POPUP_COLOR_MODE_BLUR
+    Box(
+        modifier =
+            modifier
+                .plainBlurBehind(
+                    shape,
+                    // Dark enough for white text over a white app (about 5.7:1); tune with
+                    // debug.lg.island_blur (dp) and debug.lg.island_surface.
+                    tint =
+                        if (heavy) LiquidGlassTune.color("island_blur_surface", HeavyGlassTint)
+                        else LiquidGlassTune.color("island_surface", GlassTint),
+                    radius =
+                        if (heavy) PopupBlurRadius
+                        else LiquidGlassTune.f("island_blur", 14f).dp,
+                )
+                .liquidGlassRim(shape)
+                .clip(shape)
+    ) {
+        CompositionLocalProvider(LocalContentColor provides Color.White) { body() }
     }
 }
 
@@ -207,9 +174,6 @@ private fun atLeastAlpha(color: Int, alpha: Int): Int =
     if ((color ushr 24) >= alpha) color else (color and 0x00FFFFFF) or (alpha shl 24)
 
 private const val GlassTint = 0x99000000.toInt()
-// Lunaris' redesigned media tint (0x0E0E10) at the island glass alpha that keeps white text
-// readable over a white app.
-private const val DarkPopupTint = 0x990E0E10.toInt()
 private const val HeavyGlassTint = 0xB3000000.toInt()
 private val PopupBlurRadius = 34.dp
 private val GlassNoBlurFill = Color(0xE62C2C2E)
