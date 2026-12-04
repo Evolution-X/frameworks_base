@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.SnapshotStateMap
@@ -142,6 +144,14 @@ internal class SceneTransitionLayoutImpl(
     lookaheadScope: LookaheadScope? = null,
     defaultEffectFactory: OverscrollFactory,
 ) {
+
+    /** Transition states ordered from the root layout to this layout. */
+    internal val nestedTransitionStates: List<List<TransitionState>> by derivedStateOf {
+        buildList {
+            ancestors.fastForEach { add(it.layoutImpl.state.transitionStates) }
+            add(state.transitionStates)
+        }
+    }
 
     /**
      * The [LookaheadScope] of this layout, that can be used to compute offsets relative to the
