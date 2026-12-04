@@ -43,11 +43,11 @@ public final class OverlayAnimationHelper {
     public float errorAlpha = 0f;
 
     public enum PreviewMode { NONE, DYNAMIC, GEOMETRY }
-    public PreviewMode previewMode = PreviewMode.NONE;
+    private PreviewMode mPreviewMode = PreviewMode.NONE;
     public int previewProgress = 0;
 
-    public boolean isDynamicPreviewActive() { return previewMode == PreviewMode.DYNAMIC; }
-    public boolean isGeometryPreviewActive() { return previewMode == PreviewMode.GEOMETRY; }
+    public boolean isDynamicPreviewActive() { return mPreviewMode == PreviewMode.DYNAMIC; }
+    public boolean isGeometryPreviewActive() { return mPreviewMode == PreviewMode.GEOMETRY; }
 
     private static final int MAX_ANIM_MS = 800;
     private static final float INTENSITY_POP = 1.5f;
@@ -59,6 +59,7 @@ public final class OverlayAnimationHelper {
     private static final long GEOMETRY_HOLD_MS = 3000L;
 
     private final View mHost;
+    private final Runnable mOnPreviewModeChanged;
 
     private ValueAnimator mFinishAnim;
     private ValueAnimator mPulseAnim;
@@ -67,8 +68,15 @@ public final class OverlayAnimationHelper {
     private Runnable mPreviewDebounce;
     private Runnable mGeometryHideTask;
 
-    public OverlayAnimationHelper(View host) {
+    public OverlayAnimationHelper(View host, Runnable onPreviewModeChanged) {
         mHost = host;
+        mOnPreviewModeChanged = onPreviewModeChanged;
+    }
+
+    private void setPreviewMode(PreviewMode mode) {
+        if (mPreviewMode == mode) return;
+        mPreviewMode = mode;
+        mOnPreviewModeChanged.run();
     }
 
     public void startFinish(String style, int holdMs, int exitMs,
@@ -214,7 +222,7 @@ public final class OverlayAnimationHelper {
     private void runDynamicPreview(String finishStyle, int holdMs,
                                    int exitMs, boolean pulse) {
         cancelDynamicPreview();
-        previewMode = PreviewMode.DYNAMIC;
+        setPreviewMode(PreviewMode.DYNAMIC);
         previewProgress = 0;
 
         mPreviewAnim = animateInt(0, 100, 800,
@@ -224,7 +232,7 @@ public final class OverlayAnimationHelper {
                     previewProgress = 100;
                     startFinish(finishStyle, holdMs, exitMs, pulse, () ->
                             mHost.postDelayed(() -> {
-                                previewMode     = PreviewMode.NONE;
+                                setPreviewMode(PreviewMode.NONE);
                                 previewProgress = 0;
                                 mHost.invalidate();
                             }, 200));
@@ -235,18 +243,18 @@ public final class OverlayAnimationHelper {
         mHost.removeCallbacks(mPreviewDebounce);
         mPreviewDebounce = null;
         cancel(mPreviewAnim); mPreviewAnim = null;
-        previewMode = PreviewMode.NONE;
+        setPreviewMode(PreviewMode.NONE);
         previewProgress = 0;
     }
 
     public void showGeometryPreview(boolean autoHide) {
         mHost.removeCallbacks(mGeometryHideTask);
         mGeometryHideTask = null;
-        previewMode = PreviewMode.GEOMETRY;
+        setPreviewMode(PreviewMode.GEOMETRY);
         mHost.invalidate();
         if (autoHide) {
             mGeometryHideTask = () -> {
-                previewMode = PreviewMode.NONE;
+                setPreviewMode(PreviewMode.NONE);
                 mGeometryHideTask = null;
                 mHost.invalidate();
             };
@@ -257,8 +265,8 @@ public final class OverlayAnimationHelper {
     public void cancelGeometryPreview() {
         mHost.removeCallbacks(mGeometryHideTask);
         mGeometryHideTask = null;
-        if (previewMode == PreviewMode.GEOMETRY) {
-            previewMode = PreviewMode.NONE;
+        if (mPreviewMode == PreviewMode.GEOMETRY) {
+            setPreviewMode(PreviewMode.NONE);
             mHost.invalidate();
         }
     }

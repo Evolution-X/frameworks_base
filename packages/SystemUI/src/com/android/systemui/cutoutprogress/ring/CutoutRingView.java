@@ -27,6 +27,8 @@ import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Point;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.SweepGradient;
@@ -43,6 +45,7 @@ import android.view.animation.LinearInterpolator;
 import com.android.systemui.cutoutprogress.CutoutProgressSettings;
 
 import java.util.Objects;
+import java.util.function.Consumer;
 
 public final class CutoutRingView extends View {
 
@@ -63,6 +66,12 @@ public final class CutoutRingView extends View {
     };
 
     private final float mDp;
+    private final Consumer<Rect> mOnOverlayBoundsChanged;
+    private final Point mDisplaySize = new Point();
+    private final Rect mOverlayBounds = new Rect();
+    private final Rect mTempOverlayBounds = new Rect();
+    private final int[] mWindowLocation = new int[2];
+    private boolean mChargingRingOnScreen;
 
     private final Path mCutoutPath = new Path();
     private final Path mScaledPath = new Path();
@@ -169,10 +178,11 @@ public final class CutoutRingView extends View {
     private boolean sCfgMusicClockwise = true;
     private int sCfgMusicColor = 0xFF9C27B0;
 
-    public CutoutRingView(Context ctx) {
+    public CutoutRingView(Context ctx, Consumer<Rect> onOverlayBoundsChanged) {
         super(ctx);
         mDp = ctx.getResources().getDisplayMetrics().density;
-        mAnim = new OverlayAnimationHelper(this);
+        mOnOverlayBoundsChanged = onOverlayBoundsChanged;
+        mAnim = new OverlayAnimationHelper(this, this::updateOverlayBounds);
         mRenderer = new CircleRingRenderer();
         mBadge = new CountBadgePainter(mDp);
         initPaints();
@@ -357,6 +367,7 @@ public final class CutoutRingView extends View {
 
         if (!charging) {
             stopChargingAnimations();
+            updateOverlayBounds();
             invalidate();
             return;
         }
@@ -370,6 +381,7 @@ public final class CutoutRingView extends View {
         if (mChargingPulseEnabled && sCfgChargingPulse && !mChargingPulseLoop) {
             startChargingPulse();
         }
+        updateOverlayBounds();
         invalidate();
     }
 
@@ -468,16 +480,11 @@ public final class CutoutRingView extends View {
         return state != Display.STATE_OFF && !Display.isDozeState(state);
     }
 
-    /** Invalidates only the ring's area instead of the whole full-screen overlay. */
+    /** The pulse shares its window with download content, which takes precedence. */
     private void invalidateRing() {
-        if (!mHasCutout) {
+        if (mChargingRingOnScreen && !mAnim.isErrorAnimating) {
             invalidate();
-            return;
         }
-        computeArcBounds();
-        final int pad = (int) Math.ceil(sCfgStrokeDp * mDp) + 2;
-        invalidate((int) mArcBounds.left - pad, (int) mArcBounds.top - pad,
-                (int) Math.ceil(mArcBounds.right) + pad, (int) Math.ceil(mArcBounds.bottom) + pad);
     }
 
     @Override
@@ -593,6 +600,7 @@ public final class CutoutRingView extends View {
             cancelPendingFinish();
         }
 
+        updateOverlayBounds();
         invalidate();
     }
 
@@ -610,10 +618,25 @@ public final class CutoutRingView extends View {
 
     @Override
     public WindowInsets onApplyWindowInsets(WindowInsets insets) {
+        updateCutoutGeometry();
+        return super.onApplyWindowInsets(insets);
+    }
+
+    @Override
+    protected void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        updateCutoutGeometry();
+    }
+
+    private void updateCutoutGeometry() {
+        Display display = getDisplay();
+        if (display == null) return;
+        display.getRealSize(mDisplaySize);
         mCutoutPath.reset();
         mHasCutout = false;
 
-        DisplayCutout cutout = insets.getDisplayCutout();
+        // Window-relative insets can omit the cutout after the window shrinks.
+        DisplayCutout cutout = display.getCutout();
         if (cutout != null) {
             Path native31 = null;
             try { native31 = cutout.getCutoutPath(); } catch (NoSuchMethodError ignored) {}
@@ -632,7 +655,7 @@ public final class CutoutRingView extends View {
         }
 
         if (!mHasCutout) {
-            float cx = getResources().getDisplayMetrics().widthPixels / 2f;
+            float cx = mDisplaySize.x / 2f;
             float radius = 15f * mDp;
             mCutoutPath.addCircle(cx, radius * 2f, radius, Path.Direction.CW);
             mHasCutout = true;
@@ -643,7 +666,6 @@ public final class CutoutRingView extends View {
 
         recalcScaledPath();
         invalidate();
-        return super.onApplyWindowInsets(insets);
     }
 
     private void recalcScaledPath() {
@@ -652,6 +674,37 @@ public final class CutoutRingView extends View {
                 mPathBounds.centerX(), mPathBounds.centerY());
         mScaledPath.reset();
         mCutoutPath.transform(mScaleMatrix, mScaledPath);
+        updateOverlayBounds();
+    }
+
+    private boolean canBoundChargingWindow() {
+        return mIsCharging && sCfgChargingRing && mProgress == 0 && mPendingFinish == null
+                && !mAnim.isFinishAnimating && !mAnim.isGeometryPreviewActive()
+                && !mAnim.isDynamicPreviewActive();
+    }
+
+    private void updateOverlayBounds() {
+        mChargingRingOnScreen = false;
+        mTempOverlayBounds.setEmpty();
+        if (mHasCutout && canBoundChargingWindow()) {
+            computeArcBounds();
+            // The error stroke is the widest stroke that can draw in this window.
+            final float padding = 0.75f * sCfgStrokeDp * mDp + 2f;
+            mTempOverlayBounds.set((int) Math.floor(mArcBounds.left - padding),
+                    (int) Math.floor(mArcBounds.top - padding),
+                    (int) Math.ceil(mArcBounds.right + padding),
+                    (int) Math.ceil(mArcBounds.bottom + padding));
+            mChargingRingOnScreen =
+                    mTempOverlayBounds.intersect(0, 0, mDisplaySize.x, mDisplaySize.y);
+            if (!mChargingRingOnScreen) {
+                // Keep a valid window when the configured offset puts the ring offscreen.
+                mTempOverlayBounds.set(0, 0, 1, 1);
+            }
+        }
+        if (!mOverlayBounds.equals(mTempOverlayBounds)) {
+            mOverlayBounds.set(mTempOverlayBounds);
+            mOnOverlayBoundsChanged.accept(mOverlayBounds);
+        }
     }
 
     private final Runnable mBurnInHide = this::invalidate;
@@ -660,6 +713,14 @@ public final class CutoutRingView extends View {
     protected void onDraw(Canvas canvas) {
         if (!mHasCutout) return;
 
+        getLocationOnScreen(mWindowLocation);
+        final int saveCount = canvas.save();
+        canvas.translate(-mWindowLocation[0], -mWindowLocation[1]);
+        drawOverlay(canvas);
+        canvas.restoreToCount(saveCount);
+    }
+
+    private void drawOverlay(Canvas canvas) {
         if (mAnim.isErrorAnimating) {
             computeArcBounds();
             mRenderer.updateBounds(mArcBounds);
