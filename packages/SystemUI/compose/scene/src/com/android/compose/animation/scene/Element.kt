@@ -194,12 +194,7 @@ internal fun Modifier.element(
  */
 internal fun getAllNestedTransitionStates(
     layoutImpl: SceneTransitionLayoutImpl
-): List<List<TransitionState>> {
-    return buildList {
-        layoutImpl.ancestors.fastForEach { add(it.layoutImpl.state.transitionStates) }
-        add(layoutImpl.state.transitionStates)
-    }
-}
+): List<List<TransitionState>> = layoutImpl.nestedTransitionStates
 
 private fun Modifier.maybeElevateInContent(
     layoutImpl: SceneTransitionLayoutImpl,
@@ -250,8 +245,7 @@ private fun Modifier.maybeElevateInContent(
 }
 
 /**
- * An element associated to [ElementNode]. Note that this element does not support updates as its
- * arguments should always be the same.
+ * An element associated to [ElementNode]. Its layout and content stay fixed when it is updated.
  */
 internal data class ElementModifier(
     internal val layoutImpl: SceneTransitionLayoutImpl,
@@ -349,6 +343,12 @@ internal class ElementNode(
     ) {
         check(layoutImpl == this.layoutImpl && content == this.content)
         this.currentTransitionStates = currentTransitionStates
+
+        // A new transition changes layout and drawing, while registration follows the element key.
+        if (key == this.key) {
+            this.key = key
+            return
+        }
 
         removeNodeFromContentState()
 
