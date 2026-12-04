@@ -423,6 +423,11 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
         }
     }
 
+    /** Whether the icon uses the colored style assigned when it was bound. */
+    public boolean isUsingColoredIconStyle() {
+        return mNewIconStyle;
+    }
+
     public void setIconStyle(boolean iconStyle) {
         if (mNewIconStyle == iconStyle) return;
         mNewIconStyle = iconStyle;
