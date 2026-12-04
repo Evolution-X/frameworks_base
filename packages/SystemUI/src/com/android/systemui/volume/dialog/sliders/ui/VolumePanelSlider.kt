@@ -13,7 +13,7 @@ import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -446,7 +446,8 @@ fun VolumePanelSlider(
         ) {
             Box(
                 Modifier.align(Alignment.Center)
-                    .offset(x = shift)
+                    // The dialog is RTL when on the left, and offset() would flip our sign.
+                    .absoluteOffset(x = shift)
                     .fillMaxHeight()
                     .width(width * barWidth)
                     .graphicsLayer { scaleX = widen }
