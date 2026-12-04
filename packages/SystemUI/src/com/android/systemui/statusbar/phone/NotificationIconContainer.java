@@ -21,8 +21,6 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.drawable.Icon;
-import android.os.UserHandle;
-import android.provider.Settings;
 import android.util.AttributeSet;
 import android.util.Property;
 import android.view.ContextThemeWrapper;
@@ -791,9 +789,8 @@ public class NotificationIconContainer extends ViewGroup {
                     }
                 }
                 icon.setVisibleState(visibleState, animationsAllowed);
-                boolean newIconStyle = Settings.System.getIntForUser(getContext().getContentResolver(),
-                            Settings.System.STATUSBAR_COLORED_ICONS, 0, UserHandle.USER_CURRENT) == 1;
-                if (icon.getStatusBarIcon().pkg.contains("systemui") || !newIconStyle) {
+                if (icon.getStatusBarIcon().pkg.contains("systemui")
+                        || !icon.isUsingColoredIconStyle()) {
                     if (mOverrideIconColor) {
                         int overrideIconColor = mUseInverseOverrideIconColor
                                 ? mThemedTextColorPrimaryInverse : mThemedTextColorPrimary;
@@ -830,9 +827,8 @@ public class NotificationIconContainer extends ViewGroup {
             super.initFrom(view);
             if (view instanceof StatusBarIconView) {
                 StatusBarIconView icon = (StatusBarIconView) view;
-                boolean newIconStyle = Settings.System.getIntForUser(getContext().getContentResolver(),
-                            Settings.System.STATUSBAR_COLORED_ICONS, 0, UserHandle.USER_CURRENT) == 1;
-                if (icon.getStatusBarIcon().pkg.contains("systemui") || !newIconStyle) {
+                if (icon.getStatusBarIcon().pkg.contains("systemui")
+                        || !icon.isUsingColoredIconStyle()) {
                     iconColor = ((StatusBarIconView) view).getStaticDrawableColor();
                 } else {
                     iconColor = StatusBarIconView.NO_COLOR;
