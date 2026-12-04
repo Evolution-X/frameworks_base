@@ -21,8 +21,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.os.BatteryManager;
 import android.os.Handler;
+import android.view.Gravity;
 import android.view.WindowManager;
 
 import com.android.systemui.CoreStartable;
@@ -43,6 +45,16 @@ public class CutoutProgressController implements CoreStartable {
     private final Context mContext;
     private final NotifPipeline mPipeline;
     private final Handler mMainHandler;
+    private final WindowManager mWindowManager;
+    private final WindowManager.LayoutParams mOverlayParams = new WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WINDOW_TYPE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                    | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                    | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                    | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT);
 
     private final CutoutProgressSettings mSettings;
     private final DownloadStateTracker mTracker;
@@ -102,6 +114,12 @@ public class CutoutProgressController implements CoreStartable {
         mContext = context;
         mPipeline = notifPipeline;
         mMainHandler = mainHandler;
+        mWindowManager = context.getSystemService(WindowManager.class);
+        mOverlayParams.gravity = Gravity.TOP | Gravity.LEFT;
+        mOverlayParams.setFitInsetsTypes(0);
+        mOverlayParams.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        mOverlayParams.setTitle("CutoutProgressOverlay");
         mSettings = new CutoutProgressSettings(
                 context.getContentResolver(), mainHandler);
         mTracker = new DownloadStateTracker();
@@ -109,7 +127,7 @@ public class CutoutProgressController implements CoreStartable {
 
     @Override
     public void start() {
-        mRingView = new CutoutRingView(mContext);
+        mRingView = new CutoutRingView(mContext, this::updateOverlayBounds);
         mRingView.applySettings(mSettings);
         bindTrackerToView();
 
@@ -160,35 +178,27 @@ public class CutoutProgressController implements CoreStartable {
     }
 
     private void attachOverlay() {
-        if (mOverlayAttached) return;
-
-        WindowManager.LayoutParams params = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WINDOW_TYPE,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                PixelFormat.TRANSLUCENT);
-
-        params.layoutInDisplayCutoutMode =
-                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
-        params.setTitle("CutoutProgressOverlay");
-
-        WindowManager wm = mContext.getSystemService(WindowManager.class);
-        if (wm != null) {
-            wm.addView(mRingView, params);
-            mOverlayAttached = true;
-        }
+        if (mOverlayAttached || mWindowManager == null) return;
+        mWindowManager.addView(mRingView, mOverlayParams);
+        mOverlayAttached = true;
     }
 
     private void detachOverlay() {
         if (!mOverlayAttached) return;
-        WindowManager wm = mContext.getSystemService(WindowManager.class);
-        if (wm != null) {
-            wm.removeView(mRingView);
-            mOverlayAttached = false;
+        mOverlayAttached = false;
+        mWindowManager.removeView(mRingView);
+    }
+
+    private void updateOverlayBounds(Rect bounds) {
+        final boolean fullScreen = bounds.isEmpty();
+        mOverlayParams.x = bounds.left;
+        mOverlayParams.y = bounds.top;
+        mOverlayParams.width = fullScreen
+                ? WindowManager.LayoutParams.MATCH_PARENT : bounds.width();
+        mOverlayParams.height = fullScreen
+                ? WindowManager.LayoutParams.MATCH_PARENT : bounds.height();
+        if (mOverlayAttached) {
+            mWindowManager.updateViewLayout(mRingView, mOverlayParams);
         }
     }
 
