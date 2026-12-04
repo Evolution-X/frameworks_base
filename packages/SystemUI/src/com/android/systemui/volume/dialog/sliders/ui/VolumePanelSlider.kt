@@ -367,9 +367,23 @@ fun VolumePanelSlider(
         var nudge by remember { mutableStateOf(false) }
         val lastKeyChange = remember { longArrayOf(0L) }
         val lastTouch = remember { longArrayOf(0L) }
+        // The slim bar is the collapsed panel's volume key feedback. A value change that is not
+        // a touch, like the ringer mode moving the ring slider, must not slim an expanded one.
+        LaunchedEffect(showLabel) {
+            if (showLabel) {
+                slim = false
+                nudge = false
+                lastKeyChange[0] = 0L
+            }
+        }
         LaunchedEffect(sliderStateModel.value) {
             val now = SystemClock.uptimeMillis()
-            if (touching || dragged || now - lastTouch[0] < COS_VOLUME_TOUCH_GRACE_MS) {
+            if (
+                showLabel ||
+                    touching ||
+                    dragged ||
+                    now - lastTouch[0] < COS_VOLUME_TOUCH_GRACE_MS
+            ) {
                 return@LaunchedEffect
             }
             val showing = now - lastKeyChange[0] < COS_VOLUME_SESSION_MS
