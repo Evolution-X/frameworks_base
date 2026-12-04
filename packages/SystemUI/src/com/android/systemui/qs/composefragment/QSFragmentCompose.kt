@@ -520,6 +520,8 @@ constructor(
                                         nothingSlidersInGrid
                                 },
                                 fadeOutQqsTiles = { myUiQsStyle },
+                                // The modules of the ColorOS panel fade in by themselves.
+                                cascadeQsContent = { colorOSQsStyle },
                             )
                         }
                         to(SceneKeys.EditMode) {

@@ -31,6 +31,12 @@ private const val QQS_BRIGHTNESS_FADE_END = 0.3f
 private const val QQS_TILES_FADE_END = 0.3f
 
 /**
+ * End of the progress range in which the quick settings content fades in when its modules cascade
+ * in by themselves (ColorOS style). The cascade of the modules starts at 0.25f of the expansion.
+ */
+private const val QS_CONTENT_CASCADE_FADE_END = 0.3f
+
+/**
  * @param animateTilesExpansion whether the tiles morph from QQS to QS.
  * @param fadeOutBrightnessSlider whether the QQS brightness slider just fades out instead of
  *   morphing into the QS one. Used by the ColorOS style, whose QS panel has its own tall slider,
@@ -39,14 +45,23 @@ private const val QQS_TILES_FADE_END = 0.3f
  * @param fadeOutQqsTiles whether the QQS tiles fade out early where they are instead of fading and
  *   moving to the grid anchor. Used by the ColorOS style, whose panel does not have the grid they
  *   would move to, so they would otherwise fly over the panel while it fades in.
+ * @param cascadeQsContent whether the quick settings content is only faded in under its own
+ *   modules, which fade and move in one after the other. Used by the ColorOS style, whose modules
+ *   have their own reveal, so fading the whole content over the rest of the expansion on top of it
+ *   left them half faded when the cascade was done.
  */
 fun TransitionBuilder.quickQuickSettingsToQuickSettings(
     animateTilesExpansion: () -> Boolean = { true },
     fadeOutBrightnessSlider: () -> Boolean = { false },
     fadeOutQqsTiles: () -> Boolean = { false },
+    cascadeQsContent: () -> Boolean = { false },
 ) {
 
-    fractionRange(start = 0.43f) { fade(Elements.QuickSettingsContent) }
+    if (cascadeQsContent()) {
+        fractionRange(end = QS_CONTENT_CASCADE_FADE_END) { fade(Elements.QuickSettingsContent) }
+    } else {
+        fractionRange(start = 0.43f) { fade(Elements.QuickSettingsContent) }
+    }
 
     fractionRange(start = 0.9f) { fade(Elements.FooterActions) }
 
