@@ -25,7 +25,9 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.RemoteException;
 import android.os.ServiceManager;
 import android.util.Log;
@@ -313,6 +315,7 @@ public class ThemeEngine {
 
     // Theme change listener
 
+    /** Called on the main thread of the listening process. */
     public interface ThemeChangeListener {
         void onThemeChanged(@Nullable String category);
     }
@@ -352,16 +355,11 @@ public class ThemeEngine {
         IThemeEngineManager service = getService();
         if (service == null) return;
 
+        final Handler mainHandler = new Handler(Looper.getMainLooper());
         mServiceCallback = new IThemeEngineCallback.Stub() {
             @Override
             public void onThemeChanged(String category) {
-                for (ThemeChangeListener listener : mListeners) {
-                    try {
-                        listener.onThemeChanged(category);
-                    } catch (Exception e) {
-                        Log.w(TAG, "Error dispatching theme change", e);
-                    }
-                }
+                mainHandler.post(() -> dispatchThemeChanged(category));
             }
         };
 
@@ -369,6 +367,16 @@ public class ThemeEngine {
             service.registerCallback(mServiceCallback);
         } catch (RemoteException e) {
             Log.w(TAG, "Failed to register callback", e);
+        }
+    }
+
+    private void dispatchThemeChanged(@Nullable String category) {
+        for (ThemeChangeListener listener : mListeners) {
+            try {
+                listener.onThemeChanged(category);
+            } catch (Exception e) {
+                Log.w(TAG, "Error dispatching theme change", e);
+            }
         }
     }
 
