@@ -557,8 +557,14 @@ constructor(
         val cutout = insets.displayCutout.also { this.cutout = it }
 
         val sbInsets: Insets = insetsProvider.getStatusBarContentInsetsForCurrentRotation()
-        val cutoutLeft = sbInsets.left
-        val cutoutRight = sbInsets.right
+        // The shade window already insets its content away from the display cutout (see
+        // NotificationInsetsImpl). Translate the status bar content insets into this view's
+        // coordinate space so the cutout inset is not applied twice on the cutout side.
+        val windowInsets = insets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars())
+        val shadeInsetLeft = maxOf(windowInsets.left, cutout?.safeInsetLeft ?: 0)
+        val shadeInsetRight = maxOf(windowInsets.right, cutout?.safeInsetRight ?: 0)
+        val cutoutLeft = (sbInsets.left - shadeInsetLeft).coerceAtLeast(0)
+        val cutoutRight = (sbInsets.right - shadeInsetRight).coerceAtLeast(0)
         val hasCornerCutout: Boolean = insetsProvider.currentRotationHasCornerCutout()
         updateQQSPaddings()
         // Set these guides as the left/right limits for content that lives in the top row, using

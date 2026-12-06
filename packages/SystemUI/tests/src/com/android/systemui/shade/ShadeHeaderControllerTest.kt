@@ -605,8 +605,9 @@ class ShadeHeaderControllerTest : SysuiTestCase() {
         verify(view).setOnApplyWindowInsetsListener(capture(captor))
         val mockConstraintsChanges = createMockConstraintChanges()
 
-        val (insetLeft, insetRight) = 30 to 40
+        val (insetLeft, insetRight) = 177 to 177
         val (paddingStart, paddingEnd) = 10 to 20
+        val cutoutInsetLeft = 126
         whenever(view.paddingStart).thenReturn(paddingStart)
         whenever(view.paddingEnd).thenReturn(paddingEnd)
 
@@ -622,10 +623,16 @@ class ShadeHeaderControllerTest : SysuiTestCase() {
             )
             .thenReturn(mockConstraintsChanges)
 
-        captor.value.onApplyWindowInsets(view, createWindowInsets())
+        val insets = createWindowInsets(safeInsetLeft = cutoutInsetLeft)
+        captor.value.onApplyWindowInsets(view, insets)
 
         verify(combinedShadeHeadersConstraintManager)
-            .edgesGuidelinesConstraints(insetLeft, paddingStart, insetRight, paddingEnd)
+            .edgesGuidelinesConstraints(
+                insetLeft - cutoutInsetLeft,
+                paddingStart,
+                insetRight,
+                paddingEnd,
+            )
 
         verify(mockConstraintsChanges.qqsConstraintsChanges)!!.invoke(any())
         verify(mockConstraintsChanges.qsConstraintsChanges)!!.invoke(any())
@@ -991,12 +998,15 @@ class ShadeHeaderControllerTest : SysuiTestCase() {
         )
     }
 
-    private fun createWindowInsets(topCutout: Rect? = Rect()): WindowInsets {
+    private fun createWindowInsets(topCutout: Rect? = Rect(), safeInsetLeft: Int = 0): WindowInsets {
         val windowInsets: WindowInsets = mock()
         val displayCutout: DisplayCutout = mock()
         whenever(windowInsets.displayCutout)
             .thenReturn(if (topCutout != null) displayCutout else null)
+        whenever(windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars()))
+            .thenReturn(Insets.NONE)
         whenever(displayCutout.boundingRectTop).thenReturn(topCutout)
+        whenever(displayCutout.safeInsetLeft).thenReturn(safeInsetLeft)
 
         return windowInsets
     }
