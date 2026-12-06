@@ -16,6 +16,7 @@
 
 package com.android.systemui.android.batterybar;
 
+import android.animation.ValueAnimator;
 import android.content.BroadcastReceiver;
 import android.content.ContentResolver;
 import android.content.Context;
@@ -28,10 +29,9 @@ import android.provider.Settings;
 import android.util.AttributeSet;
 import android.util.DisplayMetrics;
 import android.util.Log;
+import android.util.MathUtils;
 import android.view.View;
 import android.view.animation.AccelerateInterpolator;
-import android.view.animation.Animation;
-import android.view.animation.TranslateAnimation;
 import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
 
@@ -45,6 +45,9 @@ public class BatteryBar extends RelativeLayout implements Animatable, TunerServi
     // Total animation duration
     private static final int ANIM_DURATION = 1000; // 5 seconds
 
+    // Cap the charging animation at 60fps so it doesn't hold the display at its peak rate.
+    private static final long ANIM_FRAME_MS = 1000 / 60;
+
     // When to use the low battery color
     private static final int BATTERY_LOW_VALUE = 20;
 
@@ -54,6 +57,7 @@ public class BatteryBar extends RelativeLayout implements Animatable, TunerServi
     private boolean mBatteryCharging = false;
     private boolean shouldAnimateCharging = true;
     private boolean isAnimating = false;
+    private ValueAnimator mChargeAnimator;
 
     int mLocation;
     private int mColor;
@@ -180,6 +184,7 @@ public class BatteryBar extends RelativeLayout implements Animatable, TunerServi
 
         mAttached = false;
 
+        stop();
         Dependency.get(TunerService.class).removeTunable(this);
         getContext().unregisterReceiver(mIntentReceiver);
     }
@@ -277,33 +282,46 @@ public class BatteryBar extends RelativeLayout implements Animatable, TunerServi
 
     @Override
     public void start() {
-        if (!shouldAnimateCharging)
+        if (!shouldAnimateCharging || mChargerLayout == null)
             return;
 
-        if (vertical) {
-            TranslateAnimation a = new TranslateAnimation(getX(), getX(), getHeight(),
-                    mBatteryBarLayout.getHeight());
-            a.setInterpolator(new AccelerateInterpolator());
-            a.setDuration(ANIM_DURATION);
-            a.setRepeatCount(Animation.INFINITE);
-            mChargerLayout.startAnimation(a);
-            mChargerLayout.setVisibility(View.VISIBLE);
-        } else {
-            TranslateAnimation a = new TranslateAnimation(getWidth(), mBatteryBarLayout.getWidth(),
-                    getTop(), getTop());
-            a.setInterpolator(new AccelerateInterpolator());
-            a.setDuration(ANIM_DURATION);
-            a.setRepeatCount(Animation.INFINITE);
-            mChargerLayout.startAnimation(a);
-            mChargerLayout.setVisibility(View.VISIBLE);
+        if (mChargeAnimator == null) {
+            mChargeAnimator = ValueAnimator.ofFloat(0f, 1f);
+            mChargeAnimator.setInterpolator(new AccelerateInterpolator());
+            mChargeAnimator.setDuration(ANIM_DURATION);
+            mChargeAnimator.setRepeatCount(ValueAnimator.INFINITE);
+            mChargeAnimator.addUpdateListener(this::updateCharger);
+        }
+        mChargerLayout.setVisibility(View.VISIBLE);
+        if (!mChargeAnimator.isStarted()) {
+            mChargeAnimator.start();
         }
         isAnimating = true;
     }
 
+    private void updateCharger(ValueAnimator animator) {
+        long time = animator.getCurrentPlayTime() % ANIM_DURATION;
+        float fraction = animator.getInterpolator().getInterpolation(
+                (time - time % ANIM_FRAME_MS) / (float) ANIM_DURATION);
+        if (vertical) {
+            mChargerLayout.setTranslationX(getX());
+            mChargerLayout.setTranslationY(
+                    MathUtils.lerp(getHeight(), mBatteryBarLayout.getHeight(), fraction));
+        } else {
+            mChargerLayout.setTranslationX(
+                    MathUtils.lerp(getWidth(), mBatteryBarLayout.getWidth(), fraction));
+            mChargerLayout.setTranslationY(getTop());
+        }
+    }
+
     @Override
     public void stop() {
-        mChargerLayout.clearAnimation();
-        mChargerLayout.setVisibility(View.GONE);
+        if (mChargeAnimator != null) {
+            mChargeAnimator.cancel();
+        }
+        if (mChargerLayout != null) {
+            mChargerLayout.setVisibility(View.GONE);
+        }
         isAnimating = false;
     }
 
