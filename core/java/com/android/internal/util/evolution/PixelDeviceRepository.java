@@ -31,6 +31,7 @@ public final class PixelDeviceRepository {
     private static final String TAG = "PixelDeviceRepository";
     public static final String CACHE_KEY = "pi_pixel_device_cache";
     public static final String STABLE_CACHE_KEY = "pi_pixel_stable_device_cache";
+    public static final String BETA_CACHE_KEY = "pi_pixel_beta_device_cache";
     private static final int CACHE_VERSION = 2;
     private static final String GOOGLE_URL = "https://developer.android.com";
     private static final String FACTORY_IMAGES_URL = "https://developers.google.com/android/images";
@@ -38,6 +39,34 @@ public final class PixelDeviceRepository {
     private static volatile List<PixelProfile> sMemoryCache = null;
     private static final Object sFetchLock = new Object();
     private static final Object sStableFetchLock = new Object();
+    private static final Object sBetaFetchLock = new Object();
+
+    /** Where a {@link PixelProfile} came from. */
+    public static final String SOURCE_CANARY = "canary";
+    public static final String SOURCE_BETA = "beta";
+    public static final String SOURCE_STABLE = "stable";
+
+    /**
+     * PIF config key naming the channel a fingerprint was fetched from, so the
+     * auto-refresh keeps it on that channel: {@link #CHANNEL_CANARY} (default when
+     * absent) or {@link #CHANNEL_BETA}.
+     */
+    public static final String CONFIG_CHANNEL_KEY = "_channel";
+    public static final String CHANNEL_CANARY = SOURCE_CANARY;
+    public static final String CHANNEL_BETA = SOURCE_BETA;
+
+    /** PIF config keys holding the Android version / QPR of the fetched build. */
+    public static final String CONFIG_ANDROID_VERSION_KEY = "_android_version";
+    public static final String CONFIG_QPR_KEY = "_qpr";
+
+    /** A Canary fingerprint is replaced once it has this many days or fewer left. */
+    public static final long REFETCH_WINDOW_DAYS = 15L;
+
+    /** Beta cache age after which a non-forced getBetaProfiles() goes to the network. */
+    private static final long BETA_CACHE_MAX_AGE_MS = 3L * 24 * 60 * 60 * 1000;
+
+    /** Bytes read from the start of a beta OTA zip; its metadata entry comes first. */
+    private static final int OTA_METADATA_BYTES = 16 * 1024;
 
     public static final class PixelProfile {
         public final String codename;
@@ -53,10 +82,17 @@ public final class PixelDeviceRepository {
         // Last-Modified header. Null when unavailable — callers fall back to
         // estimating from the canary month instead.
         public final String releaseDate;
-        // True if this profile came from a Play/AOSP canary or beta build,
-        // false if it was scraped from the public stable factory-images page
-        // (used as a fallback when a device has no published canary yet).
+        // SOURCE_CANARY (Flash Tool canary build), SOURCE_BETA (developer beta
+        // OTA) or SOURCE_STABLE (public factory-images page, the Canary
+        // channel's fallback for a device with no canary yet).
+        public final String source;
+        // source == SOURCE_CANARY. Only a canary build carries the ~6 week
+        // expiry tracked by _canary_month / _canary_release_date.
         public final boolean isCanary;
+        // Android version and QPR (0 = base release) of the beta cycle this
+        // profile was fetched from. 0 when unknown (stable builds, old caches).
+        public final int androidVersion;
+        public final int qpr;
 
         public PixelProfile(String codename, String model, String brand, String device,
                 String product, String fingerprint, String buildId,
@@ -75,6 +111,15 @@ public final class PixelDeviceRepository {
         public PixelProfile(String codename, String model, String brand, String device,
                 String product, String fingerprint, String buildId,
                 String securityPatch, long fetchedAt, String releaseDate, boolean isCanary) {
+            this(codename, model, brand, device, product, fingerprint, buildId,
+                    securityPatch, fetchedAt, releaseDate,
+                    isCanary ? SOURCE_CANARY : SOURCE_STABLE, 0, 0);
+        }
+
+        public PixelProfile(String codename, String model, String brand, String device,
+                String product, String fingerprint, String buildId,
+                String securityPatch, long fetchedAt, String releaseDate, String source,
+                int androidVersion, int qpr) {
             this.codename      = codename;
             this.model         = model;
             this.brand         = brand;
@@ -85,7 +130,10 @@ public final class PixelDeviceRepository {
             this.securityPatch = securityPatch;
             this.fetchedAt     = fetchedAt;
             this.releaseDate   = releaseDate;
-            this.isCanary      = isCanary;
+            this.source        = source;
+            this.isCanary      = SOURCE_CANARY.equals(source);
+            this.androidVersion = androidVersion;
+            this.qpr           = qpr;
         }
 
         // Kotlin-style getters for compatibility with existing call sites
@@ -100,6 +148,9 @@ public final class PixelDeviceRepository {
         public long   getFetchedAt()     { return fetchedAt; }
         public String getReleaseDate()   { return releaseDate; }
         public boolean isCanary()        { return isCanary; }
+        public String getSource()        { return source; }
+        public int    getAndroidVersion() { return androidVersion; }
+        public int    getQpr()           { return qpr; }
 
         /** This profile's canary month (YYYY-MM), derived from securityPatch. */
         public String getCanaryMonth() {
@@ -476,6 +527,125 @@ public final class PixelDeviceRepository {
     }
 
     /**
+     * Beta channel: every device with a developer beta OTA in the newest Android
+     * version that has any, merged with the version before it, so a device
+     * dropped from the current cycle (and from Canary) is still offered with its
+     * last beta. Fingerprint and patch level come from each OTA's metadata.
+     * Cached for BETA_CACHE_MAX_AGE_MS. Must be called from a background thread.
+     * Empty when the network fails and nothing is cached; there is no hardcoded
+     * beta fallback.
+     */
+    public static List<PixelProfile> getBetaProfiles(Context context, boolean forceRefresh) {
+        synchronized (sBetaFetchLock) {
+            List<PixelProfile> cached = readCache(context, BETA_CACHE_KEY);
+            long fetchedAt = cached.isEmpty() ? 0L : cached.get(0).fetchedAt;
+            boolean stale = cached.isEmpty()
+                    || System.currentTimeMillis() - fetchedAt > BETA_CACHE_MAX_AGE_MS;
+
+            if (!forceRefresh && !stale) return cached;
+
+            List<PixelProfile> fresh = Collections.emptyList();
+            try {
+                fresh = fetchBetaFromNetwork();
+            } catch (Exception e) {
+                Log.w(TAG, "Beta network fetch failed: " + e.getMessage());
+            }
+
+            if (!fresh.isEmpty()) {
+                writeCache(context, fresh, BETA_CACHE_KEY);
+                return fresh;
+            }
+            return cached;
+        }
+    }
+
+    /** Profiles offered by [channel]: {@link #CHANNEL_BETA} or, otherwise, Canary. */
+    public static List<PixelProfile> getProfilesForChannel(Context context, String channel,
+            boolean forceRefresh) {
+        return CHANNEL_BETA.equals(channel)
+                ? getBetaProfiles(context, forceRefresh)
+                : getProfiles(context, forceRefresh);
+    }
+
+    /** The channel a PIF config was fetched from; Canary when it names none. */
+    public static String getConfigChannel(JSONObject config) {
+        return config != null && CHANNEL_BETA.equals(config.optString(CONFIG_CHANNEL_KEY))
+                ? CHANNEL_BETA : CHANNEL_CANARY;
+    }
+
+    /**
+     * Writes what [profile] says about its origin into [config]: the channel it
+     * belongs to, its Android version/QPR, and for a canary build the month and
+     * release date its expiry is tracked from. Metadata from a previous profile
+     * is dropped first. A Canary channel stable fallback stays on the Canary
+     * channel but carries no expiry.
+     */
+    public static void putProfileMetadata(JSONObject config, PixelProfile profile)
+            throws org.json.JSONException {
+        for (String key : new String[] {CONFIG_CHANNEL_KEY, CONFIG_ANDROID_VERSION_KEY,
+                CONFIG_QPR_KEY, "_canary_month", "_canary_release_date"}) {
+            config.remove(key);
+        }
+        config.put(CONFIG_CHANNEL_KEY,
+                SOURCE_BETA.equals(profile.source) ? CHANNEL_BETA : CHANNEL_CANARY);
+        if (profile.androidVersion > 0) {
+            config.put(CONFIG_ANDROID_VERSION_KEY, profile.androidVersion);
+            config.put(CONFIG_QPR_KEY, profile.qpr);
+        }
+        if (profile.isCanary) {
+            String month = profile.getCanaryMonth();
+            if (month != null && month.length() == 7) config.put("_canary_month", month);
+            if (profile.releaseDate != null) {
+                config.put("_canary_release_date", profile.releaseDate);
+            }
+        }
+    }
+
+    /**
+     * Cheap, offline half of the auto-refresh: whether [config] is due for a
+     * {@link #findRefreshProfile} check. Never for a manually imported or edited
+     * config. A Canary print is due once it is within REFETCH_WINDOW_DAYS of
+     * expiring (or its expiry is unknown); a Beta print is always due, callers
+     * rate-limit it with their own cooldown.
+     */
+    public static boolean isRefreshDue(JSONObject config) {
+        if (config.optBoolean("manually_imported", false)) return false;
+        if (CHANNEL_BETA.equals(getConfigChannel(config))) return true;
+        String canaryMonth = config.optString("_canary_month", "");
+        if (canaryMonth.isEmpty()) return true;
+        String releaseDate = config.has("_canary_release_date")
+                ? config.optString("_canary_release_date") : null;
+        Long daysLeft = getDaysUntilExpiry(canaryMonth, releaseDate);
+        return daysLeft == null || daysLeft <= REFETCH_WINDOW_DAYS;
+    }
+
+    /**
+     * Network half of the auto-refresh: the profile [config] should be refreshed
+     * to on its own channel, or null when there is none. Canary moves to the
+     * default PIF device; Beta stays on the configured DEVICE and keeps the
+     * config as is when that device has no beta left. The caller compares the
+     * fingerprint to see whether anything changed. Must run off the main thread.
+     */
+    public static PixelProfile findRefreshProfile(Context context, JSONObject config) {
+        PixelProfile matched;
+        if (CHANNEL_BETA.equals(getConfigChannel(config))) {
+            String device = config.optString("DEVICE", "");
+            if (device.isEmpty()) return null;
+            matched = null;
+            for (PixelProfile p : getBetaProfiles(context, false)) {
+                if (device.equals(p.device)) {
+                    matched = p;
+                    break;
+                }
+            }
+        } else {
+            List<PixelProfile> profiles = getProfiles(context, true);
+            matched = getProfileByCodename(context, getDefaultPifCodename(profiles), false);
+        }
+        return matched != null && isValidFingerprint(matched.fingerprint) ? matched : null;
+    }
+
+    /**
      * Validates that a fingerprint string matches the expected Android format:
      * brand/product/device:VERSION/ID/INCREMENTAL:TYPE/KEYS
      */
@@ -579,7 +749,9 @@ public final class PixelDeviceRepository {
                             o.getString("securityPatch"),
                             o.getLong("fetchedAt"),
                             o.optString("releaseDate", null),
-                            o.optBoolean("isCanary", true) // legacy cache entries were canary-only
+                            readSource(o),
+                            o.optInt("androidVersion", 0),
+                            o.optInt("qpr", 0)
                     ));
                 } catch (Exception ignored) {}
             }
@@ -588,6 +760,14 @@ public final class PixelDeviceRepository {
             Log.w(TAG, "Cache read failed: " + e.getMessage());
             return Collections.emptyList();
         }
+    }
+
+    /** "source", or for caches written before it existed, the old "isCanary" flag. */
+    private static String readSource(JSONObject o) {
+        String source = o.optString("source", "");
+        if (!source.isEmpty()) return source;
+        // Legacy cache entries were canary-only.
+        return o.optBoolean("isCanary", true) ? SOURCE_CANARY : SOURCE_STABLE;
     }
 
     public static void writeCache(Context context, List<PixelProfile> profiles) {
@@ -611,7 +791,11 @@ public final class PixelDeviceRepository {
                 o.put("securityPatch", p.securityPatch);
                 o.put("fetchedAt",     p.fetchedAt);
                 if (p.releaseDate != null) o.put("releaseDate", p.releaseDate);
-                o.put("isCanary", p.isCanary);
+                o.put("source", p.source);
+                if (p.androidVersion > 0) {
+                    o.put("androidVersion", p.androidVersion);
+                    o.put("qpr", p.qpr);
+                }
                 arr.put(o);
             }
             String json = arr.toString();
@@ -632,17 +816,7 @@ public final class PixelDeviceRepository {
 
     private static List<PixelProfile> fetchFromNetwork() throws Exception {
         // Step 1: find all known Android versions
-        String versionsHtml = readUrl(GOOGLE_URL + "/about/versions");
-        List<Integer> knownVersions = new ArrayList<>();
-        java.util.regex.Matcher vm = java.util.regex.Pattern.compile(
-                "https://developer\\.android\\.com/about/versions/(\\d+)")
-                .matcher(versionsHtml);
-        Set<Integer> seen = new HashSet<>();
-        while (vm.find()) {
-            int v = Integer.parseInt(vm.group(1));
-            if (seen.add(v)) knownVersions.add(v);
-        }
-        Collections.sort(knownVersions, Collections.reverseOrder());
+        List<Integer> knownVersions = fetchKnownVersions();
 
         if (knownVersions.isEmpty()) return Collections.emptyList();
 
@@ -837,7 +1011,8 @@ public final class PixelDeviceRepository {
 
                         profiles.add(new PixelProfile(
                                 device, model, "google", device, product,
-                                fingerprint, id, securityPatch, now, releaseDate));
+                                fingerprint, id, securityPatch, now, releaseDate,
+                                SOURCE_CANARY, version, bestQpr));
                     } catch (Exception e) {
                         Log.w(TAG, "Failed to fetch canary build for " + device + ": " + e.getMessage());
                     }
@@ -849,6 +1024,147 @@ public final class PixelDeviceRepository {
             }
         }
         return Collections.emptyList();
+    }
+
+    private static final java.util.regex.Pattern BETA_OTA_LINK_PATTERN =
+            java.util.regex.Pattern.compile(
+                    "href=\"(https://dl\\.google\\.com/[^\"]*ota/([^/\"]+)_beta[^\"]*?)\"");
+    private static final java.util.regex.Pattern DEVICE_ROW_PATTERN =
+            java.util.regex.Pattern.compile(
+                    "<tr id=\"([^\"]+)\">\\s*<td[^>]*>([^<]+)</td>",
+                    java.util.regex.Pattern.DOTALL);
+
+    /** Beta OTA link for one device, as found on a download-ota page. */
+    private static final class BetaOta {
+        final String url;
+        final String model;
+        final int version;
+        final int qpr;
+
+        BetaOta(String url, String model, int version, int qpr) {
+            this.url = url;
+            this.model = model;
+            this.version = version;
+            this.qpr = qpr;
+        }
+    }
+
+    /**
+     * Collects the newest beta OTA of every device from developer.android.com's
+     * download-ota pages: newest QPR first within a version, the newest version
+     * with any betas plus the one before it. Then reads each OTA's metadata for
+     * its fingerprint and patch level.
+     */
+    private static List<PixelProfile> fetchBetaFromNetwork() throws Exception {
+        List<Integer> knownVersions = fetchKnownVersions();
+        if (knownVersions.isEmpty()) return Collections.emptyList();
+
+        List<Integer> versions = new ArrayList<>();
+        versions.add(knownVersions.get(0) + 1);
+        versions.addAll(knownVersions);
+
+        // device -> newest beta OTA, in page order.
+        Map<String, BetaOta> otas = new java.util.LinkedHashMap<>();
+        int firstHit = -1;
+        for (int version : versions) {
+            if (firstHit > 0 && version < firstHit - 1) break;
+
+            Set<Integer> qprs = new HashSet<>();
+            qprs.add(0);
+            try {
+                java.util.regex.Matcher qm = java.util.regex.Pattern.compile(
+                        "href=\"/about/versions/" + version + "/qpr(\\d+)/download-ota\"")
+                        .matcher(readUrl(GOOGLE_URL + "/about/versions/" + version));
+                while (qm.find()) qprs.add(Integer.parseInt(qm.group(1)));
+            } catch (Exception e) {
+                // No page for this version: only the base release is tried.
+            }
+            List<Integer> qprOrder = new ArrayList<>(qprs);
+            Collections.sort(qprOrder, Collections.reverseOrder());
+
+            for (int qpr : qprOrder) {
+                String path = qpr > 0 ? version + "/qpr" + qpr : String.valueOf(version);
+                String html;
+                try {
+                    html = readUrl(GOOGLE_URL + "/about/versions/" + path + "/download-ota");
+                } catch (Exception e) {
+                    continue;
+                }
+
+                Map<String, String> names = new HashMap<>();
+                java.util.regex.Matcher rm = DEVICE_ROW_PATTERN.matcher(html);
+                while (rm.find()) {
+                    String name = rm.group(2).trim();
+                    if (!name.isEmpty()) names.putIfAbsent(rm.group(1).trim(), name);
+                }
+
+                boolean found = false;
+                java.util.regex.Matcher om = BETA_OTA_LINK_PATTERN.matcher(html);
+                while (om.find()) {
+                    found = true;
+                    String device = om.group(2);
+                    if (otas.containsKey(device)) continue;
+                    String model = names.getOrDefault(device,
+                            DEVICE_MODEL_MAP.getOrDefault(device, "Unknown Pixel (" + device + ")"));
+                    otas.put(device, new BetaOta(om.group(1), model, version, qpr));
+                }
+                if (found && firstHit < 0) firstHit = version;
+            }
+        }
+
+        long now = System.currentTimeMillis();
+        List<PixelProfile> profiles = new ArrayList<>();
+        for (Map.Entry<String, BetaOta> e : otas.entrySet()) {
+            String device = e.getKey();
+            BetaOta ota = e.getValue();
+            try {
+                String metadata = fetchPartialUrl(ota.url, OTA_METADATA_BYTES);
+                String fingerprint = metadataValue(metadata, "post-build");
+                String securityPatch = metadataValue(metadata, "post-security-patch-level");
+                if (securityPatch == null) {
+                    securityPatch = metadataValue(metadata, "security-patch-level");
+                }
+                if (fingerprint == null || securityPatch == null
+                        || !isValidFingerprint(fingerprint)) {
+                    Log.w(TAG, "No usable OTA metadata for " + device + " beta");
+                    continue;
+                }
+                String[] parts = fingerprint.split("/");
+                String buildId = parts.length > 3 ? parts[3] : "";
+                profiles.add(new PixelProfile(
+                        device, ota.model, "google", device, device + "_beta",
+                        fingerprint, buildId, securityPatch, now, null,
+                        SOURCE_BETA, ota.version, ota.qpr));
+            } catch (Exception ex) {
+                Log.w(TAG, "Failed to read beta OTA for " + device + ": " + ex.getMessage());
+            }
+        }
+        return profiles;
+    }
+
+    /** Value of "[key]=..." in an OTA metadata file, or null. */
+    private static String metadataValue(String metadata, String key) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+                "(?m)^" + java.util.regex.Pattern.quote(key) + "=(.*)$").matcher(metadata);
+        if (!m.find()) return null;
+        String value = m.group(1).trim();
+        return value.isEmpty() ? null : value;
+    }
+
+    /** Android versions linked from developer.android.com/about/versions, newest first. */
+    private static List<Integer> fetchKnownVersions() throws Exception {
+        String versionsHtml = readUrl(GOOGLE_URL + "/about/versions");
+        List<Integer> knownVersions = new ArrayList<>();
+        java.util.regex.Matcher vm = java.util.regex.Pattern.compile(
+                "https://developer\\.android\\.com/about/versions/(\\d+)")
+                .matcher(versionsHtml);
+        Set<Integer> seen = new HashSet<>();
+        while (vm.find()) {
+            int v = Integer.parseInt(vm.group(1));
+            if (seen.add(v)) knownVersions.add(v);
+        }
+        Collections.sort(knownVersions, Collections.reverseOrder());
+        return knownVersions;
     }
 
     private static final java.util.regex.Pattern FLASH_API_KEY_PATTERN =
