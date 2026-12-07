@@ -1226,6 +1226,7 @@ class TransitionController {
         }
         updateRunningRemoteAnimation(record, false /* isPlaying */);
         record.finishTransition(chain);
+        mAtm.mRootWindowContainer.forAllDisplays(DisplayContent::flushDeferredDisplayProperties);
         mRunningLock.doNotifyLocked();
         validateStatesOnIdle();
 
