@@ -108,6 +108,23 @@ public class TrickyStoreService {
     private static final java.io.File REVOCATION_CHECKED_FILE =
         new java.io.File("/data/system/trickystore/revocation_checked_at");
     private final Object mRevocationLock = new Object();
+
+    /** Revocation status reported to a {@link RevocationListener}. */
+    public static final String REVOCATION_OK = "OK";
+    public static final String REVOCATION_REVOKED = "REVOKED";
+    public static final String REVOCATION_SUSPENDED = "SUSPENDED";
+
+    /**
+     * Told the outcome of each revocation check of the installed keybox, on the
+     * check's own thread. [status] is REVOCATION_OK, REVOCATION_REVOKED or
+     * REVOCATION_SUSPENDED; [reason] is Google's reason, empty when it gave none
+     * or the verdict came from the offline cache.
+     */
+    public interface RevocationListener {
+        void onRevocationChecked(String keyboxXml, String status, String reason);
+    }
+
+    private volatile RevocationListener mRevocationListener;
     private volatile PatchConfig mPatchConfig =
             new PatchConfig(null, Collections.emptyMap());
     // Attesting through a hooked process breaks STRONG — always skipped
@@ -691,6 +708,33 @@ public class TrickyStoreService {
         }
     }
 
+    /** Reports revocation check results to [listener] (system_server only). */
+    public void setRevocationListener(RevocationListener listener) {
+        mRevocationListener = listener;
+    }
+
+    /**
+     * Drops the 24h cooldown so the next {@link #checkRevocationIfDue} checks right
+     * away. For a newly installed keybox, whose status the last check says nothing about.
+     */
+    public void resetRevocationCooldown() {
+        if (Process.myUid() != Process.SYSTEM_UID) return;
+        synchronized (mRevocationLock) {
+            mLastRevocationCheckMs = 0L;
+            writeRevocationCheckedAt(0L);
+        }
+    }
+
+    private void reportRevocation(String xml, String status, String reason) {
+        RevocationListener listener = mRevocationListener;
+        if (listener == null) return;
+        try {
+            listener.onRevocationChecked(xml, status, reason == null ? "" : reason);
+        } catch (Exception e) {
+            Log.w(TAG, "Revocation listener failed", e);
+        }
+    }
+
     public void checkRevocationIfDue() {
         if (!ENABLE_REVOCATION_CHECK || Process.myUid() != Process.SYSTEM_UID) return;
         FetchResult fetched = fetchFromAms(am -> am.getSpoofTrickyStoreKeyBox());
@@ -725,7 +769,9 @@ public class TrickyStoreService {
                 conn.setConnectTimeout(10_000);
                 conn.setReadTimeout(10_000);
                 if (conn.getResponseCode() != java.net.HttpURLConnection.HTTP_OK) {
-                    checkCachedRevocation(serials);
+                    if (checkCachedRevocation(serials)) {
+                        reportRevocation(xml, REVOCATION_REVOKED, "");
+                    }
                     return;
                 }
                 String body = new String(
@@ -733,6 +779,8 @@ public class TrickyStoreService {
                 org.json.JSONObject entries =
                         new org.json.JSONObject(body).optJSONObject("entries");
                 if (entries == null) return;
+                String verdict = REVOCATION_OK;
+                String verdictReason = "";
                 for (String serial : serials) {
                     org.json.JSONObject entry = entries.optJSONObject(serial);
                     if (entry == null) continue;
@@ -741,12 +789,20 @@ public class TrickyStoreService {
                         Log.w(TAG, "Keybox serial " + serial + " is " + status +
                                 " — attestation may fail");
                         writeCachedRevokedSerial(serial);
+                        // Revoked outranks suspended.
+                        if (!REVOCATION_REVOKED.equals(verdict)) {
+                            verdict = status;
+                            verdictReason = entry.optString("reason", "");
+                        }
                     }
                 }
+                reportRevocation(xml, verdict, verdictReason);
             } catch (Exception e) {
                 Log.w(TAG, "Keybox revocation check failed, trying offline cache", e);
                 try {
-                    checkCachedRevocation(extractCertSerials(xml));
+                    if (checkCachedRevocation(extractCertSerials(xml))) {
+                        reportRevocation(xml, REVOCATION_REVOKED, "");
+                    }
                 } catch (Exception inner) {
                     Log.w(TAG, "Offline revocation cache check also failed", inner);
                 }
@@ -796,14 +852,14 @@ public class TrickyStoreService {
     }
 
     /**
-     * Logging-only fallback used when the live revocation fetch fails.
-     * Reads the cached bad serial, if any, and logs a warning if it matches
-     * one of the current keybox's serials and the cache is still within the
-     * trust window. Never mutates keybox state — that decision stays with
-     * the Settings UI layer.
+     * Fallback used when the live revocation fetch fails. Reads the cached bad
+     * serial, if any, and returns true (logging a warning) if it matches one of
+     * the current keybox's serials and the cache is still within the trust
+     * window. Never mutates keybox state — that decision stays with the
+     * Settings UI layer.
      */
-    private void checkCachedRevocation(List<String> serials) {
-        if (!REVOCATION_CACHE_FILE.exists()) return;
+    private boolean checkCachedRevocation(List<String> serials) {
+        if (!REVOCATION_CACHE_FILE.exists()) return false;
         try {
             String content = new String(
                 java.nio.file.Files.readAllBytes(REVOCATION_CACHE_FILE.toPath()),
@@ -812,17 +868,19 @@ public class TrickyStoreService {
             long cachedAt = obj.optLong("cachedAt", 0L);
             if (cachedAt == 0L ||
                 System.currentTimeMillis() - cachedAt > CACHE_TRUST_WINDOW_MS) {
-                return;
+                return false;
             }
             String cachedSerial = obj.optString("serial", "");
             if (!cachedSerial.isEmpty() && serials.contains(cachedSerial)) {
                 Log.w(TAG, "Keybox serial " + cachedSerial +
                         " was cached as revoked/suspended (offline fallback,"
                         + " live check unavailable)");
+                return true;
             }
         } catch (Exception e) {
             Log.w(TAG, "Failed to read revocation cache", e);
         }
+        return false;
     }
 
     private List<String> extractCertSerials(String xml) {
