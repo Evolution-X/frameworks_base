@@ -423,17 +423,17 @@ public final class PixelDeviceRepository {
     static {
         List<PixelProfile> f = new ArrayList<>();
         f.add(new PixelProfile("kodiak",    "Pixel 11 Pro XL",   "google", "kodiak",    "kodiak",
-                "google/kodiak/kodiak:17/CD1A.261005.003/16262255:user/release-keys",
-                "CD1A.261005.003", "2026-10-05", 0L, null, false));
+                "google/kodiak/kodiak:17/CP4A.261205.008.B2/16937301:user/release-keys",
+                "CP4A.261205.008.B2", "2026-12-05", 0L, null, false));
         f.add(new PixelProfile("mustang",   "Pixel 10 Pro XL",   "google", "mustang",   "mustang",
-                "google/mustang/mustang:17/CP3A.261005.005/16271449:user/release-keys",
-                "CP3A.261005.005", "2026-10-05", 0L, null, false));
+                "google/mustang/mustang:17/CP4A.261205.008.B3/16940461:user/release-keys",
+                "CP4A.261205.008.B3", "2026-12-05", 0L, null, false));
         f.add(new PixelProfile("tangorpro", "Pixel Tablet",      "google", "tangorpro", "tangorpro",
-                "google/tangorpro/tangorpro:17/CP3A.261005.002.A1/16269273:user/release-keys",
-                "CP3A.261005.002.A1", "2026-10-05", 0L, null, false));
+                "google/tangorpro/tangorpro:17/CP4A.261205.008.B2/16937301:user/release-keys",
+                "CP4A.261205.008.B2", "2026-12-05", 0L, null, false));
         f.add(new PixelProfile("bluejay",   "Pixel 6a",          "google", "bluejay",   "bluejay_beta",
-                "google/bluejay_beta/bluejay:CANARY/ZP11.260918.007/16484274:user/release-keys",
-                "ZP11.260918.007", "2026-10-05", 0L, null, true));
+                "google/bluejay_beta/bluejay:CANARY/ZP11.261016.008/16754936:user/release-keys",
+                "ZP11.261016.008", "2026-11-05", 0L, null, true));
         FALLBACK_PROFILES = Collections.unmodifiableList(f);
     }
 
