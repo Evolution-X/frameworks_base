@@ -41,4 +41,22 @@
 
     <!-- Cycle through ringer modes -->
     <string name="volume_dialog_ringer_guidance_normal">Calls and notifications will ring</string>
+
+    <!-- TrickyStore keybox alerts -->
+    <string name="keybox_alerts_channel_name">Keybox alerts</string>
+    <string name="keybox_alerts_channel_description">Tells you when the TrickyStore keybox is revoked by Google, about to expire or expired</string>
+    <string name="keybox_alert_revoked_title">Keybox revoked</string>
+    <string name="keybox_alert_suspended_title">Keybox suspended</string>
+    <string name="keybox_alert_reason_unknown">not given</string>
+    <string name="keybox_alert_revoked_text_official">Google has blocked the official keybox (reason: %1$s), so strong integrity fails. A replacement is usually published soon and installs automatically. To fix it now, import your own keybox.</string>
+    <string name="keybox_alert_revoked_text_user">Google has blocked your keybox (reason: %1$s), so strong integrity fails until you import a new one.</string>
+    <plurals name="keybox_alert_expiry_title">
+        <item quantity="one">Keybox expires in %d day</item>
+        <item quantity="other">Keybox expires in %d days</item>
+    </plurals>
+    <string name="keybox_alert_expiry_text_official">The official keybox expires on %1$s. A replacement is usually published before then and installs automatically. If not, import your own keybox.</string>
+    <string name="keybox_alert_expiry_text_user">Your keybox expires on %1$s. Import a new one before then to keep passing strong integrity.</string>
+    <string name="keybox_alert_expired_title">Keybox expired</string>
+    <string name="keybox_alert_expired_text_official">The official keybox has expired, so strong integrity fails. A replacement is usually published soon and installs automatically. To fix it now, import your own keybox.</string>
+    <string name="keybox_alert_expired_text_user">Your keybox has expired, so strong integrity fails until you import a new one.</string>
 </resources>
