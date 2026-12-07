@@ -676,6 +676,9 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
     /** Caches the value whether told display manager that we have content. */
     private boolean mLastHasContent;
 
+    /** Set when setDisplayProperties() was skipped because the display was in a transition. */
+    private boolean mDisplayPropertiesDeferred;
+
     /**
      * Indicates if animations should be disabled on this {@link DisplayContent} ({@code false}
      * by default).
@@ -3278,6 +3281,14 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
         return isVisible() && !mRemoved && !mRemoving;
     }
 
+    /** Requests a traversal to apply display properties skipped during a transition. */
+    void flushDeferredDisplayProperties() {
+        if (mDisplayPropertiesDeferred && !inTransition()) {
+            mDisplayPropertiesDeferred = false;
+            mWmService.requestTraversal();
+        }
+    }
+
     void onTransitionFinished() {
         // If the transition finished callback cannot match the token for some reason, make sure the
         // rotated state is cleared if it is already invisible.
@@ -5668,7 +5679,8 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
         }
 
         mLastHasContent = mTmpApplySurfaceChangesTransactionState.displayHasContent;
-        if (!inTransition()) {
+        mDisplayPropertiesDeferred = inTransition();
+        if (!mDisplayPropertiesDeferred) {
             mWmService.mDisplayManagerInternal.setDisplayProperties(mDisplayId,
                     mLastHasContent,
                     mTmpApplySurfaceChangesTransactionState.preferredRefreshRate,
