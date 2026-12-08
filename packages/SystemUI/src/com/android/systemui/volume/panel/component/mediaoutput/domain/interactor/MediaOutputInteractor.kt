@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -67,6 +68,9 @@ constructor(
     private val activeMediaControllers: StateFlow<MediaControllers> =
         mediaControllerRepository.activeSessions
             .flatMapLatest { activeSessions: List<MediaController> ->
+                // combine() emits nothing for an empty list, which would keep the last
+                // session as the active one after every session is gone.
+                if (activeSessions.isEmpty()) return@flatMapLatest flowOf(emptyList<PreloadedMediaController>())
                 val resolvedActiveSessions: List<Flow<PreloadedMediaController>> =
                     activeSessions.map { activeSession ->
                         activeSession.stateChanges().map { controller ->
