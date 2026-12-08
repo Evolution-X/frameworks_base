@@ -1949,10 +1949,26 @@ bool BootAnimation::playAnimation(const Animation& animation) {
                                 static_cast<float>(frame.trimY),
                                 static_cast<float>(frame.trimWidth),
                                 static_cast<float>(frame.trimHeight));
+                    // A zip is authored for one aspect ratio but may run on any display.
+                    // Fit its canvas inside the display at a uniform scale instead of
+                    // stretching it to the display's aspect ratio.
+                    const float scale =
+                            fminf(static_cast<float>(display.width) / animation.width,
+                                  static_cast<float>(display.height) / animation.height);
+                    const float halfWidth = animation.width * scale / display.width;
+                    const float halfHeight = animation.height * scale / display.height;
+                    const GLfloat animationQuadPositions[] = {
+                        -halfWidth, -halfHeight,
+                         halfWidth, -halfHeight,
+                         halfWidth,  halfHeight,
+                         halfWidth,  halfHeight,
+                        -halfWidth,  halfHeight,
+                        -halfWidth, -halfHeight,
+                    };
                     GLint positionLocation = glGetAttribLocation(mImageShader, A_POSITION);
                     glEnableVertexAttribArray(positionLocation);
                     glVertexAttribPointer(positionLocation, 2, GL_FLOAT, GL_FALSE, 0,
-                                          fullScreenQuadPositions);
+                                          animationQuadPositions);
                     GLint uvLocation = glGetAttribLocation(mImageShader, A_UV);
                     glEnableVertexAttribArray(uvLocation);
                     glVertexAttribPointer(uvLocation, 2, GL_FLOAT, GL_FALSE, 0, quadUVs);
