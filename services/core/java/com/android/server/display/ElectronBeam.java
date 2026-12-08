@@ -167,11 +167,10 @@ final class ElectronBeam implements ScreenStateAnimator {
 
     private static final String BLACKHOLE_VERTEX_SHADER =
             "uniform mat4 u_proj;\n"
-            + "uniform vec2 u_res;\n"
             + "attribute vec2 a_pos;\n"
-            + "varying vec2 v_norm;\n"
+            + "varying vec2 v_pos;\n"
             + "void main() {\n"
-            + "    v_norm = a_pos / u_res;\n"
+            + "    v_pos = a_pos;\n"
             + "    gl_Position = u_proj * vec4(a_pos, 0.0, 1.0);\n"
             + "}\n";
 
@@ -196,7 +195,7 @@ final class ElectronBeam implements ScreenStateAnimator {
             + "uniform float u_glow;\n"
             + "uniform float u_feather;\n"
             + "uniform float u_brightness;\n"
-            + "varying vec2 v_norm;\n"
+            + "varying vec2 v_pos;\n"
             + "vec3 sampleWarped(vec2 qVec) {\n"
             + "    vec2 srcNorm = (u_anchor + qVec * u_min_dim) / u_res;\n"
             + "    vec2 edgeDist = min(srcNorm, 1.0 - srcNorm);\n"
@@ -213,7 +212,7 @@ final class ElectronBeam implements ScreenStateAnimator {
             + "        gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);\n"
             + "        return;\n"
             + "    }\n"
-            + "    vec2 p = (v_norm * u_res - u_anchor) / u_min_dim;\n"
+            + "    vec2 p = (v_pos - u_anchor) / u_min_dim;\n"
             + "    float dist = length(p);\n"
             + "    float rn = dist / u_max_r;\n"
             + "    float invScale = 1.0 / max(1.0 - u_collapse, 0.0001);\n"
@@ -276,6 +275,7 @@ final class ElectronBeam implements ScreenStateAnimator {
     private boolean mTexNamesGenerated;
     private final float[] mTexMatrix = new float[16];
     private final float[] mScreenToTexMatrix = new float[16];
+    private final float[] mScreenRotMatrix = new float[16];
     private final float[] mProjMatrix = new float[16];
 
     // Cached physical power button Y in natural OpenGL surface coordinates (bottom-up).
@@ -345,7 +345,7 @@ final class ElectronBeam implements ScreenStateAnimator {
         mSwapAxes = displayInfo.rotation == Surface.ROTATION_90
                 || displayInfo.rotation == Surface.ROTATION_270;
         if (mMode == MODE_BLACKHOLE) {
-            resolvePowerButtonY(context);
+            resolvePowerButtonY(context, displayInfo);
         }
 
         final boolean isWideColor = displayInfo.colorMode == Display.COLOR_MODE_DISPLAY_P3;
@@ -841,9 +841,9 @@ final class ElectronBeam implements ScreenStateAnimator {
      * {@code physical_power_button_center_screen_location_y} dimen when available, falling back
      * to {@link #DEFAULT_POWER_BUTTON_Y_FRACTION} down from the natural top edge.
      */
-    private float resolvePowerButtonY(Context context) {
+    private void resolvePowerButtonY(Context context, DisplayInfo displayInfo) {
         if (mCachedPowerButtonDisplayHeight == mDisplayHeight && mPowerButtonY >= 0f) {
-            return mPowerButtonY;
+            return;
         }
         float yFromTop = mDisplayHeight * DEFAULT_POWER_BUTTON_Y_FRACTION;
         if (mDisplayId == Display.DEFAULT_DISPLAY
@@ -855,7 +855,8 @@ final class ElectronBeam implements ScreenStateAnimator {
                         "physical_power_button_center_screen_location_y",
                         "dimen", "com.android.systemui");
                 if (resId != 0) {
-                    final float dimenPx = sysUiRes.getDimension(resId);
+                    final float dimenPx = sysUiRes.getDimension(resId)
+                            * getResolutionScale(displayInfo);
                     if (dimenPx > mDisplayHeight * 0.05f && dimenPx < mDisplayHeight * 0.95f) {
                         yFromTop = dimenPx;
                     }
@@ -868,7 +869,21 @@ final class ElectronBeam implements ScreenStateAnimator {
         }
         mPowerButtonY = mDisplayHeight - yFromTop;
         mCachedPowerButtonDisplayHeight = mDisplayHeight;
-        return mPowerButtonY;
+    }
+
+    private float getResolutionScale(DisplayInfo displayInfo) {
+        int maxPhysicalHeight = 0;
+        if (displayInfo.supportedModes != null) {
+            for (Display.Mode mode : displayInfo.supportedModes) {
+                maxPhysicalHeight = Math.max(maxPhysicalHeight,
+                        Math.max(mode.getPhysicalWidth(), mode.getPhysicalHeight()));
+            }
+        }
+        final int naturalLong = Math.max(mDisplayWidth, mDisplayHeight);
+        if (maxPhysicalHeight <= 0 || naturalLong >= maxPhysicalHeight) {
+            return 1.0f;
+        }
+        return (float) naturalLong / maxPhysicalHeight;
     }
 
     /**
@@ -1115,7 +1130,7 @@ final class ElectronBeam implements ScreenStateAnimator {
 
             // Build the combined natural-screen [0..1] -> rotated external-texture UV matrix
             // used by shaders that compute warped source coordinates in natural display space.
-            final float[] rotMat = new float[16];
+            final float[] rotMat = mScreenRotMatrix;
             Matrix.setIdentityM(rotMat, 0);
             if (rotation == Surface.ROTATION_90) {
                 rotMat[0] = 0f;  rotMat[4] = -1f; rotMat[12] = 1f;
