@@ -30,6 +30,7 @@ import android.graphics.Path.FillType;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.drawable.DrawableWrapper;
 import android.os.Handler;
 import android.telephony.CellSignalStrength;
@@ -70,6 +71,8 @@ public class SignalDrawable extends DrawableWrapper {
     private static final int STATE_CARRIER_CHANGE = 3;
     private static final int STATE_R = 4;
     private static final int STATE_CUT_AND_R = 5;
+    // VoLTE is a flag on top of the states above so it can coexist with roaming/attribution.
+    private static final int STATE_VOLTE_FLAG = 1 << 4;
 
     private static final long DOT_DELAY = 1000;
 
@@ -87,11 +90,16 @@ public class SignalDrawable extends DrawableWrapper {
     private final Matrix mAttributionScaleMatrix = new Matrix();
     private final Path mScaledAttributionPath = new Path();
     private final Path mScaledRoamingPath = new Path();
+    private final Path mVoltePath = new Path();
+    private final Path mScaledVoltePath = new Path();
+    private final Matrix mVolteMatrix = new Matrix();
     private final Handler mHandler;
     private final float mCutoutWidthFraction;
     private final float mCutoutHeightFraction;
     private final float mRCutoutWidthFraction;
     private final float mRCutoutHeightFraction;
+    private final float mVolteCutoutWidthFraction;
+    private final float mVolteCutoutHeightFraction;
     private float mDarkIntensity = -1;
     private final int mIntrinsicSize;
     private boolean mAnimating;
@@ -109,6 +117,8 @@ public class SignalDrawable extends DrawableWrapper {
                 R.string.config_signalRoamingPath);
         mAttributionPath.set(PathParser.createPathFromPathData(attributionPathString));
         mRoamingPath.set(PathParser.createPathFromPathData(roamingPathString));
+        mVoltePath.set(PathParser.createPathFromPathData(
+                context.getString(R.string.config_signalVoltePath)));
         updateScaledAttributionPath();
         mCutoutWidthFraction = context.getResources().getFloat(
                 com.android.internal.R.dimen.config_signalCutoutWidthFraction);
@@ -118,6 +128,10 @@ public class SignalDrawable extends DrawableWrapper {
                 R.dimen.config_roamingCutoutWidthFraction);
         mRCutoutHeightFraction = context.getResources().getFloat(
                 R.dimen.config_roamingCutoutHeightFraction);
+        mVolteCutoutWidthFraction = context.getResources().getFloat(
+                R.dimen.config_volteCutoutWidthFraction);
+        mVolteCutoutHeightFraction = context.getResources().getFloat(
+                R.dimen.config_volteCutoutHeightFraction);
         mDarkModeFillColor = Utils.getColorStateListDefaultColor(context,
                 R.color.dark_mode_icon_color_single_tone);
         mLightModeFillColor = Utils.getColorStateListDefaultColor(context,
@@ -138,6 +152,7 @@ public class SignalDrawable extends DrawableWrapper {
         }
         mAttributionPath.transform(mAttributionScaleMatrix, mScaledAttributionPath);
         mRoamingPath.transform(mAttributionScaleMatrix, mScaledRoamingPath);
+        mVoltePath.transform(mAttributionScaleMatrix, mScaledVoltePath);
     }
 
     @Override
@@ -312,6 +327,26 @@ public class SignalDrawable extends DrawableWrapper {
             canvas.drawPath(isRoaming ? mScaledRoamingPath : mScaledAttributionPath,
                     mForegroundPaint);
         }
+        if (!newStatusBarIcons() && hasVolte() && !isInState(STATE_CARRIER_CHANGE)) {
+            // VoLTE at start|top, floating above the signal bars
+            mCutoutPath.reset();
+            mCutoutPath.setFillType(FillType.WINDING);
+            float cutX = (mVolteCutoutWidthFraction * width / VIEWPORT);
+            float cutY = (mVolteCutoutHeightFraction * height / VIEWPORT);
+            mCutoutPath.addRect(0, 0, cutX, cutY, Direction.CW);
+            canvas.drawPath(mCutoutPath, mTransparentPaint);
+            mVolteMatrix.reset();
+            if (isRtl) {
+                // Canvas is mirrored; un-mirror the glyph so it stays readable
+                RectF b = new RectF();
+                mScaledVoltePath.computeBounds(b, true);
+                mVolteMatrix.postScale(-1f, 1f, b.centerX(), b.centerY());
+            }
+            mVolteMatrix.postTranslate(padding, padding);
+            Path adjustedVoltePath = new Path(mScaledVoltePath);
+            adjustedVoltePath.transform(mVolteMatrix);
+            canvas.drawPath(adjustedVoltePath, mForegroundPaint);
+        }
         if (isRtl) {
             canvas.restore();
         }
@@ -365,16 +400,31 @@ public class SignalDrawable extends DrawableWrapper {
      * @param state must be one of {@link #STATE_CARRIER_CHANGE} or {@link #STATE_CUT}
      */
     private boolean isInState(int state) {
-        return getState(getLevel()) == state;
+        return (getState(getLevel()) & ~STATE_VOLTE_FLAG) == state;
+    }
+
+    private boolean hasVolte() {
+        return hasVolte(getLevel());
+    }
+
+    /** Returns whether the given full state has the VoLTE indicator combined into it. */
+    public static boolean hasVolte(int fullState) {
+        return (getState(fullState) & STATE_VOLTE_FLAG) != 0;
     }
 
     public static int getState(int fullState) {
         return (fullState & STATE_MASK) >> STATE_SHIFT;
     }
 
-    public static int getState(int level, int numLevels, boolean cutOut, boolean roaming) {
+    public static int getState(int level, int numLevels, boolean cutOut, boolean roaming,
+            boolean volte) {
         int state = cutOut ? (roaming ? STATE_CUT_AND_R : STATE_CUT) : (roaming ? STATE_R : 0);
+        if (volte) state |= STATE_VOLTE_FLAG;
         return (state << STATE_SHIFT) | (numLevels << NUM_LEVEL_SHIFT) | level;
+    }
+
+    public static int getState(int level, int numLevels, boolean cutOut, boolean roaming) {
+        return getState(level, numLevels, cutOut, roaming, false);
     }
 
     public static int getState(int level, int numLevels, boolean cutOut) {
