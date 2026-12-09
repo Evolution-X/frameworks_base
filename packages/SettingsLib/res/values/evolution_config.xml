@@ -12,4 +12,14 @@
          should be cut out to display config_signalRoamingPath. -->
     <item name="config_roamingCutoutWidthFraction" format="float" type="dimen">8</item>
     <item name="config_roamingCutoutHeightFraction" format="float" type="dimen">9</item>
+
+    <!-- VoLTE (HD) symbol path for SignalDrawable as defined on a 24x24 canvas, anchored at
+         0,0. It is drawn at start|top of the signal icon, offset by the icon padding. -->
+    <string name="config_signalVoltePath" translatable="false">
+        M 4.051 5.7 L 3.169 5.7 L 3.169 3.301 L 0.886 3.301 L 0.886 5.7 L 0 5.7 L 0 0.3 L 0.886 0.3 L 0.886 2.547 L 3.169 2.547 L 3.169 0.3 L 4.051 0.3 L 4.051 5.7 Z M 5.193 5.7 L 5.193 0.3 L 6.7 0.3 C 7.151 0.3 7.551 0.407 7.899 0.619 C 8.249 0.832 8.521 1.133 8.713 1.524 C 8.904 1.915 9 2.362 9 2.867 L 9 3.137 C 9 3.649 8.902 4.099 8.709 4.487 C 8.518 4.876 8.243 5.174 7.885 5.385 C 7.53 5.595 7.123 5.7 6.662 5.7 L 5.193 5.7 Z M 6.08 1.057 L 6.08 4.952 L 6.659 4.952 C 7.123 4.952 7.48 4.797 7.727 4.491 C 7.978 4.182 8.105 3.739 8.11 3.163 L 8.11 2.864 C 8.11 2.276 7.989 1.829 7.749 1.52 C 7.508 1.211 7.159 1.057 6.7 1.057 L 6.08 1.057 Z
+    </string>
+    <!-- config_volteCutout{Height,Width}Fraction define the start|top area of the 24x24
+         canvas that is cut out to display config_signalVoltePath. -->
+    <item name="config_volteCutoutWidthFraction" format="float" type="dimen">12</item>
+    <item name="config_volteCutoutHeightFraction" format="float" type="dimen">9</item>
 </resources>
