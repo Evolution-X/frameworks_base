@@ -220,6 +220,9 @@ public class NotificationStackScrollLayout
     private float mMaxOverScroll;
     private boolean mIsBeingDragged;
     private boolean mSendingTouchesToSceneFramework;
+    private boolean mDownOnCard;
+    private float mCardDownX;
+    private float mCardDownY;
     private boolean mGestureReachedScroller;
     private int mLastMotionY;
     private int mDownX;
@@ -4208,6 +4211,10 @@ public class NotificationStackScrollLayout
                     // This is the ONLY place mSendingTouchesToSceneFramework can become true.
                     mSendingTouchesToSceneFramework = handled;
                     mGestureReachedScroller = false;
+                    mDownOnCard = !onKeyguard() && getChildAtPosition(ev.getX(), ev.getY())
+                            instanceof ExpandableNotificationRow;
+                    mCardDownX = ev.getX();
+                    mCardDownY = ev.getY();
 
                     // Side Effect: set initial guts state when a gesture starts
                     updateIsCurrentGestureInGuts(ev);
@@ -4231,6 +4238,16 @@ public class NotificationStackScrollLayout
                     mGestureReachedScroller = false;
                     setIsBeingDragged(false);
                     return handled;
+                }
+            }
+            if (mSendingTouchesToSceneFramework && mDownOnCard
+                    && ev.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                // A sideways drag on a card dismisses it. The swipe helper claims it only after
+                // its own, larger slop, by which time the COS shade switch had started to slide
+                // the panels over, so they jumped aside and back.
+                float dx = Math.abs(ev.getX() - mCardDownX);
+                if (dx > mTouchSlop * 0.8f && dx > Math.abs(ev.getY() - mCardDownY)) {
+                    claimTouchFromSceneFramework(ev);
                 }
             }
             if (mSendingTouchesToSceneFramework) {
