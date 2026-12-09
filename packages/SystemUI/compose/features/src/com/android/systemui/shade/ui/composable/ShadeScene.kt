@@ -769,10 +769,12 @@ private fun ContentScope.SingleShade(
                 )
             },
             cutoutInsetsProvider = {
-                if (cutoutLocation == CutoutLocation.CENTER) {
-                    null
-                } else {
+                // CollapsedShadeHeader already lays out its content beside a top cutout.
+                // Insetting it as well would push it a whole cutout height down.
+                if (cutoutLocation == CutoutLocation.NONE) {
                     cutoutInsets
+                } else {
+                    null
                 }
             },
         )
