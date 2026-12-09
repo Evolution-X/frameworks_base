@@ -76,6 +76,7 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 object LiquidGlass {
@@ -794,7 +795,14 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.trackGla
                         it.pressed && !it.previousPressed
                     } ?: continue
                 if (!accept(down.position)) continue
-                launch { lift.animateTo(1f, PressSpring) }
+                // As the platform delays press feedback in scrolling content: a swipe that pulls
+                // the shade or scrolls must not lift and then wobble the tile it started on.
+                var lifted = false
+                val liftJob = launch {
+                    delay(android.view.ViewConfiguration.getTapTimeout().toLong())
+                    lifted = true
+                    lift.animateTo(1f, PressSpring)
+                }
                 var dragged = false
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -813,8 +821,18 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.trackGla
                         else reach * (1f - 1f / (1f + dist / (reach * 3f))) / dist
                     launch { lean.snapTo(Offset(d.x * pull, d.y * pull)) }
                 }
-                launch { lift.animateTo(0f, releaseSpring()) }
-                launch { lean.animateTo(Offset.Zero, releaseSpring()) }
+                liftJob.cancel()
+                if (dragged) {
+                    launch { lift.animateTo(0f, DragReleaseSpring) }
+                    launch { lean.animateTo(Offset.Zero, spring(dampingRatio = 1f)) }
+                } else {
+                    launch {
+                        // A quick tap still gets its press before the release.
+                        if (!lifted) lift.animateTo(1f, PressSpring)
+                        lift.animateTo(0f, releaseSpring())
+                    }
+                    launch { lean.animateTo(Offset.Zero, releaseSpring()) }
+                }
                 while (dragged) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -837,6 +855,7 @@ private fun Modifier.glassPressEffect(press: GlassPress): Modifier = graphicsLay
 }
 
 private val PressSpring = spring<Float>(dampingRatio = 0.62f, stiffness = 520f)
+private val DragReleaseSpring = spring<Float>(dampingRatio = 1f, stiffness = Spring.StiffnessMedium)
 private fun <T> releaseSpring() = spring<T>(dampingRatio = 0.38f, stiffness = Spring.StiffnessMediumLow)
 
 @Composable
