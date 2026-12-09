@@ -49,6 +49,7 @@ sealed interface SignalIconModel : Diffable<SignalIconModel> {
             override val showExclamationMark: Boolean,
             val carrierNetworkChange: Boolean,
             val showRoaming: Boolean,
+            val showVolte: Boolean = false,
         ) : CellularTypeIconModel {
             override fun logPartial(prevVal: SignalIconModel, row: TableRowLogger) {
                 if (prevVal !is Cellular) {
@@ -69,6 +70,9 @@ sealed interface SignalIconModel : Diffable<SignalIconModel> {
                     if (prevVal.showRoaming != showRoaming) {
                         row.logChange(COL_SHOW_ROAMING, showRoaming)
                     }
+                    if (prevVal.showVolte != showVolte) {
+                        row.logChange(COL_SHOW_VOLTE, showVolte)
+                    }
                 }
             }
 
@@ -79,6 +83,7 @@ sealed interface SignalIconModel : Diffable<SignalIconModel> {
                 row.logChange(COL_SHOW_EXCLAMATION, showExclamationMark)
                 row.logChange(COL_CARRIER_NETWORK_CHANGE, carrierNetworkChange)
                 row.logChange(COL_SHOW_ROAMING, showRoaming)
+                row.logChange(COL_SHOW_VOLTE, showVolte)
             }
 
             /** Convert this model to an [Int] consumable by [SignalDrawable]. */
@@ -86,7 +91,13 @@ sealed interface SignalIconModel : Diffable<SignalIconModel> {
                 if (carrierNetworkChange) {
                     SignalDrawable.getCarrierChangeState(numberOfLevels)
                 } else {
-                    SignalDrawable.getState(level, numberOfLevels, showExclamationMark, showRoaming)
+                    SignalDrawable.getState(
+                        level,
+                        numberOfLevels,
+                        showExclamationMark,
+                        showRoaming,
+                        showVolte,
+                    )
                 }
         }
 
@@ -161,5 +172,6 @@ sealed interface SignalIconModel : Diffable<SignalIconModel> {
         private const val COL_CARRIER_NETWORK_CHANGE = "carrierNetworkChange"
         private const val COL_TYPE = "type"
         private const val COL_SHOW_ROAMING = "showRoaming"
+        private const val COL_SHOW_VOLTE = "showVolte"
     }
 }

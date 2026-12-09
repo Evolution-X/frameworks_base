@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 
 data class MobileIconColors(@ColorInt val tint: Int, @ColorInt val contrast: Int)
 
@@ -303,12 +304,23 @@ object MobileIconBinder {
                         }
                     }
 
-                    // Set the mobile HD indicator (VoLTE/VoNR)
+                    // Set the mobile HD indicator (VoLTE/VoNR). Hide the separate view when the
+                    // indicator is combined into the signal icon (legacy status bar icons only).
                     launch {
-                        viewModel.showHd.distinctUntilChanged().collect { isHd ->
-                            mobileHdView.isVisible = isHd
-                            mobileHdSpace.isVisible = isHd
-                        }
+                        combine(
+                                viewModel.showHd,
+                                viewModel.icon.map { icon ->
+                                    !NewStatusBarIcons.isEnabled &&
+                                        icon is SignalIconModel.CellularTypeIconModel.Cellular &&
+                                        icon.showVolte
+                                },
+                            ) { isHd, combinedHd -> isHd && !combinedHd }
+                            .distinctUntilChanged()
+                            .collect { isHd ->
+                                if (mobileHdView.isVisible != isHd) view.requestLayout()
+                                mobileHdView.isVisible = isHd
+                                mobileHdSpace.isVisible = isHd
+                            }
                     }
 
                     // Set the roaming indicator (single SIM - end side)

@@ -449,6 +449,21 @@ class MobileIconInteractorImpl(
         }
         .stateIn(scope, SharingStarted.WhileSubscribed(), false)
 
+    /**
+     * Whether the VoLTE (HD) indicator should be combined into the signal icon. Mirrors the
+     * separate HD indicator: hidden when force hidden or when VoWiFi takes over.
+     */
+    private val showVolte: StateFlow<Boolean> =
+        combine(
+                connectionRepository.imsState,
+                isMobileHdForceHidden,
+                isVoWifiForceHidden,
+            ) { imsState, hdForceHidden, voWifiForceHidden ->
+                val voWifi = imsState.isVoWifiAvailable() && !voWifiForceHidden
+                imsState.isHdVoiceCapable() && !hdForceHidden && !voWifi
+            }
+            .stateIn(scope, SharingStarted.WhileSubscribed(), false)
+
     // Satellite level is unaffected by the inflateSignalStrength property
     // See b/346904529 for details
     private val satelliteShownLevel: StateFlow<Int> =
@@ -474,14 +489,16 @@ class MobileIconInteractorImpl(
             numberOfLevels,
             showExclamationMarkForCellular,
             carrierNetworkChangeActive,
-            showRoaming,
-        ) { cellularShownLevel, numberOfLevels, showExclamationMark, carrierNetworkChange, showRoaming ->
+            combine(showRoaming, showVolte, ::Pair),
+        ) { cellularShownLevel, numberOfLevels, showExclamationMark, carrierNetworkChange,
+            (showRoaming, showVolte) ->
             SignalIconModel.CellularTypeIconModel.Cellular(
                 cellularShownLevel,
                 numberOfLevels,
                 showExclamationMark,
                 carrierNetworkChange,
                 showRoaming,
+                showVolte,
             )
         }
 
@@ -515,6 +532,7 @@ class MobileIconInteractorImpl(
                 showExclamationMarkForCellular.value,
                 carrierNetworkChangeActive.value,
                 showRoaming.value,
+                showVolte.value,
             )
         isNonTerrestrial
             .flatMapLatest { ntn ->
