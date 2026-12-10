@@ -16,6 +16,7 @@
 package com.android.server;
 
 import android.content.Context;
+import android.security.trickystore.CertProcessorService;
 
 import com.android.server.am.*;
 import com.android.server.pm.*;
@@ -37,6 +38,9 @@ public class AxExtServiceFactory {
     public static synchronized AxExtServiceFactory init(Context context) {
         if (sInstance == null) {
             sInstance = new AxExtServiceFactory(context);
+            // keystore2 waits for this service on every attested generateKey, so
+            // publish it before anything in system_server can attest a key.
+            CertProcessorService.register();
         }
         return sInstance;
     }
