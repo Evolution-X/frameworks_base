@@ -66,6 +66,9 @@ object DynamicIslandFeatureSettings {
     private const val SCALE_DEFAULT = 1.0f
     private const val SCALE_PERCENT_DEFAULT = 100
 
+    /** Cards morph out of the island capsule and back into it (1) instead of the reveal (0). */
+    const val FLUID_MOTION = "status_bar_dynamic_island_fluid_motion"
+
     /** Open cards from the top of the capsule, over the camera cutout, instead of below it. */
     const val COVER_CUTOUT = "status_bar_dynamic_island_cover_cutout"
     /** Extra vertical offset of opened cards, in dp. */

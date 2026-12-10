@@ -25,6 +25,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
@@ -51,9 +53,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -81,6 +85,7 @@ import com.android.systemui.statusbar.quickactions.screenrecord.ui.compose.Scree
 import com.android.systemui.statusbar.quickactions.shared.model.PopupContentModel
 import com.android.systemui.statusbar.quickactions.shared.model.QuickActionChipModel
 import com.android.systemui.statusbar.quickactions.stopwatch.ui.compose.StopwatchPopup
+import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.FLUID_MOTION
 import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.POPUP_COLOR_MODE_BLUR
 import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
@@ -310,6 +315,13 @@ fun StatusBarPopup(
         // The window blur ignores the veil and the layer alpha, so it fades with them.
         val glassAlpha = remember { { alpha.value * (1f - veil.value) } }
         val cosCornerPx = with(density) { CosCardCorner.toPx() }
+        // Fluid motion: 0 is the island capsule, 1 the full card; the spring may pass 1.
+        val fluidMotion = rememberFluidIslandMotion()
+        val fluid = cos && fluidMotion
+        val morph = remember { Animatable(1f) }
+        val blur = remember { Animatable(0f) }
+        val fluidBlurPx = with(density) { FluidBlur.toPx() }
+        val fluidCornerPx = with(density) { FluidCardCorner.toPx() }
         var stackTopCardHeight by remember { mutableFloatStateOf(0f) }
         val colorMode = rememberPopupColorMode()
         // Glass cards are blurred as well, so they close in place like the blur style.
@@ -325,7 +337,43 @@ fun StatusBarPopup(
 
         // The card grows out of where the chip was, so it waits for its own bounds.
         val cosReady = cos && popupBoundsInScreen != null
-        LaunchedEffect(isVisible, cosReady) {
+        LaunchedEffect(isVisible, cosReady, fluid) {
+            if (fluid) {
+                if (isVisible && popupBoundsInScreen != null) {
+                    // The island itself grows into the card: black at first, its content
+                    // sharpening out of a blur as the spring settles.
+                    scaleX.snapTo(1f)
+                    scaleY.snapTo(1f)
+                    cardShiftX.snapTo(0f)
+                    translationY.snapTo(0f)
+                    reveal.snapTo(1f)
+                    morph.snapTo(0f)
+                    veil.snapTo(1f)
+                    blur.snapTo(fluidBlurPx)
+                    alpha.snapTo(1f)
+                    coroutineScope {
+                        launch { morph.animateTo(1f, spring(dampingRatio = 0.74f, stiffness = 320f)) }
+                        launch {
+                            veil.animateTo(0f, tween(240, delayMillis = 110, easing = FastOutSlowInEasing))
+                        }
+                        launch {
+                            blur.animateTo(0f, tween(320, delayMillis = 60, easing = FastOutSlowInEasing))
+                        }
+                    }
+                } else if (!isVisible) {
+                    coroutineScope {
+                        launch { veil.animateTo(1f, tween(140, easing = FastOutSlowInEasing)) }
+                        launch { blur.animateTo(fluidBlurPx, tween(160)) }
+                        launch {
+                            morph.animateTo(
+                                0f,
+                                spring(dampingRatio = 0.86f, stiffness = 420f, visibilityThreshold = 0.002f),
+                            )
+                        }
+                    }
+                }
+                return@LaunchedEffect
+            }
             if (cos) {
                 val chip = chipBoundsInScreen
                 val popup = popupBoundsInScreen
@@ -487,7 +535,9 @@ fun StatusBarPopup(
             visible = isVisible,
             enter = if (cos) EnterTransition.None else fadeIn(animationSpec = tween(60)),
             exit =
-                if (cos) {
+                if (fluid) {
+                    fadeOut(tween(50, delayMillis = FluidCardCloseMillis - 50))
+                } else if (cos) {
                     fadeOut(tween(50, delayMillis = CosCardCloseMillis - 50))
                 } else {
                     fadeOut(animationSpec = tween(160))
@@ -508,7 +558,31 @@ fun StatusBarPopup(
                             this.scaleY = scaleY.value
                             this.alpha = alpha.value
                             this.translationY = translationY.value
-                            if (cos) {
+                            if (fluid) {
+                                val radius = blur.value
+                                renderEffect =
+                                    if (radius > 0.5f) BlurEffect(radius, radius, TileMode.Decal)
+                                    else null
+                                this.transformOrigin =
+                                    if (stacked) TransformOrigin(0.5f, 0f) else TransformOrigin.Center
+                                val f = morph.value
+                                // Past 1 the spring swells the card a touch before it settles.
+                                val swell = 1f + (f - 1f).coerceAtLeast(0f) * 0.5f
+                                this.scaleX = swell
+                                this.scaleY = swell
+                                val chip = chipBoundsInScreen
+                                val popup = popupBoundsInScreen
+                                this.clip = f < 0.999f && chip != null && popup != null
+                                if (this.clip && chip != null && popup != null) {
+                                    this.shape =
+                                        IslandMorphShape(
+                                            chip.translate(-popup.left, -popup.top),
+                                            f,
+                                            fluidCornerPx,
+                                        )
+                                }
+                            } else if (cos) {
+                                renderEffect = null
                                 this.translationX = cardShiftX.value
                                 this.transformOrigin =
                                     if (stacked) TransformOrigin(0.5f, 0f)
@@ -582,6 +656,36 @@ private val CosCardMove = CubicBezierEasing(0.6f, 0f, 0.1f, 1f)
 internal val CosCardGrow = CubicBezierEasing(0.3f, 0f, 0.1f, 1f)
 private val CosCardCorner = 32.dp
 internal const val CosCardCloseMillis = 400
+
+private val FluidBlur = 18.dp
+private val FluidCardCorner = 32.dp
+internal const val FluidCardCloseMillis = 380
+
+/** Whether island cards morph out of the capsule instead of the ColorOS card reveal. */
+@Composable
+internal fun rememberFluidIslandMotion(): Boolean = rememberIslandInt(FLUID_MOTION, 0).value == 1
+
+/** The card clipped to a rounded rect between the island capsule [from] (0) and itself (1). */
+private class IslandMorphShape(
+    private val from: Rect,
+    private val fraction: Float,
+    private val cornerPx: Float,
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
+        val f = fraction.coerceIn(0f, 1f)
+        fun mix(a: Float, b: Float) = a + (b - a) * f
+        val left = mix(from.left, 0f)
+        val top = mix(from.top, 0f)
+        val right = mix(from.right, size.width)
+        val bottom = mix(from.bottom, size.height)
+        val r = minOf(mix(from.height / 2f, cornerPx), (right - left) / 2f, (bottom - top) / 2f)
+        return Outline.Rounded(RoundRect(left, top, right, bottom, CornerRadius(r.coerceAtLeast(0f))))
+    }
+}
 
 /** Reveals the card from a small rounded rectangle in its middle out to its full size. */
 private class CosRevealShape(

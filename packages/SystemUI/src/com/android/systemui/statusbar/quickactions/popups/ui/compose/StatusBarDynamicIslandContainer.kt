@@ -95,6 +95,8 @@ fun StatusBarDynamicIslandContainer(
         }
     // The ColorOS island is drawn on a top camera only; a side-docked pill keeps our own look.
     val cos = sideEdge == null
+    val fluidMotion = rememberFluidIslandMotion()
+    val fluid = cos && fluidMotion
     var selectedChipId by remember { mutableStateOf<QuickActionChipId?>(null) }
     var popupAnchorChip by remember { mutableStateOf<QuickActionChipModel.PopupChip?>(null) }
     var popupVisible by remember { mutableStateOf(false) }
@@ -195,7 +197,13 @@ fun StatusBarDynamicIslandContainer(
             popupVisible = true
         } else if (popupAnchorChip != null) {
             popupVisible = false
-            delay(if (cos) CosCardCloseMillis + 20L else 220L)
+            delay(
+                when {
+                    fluid -> FluidCardCloseMillis + 20L
+                    cos -> CosCardCloseMillis + 20L
+                    else -> 220L
+                }
+            )
             popupAnchorChip = null
             stacked = false
         }
