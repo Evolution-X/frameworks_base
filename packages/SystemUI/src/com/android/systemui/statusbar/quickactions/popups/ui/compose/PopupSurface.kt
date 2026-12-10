@@ -29,6 +29,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -71,14 +72,26 @@ private fun Modifier.plainBlurBehind(
     // The themed tint must hide what is behind: its text follows the theme, not the app behind.
     val themedTint = MaterialTheme.colorScheme.surfaceContainerHigh.toArgb()
     val overlayColor = tint ?: remember(themedTint) { atLeastAlpha(themedTint, 0xCC) }
-    val blurEnabled =
-        remember(context) {
-            context.getSystemService(WindowManager::class.java)?.isCrossWindowBlurEnabled == true
+    // Battery Saver and the developer option turn window blur off and on while a card is open,
+    // so follow it instead of reading it once.
+    val blurEnabled by
+        produceState(
+            initialValue =
+                context.getSystemService(WindowManager::class.java)?.isCrossWindowBlurEnabled ==
+                    true,
+            context,
+        ) {
+            val wm = context.getSystemService(WindowManager::class.java) ?: return@produceState
+            val listener = java.util.function.Consumer<Boolean> { value = it }
+            wm.addCrossWindowBlurEnabledListener(context.mainExecutor, listener)
+            awaitDispose { wm.removeCrossWindowBlurEnabledListener(listener) }
         }
     DisposableEffect(view) { onDispose { holder[0]?.setVisible(false, false) } }
     return drawBehind {
         val root = view.viewRootImpl
         if (!blurEnabled || root == null) {
+            // A region from before blur was turned off would otherwise stay on screen.
+            holder[0]?.setVisible(false, false)
             drawOutline(
                 shape.createOutline(size, layoutDirection, this),
                 // Without blur a light glass tint would leave white text on white.
