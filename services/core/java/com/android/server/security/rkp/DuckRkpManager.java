@@ -35,6 +35,7 @@ import java.security.cert.X509Certificate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -50,6 +51,7 @@ public final class DuckRkpManager {
     private static final long COOLDOWN_MS = 60000;
     private static final long RETRY_MS = TimeUnit.MINUTES.toMillis(30);
     private static final long MAX_RETRY_MS = TimeUnit.HOURS.toMillis(6);
+    private static final int MAX_AUTOMATIC_FAILURES = 5;
     private static final long NETWORK_CHECK_MS = TimeUnit.HOURS.toMillis(1);
     private static final long ALARM_WINDOW_MS = TimeUnit.MINUTES.toMillis(10);
     private static final String AUTO_STATE_KEY = "spoof_duck_rkp_auto_state";
@@ -65,12 +67,30 @@ public final class DuckRkpManager {
             new File(Environment.getDataSystemDirectory(), "duck_rkp.xml"));
     private final ExecutorService mWorker = Executors.newSingleThreadExecutor(
             runnable -> new Thread(runnable, "DuckRkp"));
+    private final ExecutorService mHealthWorker = Executors.newSingleThreadExecutor(
+            runnable -> new Thread(runnable, "DuckRkpHealth"));
+    private final DuckRkpRevocation mRevocation = new DuckRkpRevocation();
+    private DuckRkpRevocation.Result mRevocationResult = DuckRkpRevocation.Result.unknown();
+    private DuckRkpDiagnostics.Conflicts mConflicts =
+            new DuckRkpDiagnostics.Conflicts("unavailable", List.of());
+    private boolean mHealthChecking;
+    private long mNextHealthCheck;
+    private long mHealthGeneration;
+    private String mCertificateState = "no_key";
+    private int mCertificateCount;
+    private boolean mTimedOut;
+    private long mFinishedAt;
+    private String mFailedStage = "idle";
+    private String mBackend = "none";
+    private String mSubmissionState = "not_submitted";
+    private int mLastHttpStatus;
     private String mGenerated;
     private long mExpiresAt;
     private long mRenewAt;
     private long mNextAttempt;
     private long mNextAutomaticAt;
     private int mFailures;
+    private int mRejectedStatus;
     private boolean mAutomaticPaused;
     private boolean mWaitingForNetwork;
     private long mGeneration;
@@ -103,6 +123,9 @@ public final class DuckRkpManager {
         context.registerReceiver(new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {
+                synchronized (DuckRkpManager.this) {
+                    invalidateHealth();
+                }
                 requestSchedule();
             }
         }, new IntentFilter(Intent.ACTION_TIME_CHANGED), null, mHandler,
@@ -117,11 +140,14 @@ public final class DuckRkpManager {
             if (state != null) {
                 JSONObject saved = new JSONObject(state);
                 mNextAttempt = Math.min(saved.getLong("next_attempt"),
-                        System.currentTimeMillis() + MAX_RETRY_MS);
-                mFailures = Math.max(0, Math.min(5, saved.getInt("failures")));
+                        System.currentTimeMillis() + DuckRkpV1.MAX_RETRY_AFTER_MS);
+                mFailures = Math.max(0, Math.min(MAX_AUTOMATIC_FAILURES, saved.getInt("failures")));
                 mAutomaticPaused = saved.getBoolean("paused");
                 mFailure = saved.getString("error");
+                if ("submission_unknown".equals(mFailure)) mSubmissionState = "unknown";
                 mDetail = saved.getInt("detail");
+                mRejectedStatus = saved.optInt("rejected_status",
+                        isPermanentFailure(mFailure, mDetail) ? mDetail : 0);
                 if (mAutomaticPaused && (mFailure.equals("hal_unsupported")
                         || mFailure.equals("hal_rejected")) && DuckRkpNative.available()) {
                     mAutomaticPaused = false;
@@ -158,6 +184,7 @@ public final class DuckRkpManager {
     }
 
     public synchronized Bundle getState() {
+        requestHealthCheck();
         Bundle state = new Bundle();
         boolean imported = hasImportedKeybox();
         boolean enabled = isEnabled();
@@ -173,14 +200,52 @@ public final class DuckRkpManager {
         state.putLong("renew_at", mRenewAt);
         state.putLong("next_automatic_at", mNextAutomaticAt);
         state.putBoolean("automatic_paused", mAutomaticPaused);
+        state.putBoolean("provisioning_blocked", mRejectedStatus != 0);
+        state.putInt("rejection_status", mRejectedStatus);
         state.putBoolean("waiting_for_network", mWaitingForNetwork);
         state.putLong("revision", mRevision);
-        state.putLong("retry_after_ms", Math.max(0,
-                COOLDOWN_MS - (SystemClock.elapsedRealtime() - mLastAttempt)));
+        state.putLong("retry_after_ms", Math.max(Math.max(0,
+                COOLDOWN_MS - (SystemClock.elapsedRealtime() - mLastAttempt)),
+                mNextAttempt - System.currentTimeMillis()));
         state.putString("stage", mStage);
-        state.putString("error", mBusy && SystemClock.elapsedRealtime() - mStartedAt >= TIMEOUT_MS
+        state.putString("error", mBusy && mFailure.isEmpty()
+                && SystemClock.elapsedRealtime() - mStartedAt >= TIMEOUT_MS
                 ? "timeout" : mFailure);
         state.putInt("detail", mDetail);
+        state.putInt("failure_count", mFailures);
+        boolean timedOut = mTimedOut || (mBusy
+                && SystemClock.elapsedRealtime() - mStartedAt >= TIMEOUT_MS);
+        state.putBoolean("timed_out", timedOut);
+        state.putString("request_state", requestState(mBusy, timedOut, mFailure, mStage));
+        state.putString("submission_state", mSubmissionState);
+        state.putString("failed_stage", mFailedStage);
+        state.putString("backend", mBackend);
+        state.putInt("last_http_status", mLastHttpStatus);
+        state.putLong("request_elapsed_ms", requestElapsed(mBusy, mStartedAt, mFinishedAt,
+                SystemClock.elapsedRealtime()));
+        state.putString("key_source", imported ? "imported" : mGenerated != null
+                ? "generated" : "none");
+        String certificateState = mHealthChecking && "no_key".equals(mCertificateState)
+                && (imported || mGenerated != null) ? "checking" : mCertificateState;
+        if (!imported && mGenerated != null && mExpiresAt <= System.currentTimeMillis()) {
+            certificateState = "expired";
+        }
+        state.putString("certificate_state", certificateState);
+        state.putInt("certificate_count", mCertificateCount);
+        state.putBoolean("health_check_running", mHealthChecking);
+        String revocationStatus = mRevocationResult.status();
+        boolean stale = mRevocationResult.stale() || (mRevocationResult.checkedAt() > 0
+                && !DuckRkpRevocation.isFresh(mRevocationResult.checkedAt(),
+                        System.currentTimeMillis()));
+        if (stale && "good".equals(revocationStatus)) revocationStatus = "stale";
+        state.putString("revocation_status", revocationStatus);
+        state.putLong("revocation_checked_at", mRevocationResult.checkedAt());
+        state.putBoolean("revocation_from_cache", mRevocationResult.cached());
+        state.putBoolean("revocation_stale", stale);
+        state.putString("conflict_scan", mConflicts.status());
+        state.putStringArray("conflicting_modules", mConflicts.modules().toArray(new String[0]));
+        state.putString("play_integrity", "not_checked");
+        state.putString("diagnostics", DuckRkpDiagnostics.report(state));
         return state;
     }
 
@@ -204,11 +269,18 @@ public final class DuckRkpManager {
         if (!mLoaded || !isEnabled() || !masterEnabled() || hasImportedKeybox()) {
             throw new IllegalStateException("Device RKP is disabled");
         }
+        if (mRejectedStatus != 0) {
+            throw new IllegalStateException("Provisioning refused by the server (HTTP "
+                    + mRejectedStatus + ")");
+        }
+        if (System.currentTimeMillis() < mNextAttempt) {
+            throw new IllegalStateException("Provisioning retry backoff is still active");
+        }
         long now = SystemClock.elapsedRealtime();
         if (mBusy || now - mLastAttempt < COOLDOWN_MS) {
             throw new IllegalStateException("An RKP request is active or was attempted recently");
         }
-        if (manual) mFailures = 0;
+        if (manual && mAutomaticPaused) mFailures = 0;
         // A system_server restart must not replay a possibly submitted signing request.
         writeAutomaticState("submission_unknown", 0, true, 0);
         mAutomaticPaused = false;
@@ -218,6 +290,12 @@ public final class DuckRkpManager {
         mStartedAt = now;
         mLastAttempt = now;
         mBusy = true;
+        mTimedOut = false;
+        mFinishedAt = 0;
+        mFailedStage = "idle";
+        mBackend = "none";
+        mLastHttpStatus = 0;
+        mSubmissionState = "not_submitted";
         mFailure = "";
         mDetail = 0;
         mStage = "hardware";
@@ -225,7 +303,10 @@ public final class DuckRkpManager {
             synchronized (this) {
                 if (mBusy && generation == mGeneration) {
                     mGeneration++;
-                    mFailure = "timeout";
+                    mTimedOut = true;
+                    mFailedStage = mStage;
+                    mFailure = "not_submitted".equals(mSubmissionState)
+                            ? "timeout" : "submission_unknown";
                     mAutomaticPaused = true;
                     mNextAttempt = 0;
                     mStage = "idle";
@@ -238,9 +319,22 @@ public final class DuckRkpManager {
     }
 
     private void runProvisioning(long generation, Runnable timeout) {
+        long retryAfter = 0;
         try {
-            DuckRkpCertificates.Result result = DuckRkpV1.provision(
-                    stage -> progress(generation, stage));
+            DuckRkpCertificates.Result result = DuckRkpV1.provision(new DuckRkpV1.Progress() {
+                @Override
+                public void update(String stage) throws DuckRkpV1.Failure {
+                    progress(generation, stage);
+                }
+
+                @Override
+                public void backend(int backend) throws DuckRkpV1.Failure {
+                    synchronized (DuckRkpManager.this) {
+                        progress(generation, "hardware");
+                        mBackend = backend == 2 ? "native_v2" : backend == 1 ? "native_v1" : "aidl";
+                    }
+                }
+            });
             synchronized (this) {
                 progress(generation, "saving");
                 Validity validity = validateGenerated(result.xml);
@@ -250,18 +344,38 @@ public final class DuckRkpManager {
                 mRenewAt = validity.renewAt();
                 mRevision++;
                 mStage = "ready";
+                invalidateHealth();
                 resetRevocation();
                 mOnChanged.run();
             }
         } catch (Exception e) {
             synchronized (this) {
+                if (e instanceof DuckRkpV1.Failure failure && "http_error".equals(failure.code)) {
+                    mLastHttpStatus = failure.detail;
+                    mSubmissionState = "response_received";
+                }
+                if (e instanceof DuckRkpV1.Failure failure
+                        && isPermanentFailure(failure.code, failure.detail)) {
+                    mRejectedStatus = failure.detail;
+                    saveAutomaticState();
+                }
                 if (generation == mGeneration) {
+                    mFailedStage = mStage;
                     if (e instanceof DuckRkpV1.Failure) {
                         mFailure = ((DuckRkpV1.Failure) e).code;
                         mDetail = ((DuckRkpV1.Failure) e).detail;
+                        retryAfter = ((DuckRkpV1.Failure) e).retryAfterMillis;
+                    } else if (e instanceof java.security.cert.CertificateExpiredException) {
+                        mFailure = "certificate_expired";
+                    } else if (e instanceof java.security.cert.CertificateNotYetValidException) {
+                        mFailure = "certificate_not_yet_valid";
                     } else {
                         mFailure = "provision_failed";
                     }
+                    if ("timeout".equals(mFailure) || "native_timeout".equals(mFailure)) {
+                        mTimedOut = true;
+                    }
+                    if ("submission_unknown".equals(mFailure)) mSubmissionState = "unknown";
                     mStage = "idle";
                     Slog.w(TAG, "Provisioning ended: " + mFailure + " (" + mDetail + ")");
                 }
@@ -270,15 +384,17 @@ public final class DuckRkpManager {
             mHandler.removeCallbacks(timeout);
             synchronized (this) {
                 mBusy = false;
+                mFinishedAt = SystemClock.elapsedRealtime();
                 if (generation == mGeneration) {
                     if (mFailure.isEmpty()) {
                         mFailures = 0;
                         mAutomaticPaused = false;
                         mNextAttempt = System.currentTimeMillis() + COOLDOWN_MS;
                     } else if (isRetryable(mFailure, mDetail)) {
-                        mFailures = Math.min(5, mFailures + 1);
-                        mAutomaticPaused = false;
-                        mNextAttempt = System.currentTimeMillis() + retryDelay(mFailures);
+                        mFailures = Math.min(MAX_AUTOMATIC_FAILURES, mFailures + 1);
+                        mAutomaticPaused = mFailures >= MAX_AUTOMATIC_FAILURES;
+                        mNextAttempt = System.currentTimeMillis()
+                                + Math.max(retryDelay(mFailures), retryAfter);
                     } else {
                         mAutomaticPaused = true;
                         mNextAttempt = 0;
@@ -288,6 +404,99 @@ public final class DuckRkpManager {
                 requestSchedule();
             }
         }
+    }
+
+    private void invalidateHealth() {
+        mHealthGeneration++;
+        mNextHealthCheck = 0;
+        mCertificateState = "checking";
+        mCertificateCount = 0;
+        mRevocationResult = DuckRkpRevocation.Result.unknown();
+    }
+
+    private void requestHealthCheck() {
+        if (!mLoaded || mHealthChecking || SystemClock.elapsedRealtime() < mNextHealthCheck) return;
+        String imported = importedKeybox();
+        mHealthChecking = true;
+        long revision = mRevision;
+        long healthGeneration = mHealthGeneration;
+        String generated = mGenerated;
+        mHealthWorker.execute(() -> {
+            DuckRkpDiagnostics.Conflicts conflicts =
+                    new DuckRkpDiagnostics.Conflicts("unavailable", List.of());
+            String certificateState = "no_key";
+            List<X509Certificate> certificates = new ArrayList<>();
+            DuckRkpRevocation.Result revocation = DuckRkpRevocation.Result.unknown();
+            try {
+                conflicts = DuckRkpDiagnostics.scan(new File("/data/adb/modules"));
+                String xml = imported != null && !imported.isEmpty()
+                        ? new String(Base64.decode(imported, Base64.DEFAULT), StandardCharsets.UTF_8)
+                        : generated;
+                if (xml != null && !xml.isEmpty()) {
+                    KeyBoxManager manager = new KeyBoxManager();
+                    if (xml.length() > DuckRkpCbor.LIMIT || !manager.parseKeybox(xml)) {
+                        throw new IllegalArgumentException("Invalid keybox");
+                    }
+                    for (String algorithm : new String[] {"EC", "RSA"}) {
+                        KeyBoxManager.KeyBox keybox = manager.getKeybox(algorithm);
+                        if (keybox == null) continue;
+                        for (Certificate certificate : keybox.certificates) {
+                            X509Certificate x509 = (X509Certificate) certificate;
+                            if (!certificates.contains(x509)) certificates.add(x509);
+                        }
+                    }
+                    if (certificates.isEmpty()) throw new IllegalArgumentException("Empty chain");
+                    certificateState = "imported_unverified";
+                    if (imported == null || imported.isEmpty()) {
+                        try {
+                            validateGenerated(xml);
+                            certificateState = "valid";
+                        } catch (java.security.cert.CertificateExpiredException e) {
+                            certificateState = "expired";
+                        } catch (java.security.cert.CertificateNotYetValidException e) {
+                            certificateState = "not_yet_valid";
+                        }
+                    }
+                    revocation = mRevocation.check(certificates);
+                }
+            } catch (java.security.cert.CertificateExpiredException e) {
+                certificateState = "expired";
+            } catch (java.security.cert.CertificateNotYetValidException e) {
+                certificateState = "not_yet_valid";
+            } catch (Exception e) {
+                certificateState = "invalid";
+            } finally {
+                synchronized (DuckRkpManager.this) {
+                    mHealthChecking = false;
+                    if (revision == mRevision && healthGeneration == mHealthGeneration
+                            && Objects.equals(imported, importedKeybox())
+                            && Objects.equals(generated, mGenerated)) {
+                        mConflicts = conflicts;
+                        mCertificateState = certificateState;
+                        mCertificateCount = certificates.size();
+                        mRevocationResult = revocation;
+                        mNextHealthCheck = SystemClock.elapsedRealtime() + TimeUnit.MINUTES.toMillis(5);
+                    }
+                }
+            }
+        });
+    }
+
+    static String requestState(boolean busy, boolean timedOut, String error, String stage) {
+        if (busy) {
+            if (timedOut) return "timed_out_worker_running";
+            return "canceled".equals(error) || "submission_unknown".equals(error)
+                    ? "canceling_worker_running" : "in_progress";
+        }
+        if ("submission_unknown".equals(error)) return "submission_unknown";
+        if (timedOut || "timeout".equals(error) || "native_timeout".equals(error)) return "timed_out";
+        if (!error.isEmpty()) return "failed";
+        return "ready".equals(stage) ? "complete" : "idle";
+    }
+
+    static long requestElapsed(boolean busy, long startedAt, long finishedAt, long now) {
+        if (startedAt <= 0) return 0;
+        return Math.max(0, (busy ? now : finishedAt) - startedAt);
     }
 
     private void saveGenerated(String xml) throws DuckRkpV1.Failure {
@@ -319,7 +528,16 @@ public final class DuckRkpManager {
         if (SystemClock.elapsedRealtime() - mStartedAt >= TIMEOUT_MS) {
             throw new DuckRkpV1.Failure("timeout");
         }
-        mStage = stage;
+        if ("submitting".equals(stage)) {
+            mSubmissionState = "possibly_submitted";
+            mStage = "signing";
+        } else if ("response_received".equals(stage)) {
+            mSubmissionState = "response_received";
+            mLastHttpStatus = 200;
+            mStage = "signing";
+        } else {
+            mStage = stage;
+        }
     }
 
     public synchronized void setImportedKeybox(String payload) {
@@ -358,6 +576,7 @@ public final class DuckRkpManager {
         mRevision++;
         mFailure = "";
         mStage = "idle";
+        invalidateHealth();
         resetRevocation();
         saveAutomaticState();
         requestSchedule();
@@ -382,9 +601,11 @@ public final class DuckRkpManager {
 
     private void cancelProvisioning() {
         mGeneration++;
+        if (mBusy) mFailedStage = mStage;
         mStage = "idle";
         if (mBusy) {
-            mFailure = "canceled";
+            mFailure = "possibly_submitted".equals(mSubmissionState)
+                    ? "submission_unknown" : "canceled";
             mAutomaticPaused = true;
             mNextAttempt = 0;
             saveAutomaticState();
@@ -401,7 +622,8 @@ public final class DuckRkpManager {
         mNextAutomaticAt = 0;
         mWaitingForNetwork = false;
         try {
-            if (!mLoaded || mBusy || mAutomaticPaused || !isEnabled() || !masterEnabled()
+            if (!mLoaded || mBusy || mAutomaticPaused || mRejectedStatus != 0
+                    || !isEnabled() || !masterEnabled()
                     || hasImportedKeybox() || !isQualcomm()
                     || !(ServiceManager.isDeclared(DuckRkpV1.SERVICE)
                             || DuckRkpNative.available())) return;
@@ -436,7 +658,7 @@ public final class DuckRkpManager {
         try {
             String state = new JSONObject().put("error", error).put("detail", detail)
                     .put("paused", paused).put("next_attempt", nextAttempt)
-                    .put("failures", mFailures).toString();
+                    .put("failures", mFailures).put("rejected_status", mRejectedStatus).toString();
             if (!Settings.Secure.putStringForUser(mResolver, AUTO_STATE_KEY, state,
                     UserHandle.USER_SYSTEM)) {
                 throw new IllegalStateException("Cannot save automatic provisioning state");
@@ -463,6 +685,10 @@ public final class DuckRkpManager {
 
     static long retryDelay(int failures) {
         return Math.min(MAX_RETRY_MS, RETRY_MS * (1L << Math.min(4, Math.max(0, failures - 1))));
+    }
+
+    static boolean isPermanentFailure(String error, int detail) {
+        return "http_error".equals(error) && (detail == 403 || detail == 444);
     }
 
     static boolean isRetryable(String error, int detail) {
