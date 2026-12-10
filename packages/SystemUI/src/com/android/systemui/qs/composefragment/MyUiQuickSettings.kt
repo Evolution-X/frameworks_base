@@ -58,11 +58,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.android.settingslib.volume.domain.interactor.AudioVolumeInteractor
 import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
-import com.android.systemui.common.ui.compose.Icon
 import com.android.systemui.media.remedia.ui.compose.MediaUiBehavior
 import com.android.systemui.media.remedia.ui.viewmodel.MediaViewModel
 import com.android.systemui.common.ui.compose.PagerDots
 import com.android.systemui.qs.panels.ui.compose.TileListener
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.SmallTileContent
 import com.android.systemui.qs.panels.ui.compose.VerticalBrightnessSlider
 import com.android.systemui.qs.panels.ui.compose.VerticalVolumeSlider
 import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
@@ -146,10 +146,10 @@ private fun MyUiCardRow(tile: TileViewModel) {
                     ),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                icon = icon,
-                tint = if (active) activeContent() else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(22.dp),
+            SmallTileContent(
+                iconProvider = { icon },
+                color = if (active) activeContent() else MaterialTheme.colorScheme.onSurface,
+                size = { 22.dp },
             )
         }
         Column {
@@ -210,7 +210,7 @@ fun MyUiTile(tile: TileViewModel, modifier: Modifier = Modifier) {
         verticalArrangement = spacedBy(8.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon = icon, tint = content, modifier = Modifier.size(26.dp))
+        SmallTileContent(iconProvider = { icon }, color = content, size = { 26.dp })
         Text(
             text = uiState.label,
             color = content,
