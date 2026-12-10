@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -83,11 +84,30 @@ internal object CosIsland {
     val CallExtraHeight = 10.dp
     val CallMinWidth = 150.dp
 
-    /** Island height around a camera [hole], scaled by the user's height [scale] but never
-     *  shorter than the hole itself, and taller for a call when [tall]. */
-    fun height(hole: Dp, scale: Float = 1f, tall: Boolean = false): Dp =
-        maxOf(hole, maxOf(MinHeight, hole + 4.dp) * scale) +
-            if (tall) CallExtraHeight else 0.dp
+    /** The shortest island that still fits its icons and text. */
+    private val ContentMinHeight = 24.dp
+
+    /**
+     * Island height around a camera [hole], and taller for a call when [tall]. At 100% it is the
+     * stock fit, a little taller than the hole. Above that the user's height [scale] multiplies
+     * it. Below it the island closes in on the hole, reaching it at the lowest scale, so the
+     * whole slider range does something without the island ever being shorter than the camera.
+     */
+    fun height(hole: Dp, scale: Float = 1f, tall: Boolean = false): Dp {
+        val base = maxOf(MinHeight, hole + 4.dp)
+        val floor = maxOf(hole, ContentMinHeight).coerceAtMost(base)
+        val h =
+            if (scale >= 1f) {
+                base * scale
+            } else {
+                val f =
+                    ((scale - DynamicIslandFeatureSettings.SCALE_MIN) /
+                            (1f - DynamicIslandFeatureSettings.SCALE_MIN))
+                        .coerceIn(0f, 1f)
+                floor + (base - floor) * f
+            }
+        return h + if (tall) CallExtraHeight else 0.dp
+    }
 
     internal suspend fun press(scale: Animatable<Float, *>, down: Boolean) {
         if (down) scale.animateTo(0.98f, tween(200, easing = PressDown))
