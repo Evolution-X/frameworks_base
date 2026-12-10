@@ -17,6 +17,7 @@ import java.security.cert.X509Certificate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -138,10 +139,14 @@ final class DuckRkpCertificates {
         if (path.size() < 2 || path.size() > 16) {
             throw new IllegalArgumentException("Invalid certificate path size");
         }
+        if (new HashSet<>(path).size() != path.size()) {
+            throw new IllegalArgumentException("Duplicate certificate in path");
+        }
+        Date now = new Date();
         long expiresAt = Long.MAX_VALUE;
         for (int i = 0; i < path.size(); i++) {
             X509Certificate certificate = path.get(i);
-            certificate.checkValidity();
+            certificate.checkValidity(now);
             if (certificate.getBasicConstraints() < i) {
                 throw new IllegalArgumentException("CA cannot sign an application certificate");
             }
@@ -152,6 +157,9 @@ final class DuckRkpCertificates {
             expiresAt = Math.min(expiresAt, certificate.getNotAfter().getTime());
         }
         X509Certificate root = path.get(path.size() - 1);
+        if (!root.getSubjectX500Principal().equals(root.getIssuerX500Principal())) {
+            throw new IllegalArgumentException("Attestation root is not self-issued");
+        }
         root.verify(root.getPublicKey());
         byte[] digest = MessageDigest.getInstance("SHA-256").digest(root.getEncoded());
         StringBuilder fingerprint = new StringBuilder();
@@ -163,6 +171,7 @@ final class DuckRkpCertificates {
             throw new IllegalArgumentException("Untrusted attestation root");
         }
         PKIXParameters parameters = new PKIXParameters(Set.of(new TrustAnchor(root, null)));
+        parameters.setDate(now);
         parameters.setRevocationEnabled(false);
         CertPathValidator.getInstance("PKIX").validate(
                 CertificateFactory.getInstance("X.509").generateCertPath(
