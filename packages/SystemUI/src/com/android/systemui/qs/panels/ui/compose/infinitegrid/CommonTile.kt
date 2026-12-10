@@ -31,7 +31,6 @@ import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -88,6 +87,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.android.compose.interaction.rememberCancellablePressInteractionSource
 import com.android.compose.modifiers.fadedEndEdge
 import com.android.compose.modifiers.size
 import com.android.compose.modifiers.thenIf
@@ -151,7 +151,17 @@ fun LargeTileContent(
         val animatedBackgroundColor by
             animateColorAsState(colors.iconBackground, label = "QSTileDualTargetBackgroundColor")
         val focusBorderColor = MaterialTheme.colorScheme.secondary
-        val interactionSource = remember { MutableInteractionSource() }
+        val interactionSource = rememberCancellablePressInteractionSource()
+        val toggleLongClick =
+            onLongClick?.let { onLongClick ->
+                {
+                    onLongClick()
+                    // The long click action may open a new window before the pointer is released,
+                    // in which case the clickable never receives the up event and the ripple stays
+                    // visible. End the press explicitly.
+                    interactionSource.cancelActivePresses()
+                }
+            }
         val currentToggleClick by rememberUpdatedState(toggleClick)
         val currentOnLongClick by rememberUpdatedState(onLongClick)
         Box(
@@ -170,7 +180,7 @@ fun LargeTileContent(
                             .verticalSquish(squishiness)
                             .combinedClickable(
                                 onClick = toggleClick!!,
-                                onLongClick = onLongClick,
+                                onLongClick = toggleLongClick,
                                 onLongClickLabel = longPressLabel,
                                 hapticFeedbackEnabled = false, // Haptics handled separately
                                 interactionSource = interactionSource,

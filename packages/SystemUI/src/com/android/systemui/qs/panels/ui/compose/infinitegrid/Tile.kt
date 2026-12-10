@@ -90,6 +90,7 @@ import com.android.compose.animation.Expandable
 import com.android.compose.animation.bounceable
 import com.android.compose.animation.rememberExpandableController
 import com.android.compose.animation.scene.ContentScope
+import com.android.compose.interaction.rememberCancellablePressInteractionSource
 import com.android.compose.modifiers.thenIf
 import com.android.compose.theme.LocalAndroidColorScheme
 import com.android.mechanics.compose.modifier.verticalFadeContentReveal
@@ -237,7 +238,7 @@ fun ContentScope.Tile(
         val animatedColor by animateColorAsState(colors.background, label = "QSTileBackgroundColor")
         val animationStyle = rememberQSTileAnimationStyle()
         val isDualTarget = uiState.handlesToggleClick
-        val interactionSource = remember { MutableInteractionSource() }
+        val interactionSource = rememberCancellablePressInteractionSource()
 
         // Bounce the tile's container if it is toggleable and is not a large
         // dual target tile. These don't toggle on main click.
@@ -336,6 +337,11 @@ fun ContentScope.Tile(
                                     tile.mainClick(expandable)
                                 }
                             }
+
+                            // The long click action may open a new window before the pointer is
+                            // released, in which case the clickable never receives the up event
+                            // and the ripple stays visible. End the press explicitly.
+                            interactionSource.cancelActivePresses()
                         }
                         .takeIf { !useLongClickToSettings || uiState.handlesSettingsClick }
 
