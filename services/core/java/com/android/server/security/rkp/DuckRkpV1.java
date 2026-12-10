@@ -35,8 +35,11 @@ import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.interfaces.ECPublicKey;
 import java.security.spec.ECGenParameterSpec;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -50,23 +53,32 @@ final class DuckRkpV1 {
     static final String SERVICE = IRemotelyProvisionedComponent.DESCRIPTOR + "/default";
     private static final String ENDPOINT = "https://remoteprovisioning.googleapis.com/v1";
     private static final int HAL_LIMIT = 0xa000;
+    static final long MAX_RETRY_AFTER_MS = TimeUnit.DAYS.toMillis(1);
 
     interface Progress {
         void update(String stage) throws Failure;
+
+        default void backend(int backend) throws Failure {}
     }
 
     static final class Failure extends Exception {
         final String code;
         final int detail;
+        final long retryAfterMillis;
 
         Failure(String code) {
             this(code, 0);
         }
 
         Failure(String code, int detail) {
+            this(code, detail, 0);
+        }
+
+        Failure(String code, int detail, long retryAfterMillis) {
             super(code);
             this.code = code;
             this.detail = detail;
+            this.retryAfterMillis = retryAfterMillis;
         }
     }
 
@@ -94,20 +106,22 @@ final class DuckRkpV1 {
         for (int[] method : methods) {
             if (method[0] == 0 ? !aidl : !nativeAvailable) continue;
             try {
+                progress.backend(method[0]);
                 return provision(progress, component, method[0], method[1]);
             } catch (Failure e) {
                 android.util.Slog.w("DuckRkp", "Backend " + method[0] + " curve " + method[1]
                         + " failed: " + e.code + " (" + e.detail + ")");
-                if (!e.code.equals("hal_rejected") && !e.code.equals("native_rejected")
-                        && !e.code.equals("native_unavailable") && !e.code.equals("missing_eek")
-                        && !e.code.equals("invalid_hal_response")
-                        && !(e.code.equals("http_error") && (e.detail == 400 || e.detail == 422))) {
-                    throw e;
-                }
+                if (!canTryAnotherBackend(e)) throw e;
                 last = e;
             }
         }
         throw last;
+    }
+
+    static boolean canTryAnotherBackend(Failure failure) {
+        return failure.code.equals("hal_rejected") || failure.code.equals("native_rejected")
+                || failure.code.equals("native_unavailable") || failure.code.equals("missing_eek")
+                || failure.code.equals("invalid_hal_response");
     }
 
     private static DuckRkpCertificates.Result provision(Progress progress,
@@ -171,6 +185,10 @@ final class DuckRkpV1 {
         progress.update("validating");
         try {
             return DuckRkpCertificates.verify(key, response);
+        } catch (java.security.cert.CertificateExpiredException e) {
+            throw new Failure("certificate_expired");
+        } catch (java.security.cert.CertificateNotYetValidException e) {
+            throw new Failure("certificate_not_yet_valid");
         } catch (Exception e) {
             throw new Failure("certificate_invalid");
         }
@@ -236,6 +254,28 @@ final class DuckRkpV1 {
         return csr.toByteArray();
     }
 
+    static long retryAfterMillis(String value, long now) {
+        if (value == null) return 0;
+        value = value.trim();
+        try {
+            if (value.matches("[0-9]+")) {
+                long seconds;
+                try {
+                    seconds = Long.parseLong(value);
+                } catch (NumberFormatException e) {
+                    return MAX_RETRY_AFTER_MS;
+                }
+                return TimeUnit.SECONDS.toMillis(Math.min(
+                        seconds, TimeUnit.MILLISECONDS.toSeconds(MAX_RETRY_AFTER_MS)));
+            }
+            long date = ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME)
+                    .toInstant().toEpochMilli();
+            return Math.max(0, Math.min(MAX_RETRY_AFTER_MS, date - now));
+        } catch (RuntimeException e) {
+            return 0;
+        }
+    }
+
     private static byte[] post(String url, byte[] request, boolean signing, Progress progress)
             throws Exception {
         HttpsURLConnection connection = (HttpsURLConnection) new URL(url).openConnection();
@@ -249,12 +289,16 @@ final class DuckRkpV1 {
             connection.setRequestProperty("Accept", "application/cbor");
             connection.setDoOutput(true);
             connection.setFixedLengthStreamingMode(request.length);
-            progress.update(signing ? "signing" : "fetching");
+            progress.update(signing ? "submitting" : "fetching");
             try (OutputStream output = connection.getOutputStream()) {
                 output.write(request);
             }
             int code = connection.getResponseCode();
-            if (code != 200) throw new Failure("http_error", code);
+            if (code != 200) {
+                throw new Failure("http_error", code, retryAfterMillis(
+                        connection.getHeaderField("Retry-After"), System.currentTimeMillis()));
+            }
+            if (signing) progress.update("response_received");
             if (connection.getContentLengthLong() > DuckRkpCbor.LIMIT) {
                 throw new Failure(signing ? "submission_unknown" : "invalid_response");
             }
