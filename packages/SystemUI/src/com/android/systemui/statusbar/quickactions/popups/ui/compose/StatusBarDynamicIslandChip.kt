@@ -79,6 +79,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.systemui.common.shared.model.Icon as IconModel
@@ -206,6 +208,10 @@ fun StatusBarDynamicIslandChip(
     CameraSplitRow(
         leadingCount = viewModel.icons.size + if (cosStartText != null) 1 else 0,
         cameraGap = cameraGap,
+        // The capsule's content keeps its natural spacing, so bounds alone left a chip wider
+        // than the minimum at its natural width. Lay it out wider instead; the side-docked
+        // pill already scales its own padding.
+        widthScale = if (cos) widthScale else 1f,
         modifier =
             modifier
                 .then(boundsModifier)
@@ -769,8 +775,13 @@ private fun CameraSplitRow(
     modifier: Modifier,
     horizontalArrangement: Arrangement.Horizontal,
     verticalAlignment: Alignment.Vertical,
+    widthScale: Float = 1f,
     content: @Composable () -> Unit,
 ) {
+    if (cameraGap == null && widthScale > 1f) {
+        EdgeSpreadRow(widthScale = widthScale, modifier = modifier, content = content)
+        return
+    }
     if (cameraGap == null) {
         Row(
             modifier = modifier,
@@ -806,7 +817,11 @@ private fun CameraSplitRow(
         val leading = measureSide(measurables.take(leadingCount))
         val trailing = measureSide(measurables.drop(leadingCount))
         val side = maxOf(leading.span(), trailing.span())
-        val width = (side * 2 + gapPx).coerceIn(constraints.minWidth, constraints.maxWidth)
+        // A wider island keeps each side pinned to its edge, with the gap still centred.
+        val natural = side * 2 + gapPx
+        val width =
+            maxOf((natural * widthScale).roundToInt(), natural)
+                .coerceIn(constraints.minWidth, constraints.maxWidth)
         val height =
             (leading + trailing)
                 .maxOfOrNull { it.height }
@@ -823,6 +838,55 @@ private fun CameraSplitRow(
                 x -= it.width
                 it.placeRelative(x, (height - it.height) / 2)
                 x -= spacingPx
+            }
+        }
+    }
+}
+
+/**
+ * The island's content at its natural spacing, made [widthScale] times as wide: the first child
+ * keeps to the start and the last to the end, as at the default width, and the extra width is
+ * shared between the gaps. A lone child stays centred.
+ */
+@Composable
+private fun EdgeSpreadRow(
+    widthScale: Float,
+    modifier: Modifier,
+    content: @Composable () -> Unit,
+) {
+    Layout(content = content, modifier = modifier) { measurables, constraints ->
+        val spacingPx = CameraSplitSpacing.roundToPx()
+        var remaining = constraints.maxWidth
+        val placeables =
+            measurables.map { measurable ->
+                measurable
+                    .measure(
+                        Constraints(
+                            maxWidth = remaining.coerceAtLeast(0),
+                            maxHeight = constraints.maxHeight,
+                        )
+                    )
+                    .also { remaining -= it.width + spacingPx }
+            }
+        val natural =
+            placeables.sumOf { it.width } + spacingPx * (placeables.size - 1).coerceAtLeast(0)
+        val width = constraints.constrainWidth(maxOf((natural * widthScale).roundToInt(), natural))
+        val height = constraints.constrainHeight(placeables.maxOfOrNull { it.height } ?: 0)
+        val extra =
+            if (placeables.size > 1) (width - natural).coerceAtLeast(0) / (placeables.size - 1)
+            else 0
+        layout(width, height) {
+            if (placeables.size == 1) {
+                val only = placeables.first()
+                only.placeRelative((width - only.width) / 2, (height - only.height) / 2)
+                return@layout
+            }
+            var x = 0
+            placeables.forEachIndexed { index, placeable ->
+                // The last child is placed from the end so rounding never leaves it short.
+                val left = if (index == placeables.lastIndex) width - placeable.width else x
+                placeable.placeRelative(left, (height - placeable.height) / 2)
+                x += placeable.width + spacingPx + extra
             }
         }
     }
