@@ -51,7 +51,7 @@ fun rememberIslandCardLayout(): IslandCardLayout {
 }
 
 @Composable
-private fun rememberIslandInt(key: String, default: Int) =
+internal fun rememberIslandInt(key: String, default: Int) =
     LocalContext.current.let { context ->
         remember(context, key) { observeDynamicIslandInt(context, key, default) }
             .collectAsState(
