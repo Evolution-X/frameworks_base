@@ -10,6 +10,11 @@
     <!-- HD calling icon -->
     <dimen name="signal_icon_viewport_size">24dp</dimen>
 
+    <!-- HD calling badge, sized like the network type icon. The end margin adds up to 6sp
+         before the network type icon together with its start margin. -->
+    <dimen name="status_bar_hd_badge_height">@dimen/status_bar_mobile_type_size_updated</dimen>
+    <dimen name="status_bar_hd_badge_margin_end">3.5sp</dimen>
+
     <!-- The height of the WiFi toggle layout in Internet panel -->
     <dimen name="internet_dialog_wifi_toggle_height">56dp</dimen>
 

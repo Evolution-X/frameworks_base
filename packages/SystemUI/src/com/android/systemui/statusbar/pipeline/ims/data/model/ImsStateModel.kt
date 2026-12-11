@@ -17,7 +17,9 @@ package com.android.systemui.statusbar.pipeline.ims.data.model
 
 import android.telephony.ims.feature.MmTelFeature
 import android.telephony.ims.stub.ImsRegistrationImplBase.REGISTRATION_TECH_IWLAN
+import android.telephony.ims.stub.ImsRegistrationImplBase.REGISTRATION_TECH_LTE
 import android.telephony.ims.stub.ImsRegistrationImplBase.REGISTRATION_TECH_NONE
+import android.telephony.ims.stub.ImsRegistrationImplBase.REGISTRATION_TECH_NR
 
 data class ImsStateModel(
     val subId: Int = -1,
@@ -31,6 +33,11 @@ data class ImsStateModel(
     fun isHdVoiceCapable(): Boolean =
         registered && capabilities
             ?.isCapable(MmTelFeature.MmTelCapabilities.CAPABILITY_TYPE_VOICE) ?: false
+
+    /** HD (VoLTE/VoNR) calling: IMS voice registered over LTE or NR, not IWLAN or cross-SIM. */
+    fun isHdVoiceOverCellular(): Boolean =
+        isHdVoiceCapable() &&
+            (registrationTech == REGISTRATION_TECH_LTE || registrationTech == REGISTRATION_TECH_NR)
 
     fun isVoWifiAvailable(): Boolean =
         isHdVoiceCapable() && registrationTech == REGISTRATION_TECH_IWLAN
