@@ -54,7 +54,7 @@ final class RemoteSpeechRecognitionService extends ServiceConnector.Impl<IRecogn
 
     private final Object mLock = new Object();
 
-    private boolean mConnected = false;
+    private volatile boolean mConnected = false;
 
     /** Map containing info about connected clients indexed by the their listeners. */
     @GuardedBy("mLock")
@@ -223,15 +223,22 @@ final class RemoteSpeechRecognitionService extends ServiceConnector.Impl<IRecogn
                 run(service -> service.cancel(delegatingListener, isShutdown));
             }
 
-            // If shutdown, remove the client info from the map. Unbind if that was the last client.
+            // If shutdown, remove the client info from the map.
             if (isShutdown) {
                 removeClient(listener);
-                if (mClients.isEmpty()) {
-                    if (DEBUG) {
-                        Slog.d(TAG, "Unbinding from the recognition service.");
-                    }
-                    run(service -> unbind());
-                }
+            }
+        }
+    }
+
+    void unbindFromService() {
+        synchronized (mLock) {
+            if (DEBUG) {
+                Slog.d(TAG, "Unbinding from the recognition service.");
+            }
+            if (mConnected) {
+                run(service -> unbind());
+            } else {
+                unbind();
             }
         }
     }
@@ -344,12 +351,6 @@ final class RemoteSpeechRecognitionService extends ServiceConnector.Impl<IRecogn
             Slog.w(TAG,
                     TextUtils.formatSimple("Failed to respond with an error %d to the client",
                             errorCode), e);
-        }
-    }
-
-    boolean hasActiveSessions() {
-        synchronized (mLock) {
-            return !mClients.isEmpty();
         }
     }
 

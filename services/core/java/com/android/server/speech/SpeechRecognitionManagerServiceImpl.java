@@ -52,8 +52,10 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 final class SpeechRecognitionManagerServiceImpl extends
         AbstractPerUserSystemService<SpeechRecognitionManagerServiceImpl,
@@ -71,6 +73,10 @@ final class SpeechRecognitionManagerServiceImpl extends
 
     @GuardedBy("mLock")
     private final SparseIntArray mSessionCountByUid = new SparseIntArray();
+
+    @GuardedBy("mLock")
+    private final Map<RemoteSpeechRecognitionService, Integer> mSessionCountByService =
+            new HashMap<>();
 
     SpeechRecognitionManagerServiceImpl(
             @NonNull SpeechRecognitionManagerService master,
@@ -135,15 +141,19 @@ final class SpeechRecognitionManagerServiceImpl extends
             return;
         }
 
-        IBinder.DeathRecipient deathRecipient =
+        final AtomicBoolean sessionClosed = new AtomicBoolean(false);
+        final IBinder.DeathRecipient deathRecipient =
                 () -> handleClientDeath(
-                        clientToken, creatorCallingUid, service, true /* invoke #cancel */);
+                        clientToken, creatorCallingUid, service, true /* invoke #cancel */,
+                        sessionClosed);
 
         try {
             clientToken.linkToDeath(deathRecipient, 0);
         } catch (RemoteException e) {
             // RemoteException == binder already died, schedule disconnect anyway.
-            handleClientDeath(clientToken, creatorCallingUid, service, true /* invoke #cancel */);
+            handleClientDeath(
+                    clientToken, creatorCallingUid, service, true /* invoke #cancel */,
+                    sessionClosed);
             return;
         }
 
@@ -180,12 +190,12 @@ final class SpeechRecognitionManagerServiceImpl extends
                             service.cancel(listener, isShutdown);
 
                             if (isShutdown) {
-                                handleClientDeath(
+                                closeSessionAndUnlink(
                                         clientToken,
                                         creatorCallingUid,
                                         service,
-                                        false /* invoke #cancel */);
-                                clientToken.unlinkToDeath(deathRecipient, 0);
+                                        deathRecipient,
+                                        sessionClosed);
                             }
                         }
 
@@ -209,26 +219,55 @@ final class SpeechRecognitionManagerServiceImpl extends
                     });
                 } catch (RemoteException e) {
                     Slog.e(TAG, "Error creating a speech recognition session", e);
+                    closeSessionAndUnlink(
+                            clientToken, creatorCallingUid, service, deathRecipient, sessionClosed);
                     tryRespondWithError(callback, SpeechRecognizer.ERROR_CLIENT);
                 }
             } else {
+                closeSessionAndUnlink(
+                        clientToken, creatorCallingUid, service, deathRecipient, sessionClosed);
                 tryRespondWithError(callback, SpeechRecognizer.ERROR_CLIENT);
             }
         });
     }
 
-    private void handleClientDeath(
+    private void closeSessionAndUnlink(
             IBinder clientToken, int callingUid,
-            RemoteSpeechRecognitionService service, boolean invokeCancel) {
+            RemoteSpeechRecognitionService service,
+            IBinder.DeathRecipient deathRecipient,
+            AtomicBoolean sessionClosed) {
+        if (handleClientDeath(
+                clientToken, callingUid, service, false /* invoke #cancel */, sessionClosed)) {
+            try {
+                clientToken.unlinkToDeath(deathRecipient, 0);
+            } catch (NoSuchElementException e) {
+                // Already unlinked.
+            }
+        }
+    }
+
+    private boolean handleClientDeath(
+            IBinder clientToken, int callingUid,
+            RemoteSpeechRecognitionService service, boolean invokeCancel,
+            AtomicBoolean sessionClosed) {
+        if (!sessionClosed.compareAndSet(false, true)) {
+            return false;
+        }
         if (invokeCancel) {
             service.shutdown(clientToken);
         }
+        boolean shouldUnbind = false;
         synchronized (mLock) {
             decrementSessionCountForUidLocked(callingUid);
-            if (!service.hasActiveSessions()) {
+            if (decrementSessionCountForServiceLocked(service) == 0) {
                 removeService(callingUid, service);
+                shouldUnbind = true;
             }
         }
+        if (shouldUnbind) {
+            service.unbindFromService();
+        }
+        return true;
     }
 
     @GuardedBy("mLock")
@@ -269,6 +308,22 @@ final class SpeechRecognitionManagerServiceImpl extends
         }
     }
 
+    @GuardedBy("mLock")
+    private void incrementSessionCountForServiceLocked(RemoteSpeechRecognitionService service) {
+        mSessionCountByService.put(service, mSessionCountByService.getOrDefault(service, 0) + 1);
+    }
+
+    @GuardedBy("mLock")
+    private int decrementSessionCountForServiceLocked(RemoteSpeechRecognitionService service) {
+        int newCount = mSessionCountByService.getOrDefault(service, 1) - 1;
+        if (newCount > 0) {
+            mSessionCountByService.put(service, newCount);
+        } else {
+            mSessionCountByService.remove(service);
+        }
+        return Math.max(0, newCount);
+    }
+
     private RemoteSpeechRecognitionService createService(
             int callingUid, ComponentName serviceComponent) {
         synchronized (mLock) {
@@ -305,6 +360,7 @@ final class SpeechRecognitionManagerServiceImpl extends
                     }
 
                     incrementSessionCountForUidLocked(callingUid);
+                    incrementSessionCountForServiceLocked(existingService.get());
                     return existingService.get();
                 }
             }
@@ -339,6 +395,7 @@ final class SpeechRecognitionManagerServiceImpl extends
             }
 
             incrementSessionCountForUidLocked(callingUid);
+            incrementSessionCountForServiceLocked(service);
             return service;
         }
     }
@@ -423,6 +480,9 @@ final class SpeechRecognitionManagerServiceImpl extends
                     mRemoteServicesByUid.get(callingUid);
             if (valuesByCaller != null) {
                 valuesByCaller.remove(service);
+                if (valuesByCaller.isEmpty()) {
+                    mRemoteServicesByUid.remove(callingUid);
+                }
             }
         }
     }

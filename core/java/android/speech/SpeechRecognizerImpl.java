@@ -63,7 +63,7 @@ class SpeechRecognizerImpl extends SpeechRecognizer {
     private static final int MSG_DESTROY = 8;
 
     /** The actual RecognitionService endpoint */
-    private IRecognitionService mService;
+    private volatile IRecognitionService mService;
 
     /** Context with which the manager was created */
     private final Context mContext;
@@ -111,6 +111,10 @@ class SpeechRecognizerImpl extends SpeechRecognizer {
      * only mHandler will receive the messages
      */
     private final Queue<Message> mPendingTasks = new LinkedBlockingQueue<>();
+
+    private final Object mConnectionLock = new Object();
+    private boolean mConnecting;
+    private int mConnectionGeneration;
 
     /** The Listener that will receive all the callbacks */
     private final InternalRecognitionListener mListener = new InternalRecognitionListener();
@@ -186,11 +190,7 @@ class SpeechRecognizerImpl extends SpeechRecognizer {
             }
         }
 
-        if (mService == null) {
-            // First time connection: first establish a connection, then dispatch #startListening.
-            connectToSystemService();
-        }
-        putMessage(Message.obtain(mHandler, MSG_START, recognizerIntent));
+        ensureConnectedAndPutMessage(Message.obtain(mHandler, MSG_START, recognizerIntent));
     }
 
     @Override
@@ -230,11 +230,7 @@ class SpeechRecognizerImpl extends SpeechRecognizer {
             }
         }
 
-        if (mService == null) {
-            // First time connection: first establish a connection, then dispatch.
-            connectToSystemService();
-        }
-        putMessage(Message.obtain(mHandler, MSG_CHECK_RECOGNITION_SUPPORT,
+        ensureConnectedAndPutMessage(Message.obtain(mHandler, MSG_CHECK_RECOGNITION_SUPPORT,
                 new CheckRecognitionSupportArgs(recognizerIntent, executor, supportListener)));
     }
 
@@ -247,11 +243,7 @@ class SpeechRecognizerImpl extends SpeechRecognizer {
                 Slog.i(TAG, "Connection is not established yet");
             }
         }
-        if (mService == null) {
-            // First time connection: first establish a connection, then dispatch.
-            connectToSystemService();
-        }
-        putMessage(Message.obtain(
+        ensureConnectedAndPutMessage(Message.obtain(
                 mHandler, MSG_TRIGGER_MODEL_DOWNLOAD,
                 new ModelDownloadListenerArgs(recognizerIntent, null, null)));
     }
@@ -268,11 +260,7 @@ class SpeechRecognizerImpl extends SpeechRecognizer {
                 Slog.i(TAG, "Connection is not established yet");
             }
         }
-        if (mService == null) {
-            // First time connection: first establish a connection, then dispatch.
-            connectToSystemService();
-        }
-        putMessage(Message.obtain(
+        ensureConnectedAndPutMessage(Message.obtain(
                 mHandler, MSG_TRIGGER_MODEL_DOWNLOAD,
                 new ModelDownloadListenerArgs(recognizerIntent, executor, listener)));
     }
@@ -292,10 +280,32 @@ class SpeechRecognizerImpl extends SpeechRecognizer {
     }
 
     private void putMessage(Message msg) {
-        if (mService == null) {
+        synchronized (mConnectionLock) {
+            if (mService == null) {
+                mPendingTasks.offer(msg);
+            } else {
+                mHandler.sendMessage(msg);
+            }
+        }
+    }
+
+    private void ensureConnectedAndPutMessage(Message msg) {
+        boolean shouldConnect = false;
+        int generation = 0;
+        synchronized (mConnectionLock) {
+            if (mService != null) {
+                mHandler.sendMessage(msg);
+                return;
+            }
             mPendingTasks.offer(msg);
-        } else {
-            mHandler.sendMessage(msg);
+            if (!mConnecting) {
+                mConnecting = true;
+                generation = ++mConnectionGeneration;
+                shouldConnect = true;
+            }
+        }
+        if (shouldConnect) {
+            connectToSystemService(generation);
         }
     }
 
@@ -429,46 +439,74 @@ class SpeechRecognizerImpl extends SpeechRecognizer {
     }
 
     private void handleDestroy() {
-        if (mService != null) {
+        final IRecognitionService service;
+        synchronized (mConnectionLock) {
+            service = mService;
+            mService = null;
+            mConnecting = false;
+            mConnectionGeneration++;
+            mPendingTasks.clear();
+        }
+        if (service != null) {
             try {
-                mService.cancel(mListener, /*isShutdown*/ true);
+                service.cancel(mListener, /*isShutdown*/ true);
             } catch (final Exception e) {
                 // Not important
             }
         }
-
-        mService = null;
-        mPendingTasks.clear();
         mListener.mInternalListener = null;
     }
 
+    private void clearConnecting(int generation) {
+        synchronized (mConnectionLock) {
+            if (mConnectionGeneration == generation) {
+                mConnecting = false;
+            }
+        }
+    }
+
     /** Establishes a connection to system server proxy and initializes the session. */
-    private void connectToSystemService() {
-        if (!maybeInitializeManagerService()) {
-            return;
-        }
-
-        ComponentName componentName = getSpeechRecognizerComponentName();
-
-        if (!mOnDevice && componentName == null) {
-            mListener.onError(ERROR_CLIENT);
-            return;
-        }
-
+    private void connectToSystemService(int generation) {
+        boolean sessionRequested = false;
         try {
+            if (!maybeInitializeManagerService()) {
+                return;
+            }
+
+            ComponentName componentName = getSpeechRecognizerComponentName();
+
+            if (!mOnDevice && componentName == null) {
+                mListener.onError(ERROR_CLIENT);
+                return;
+            }
+
             mManagerService.createSession(
                     componentName,
                     mClientToken,
                     mOnDevice,
-                    new IRecognitionServiceManagerCallback.Stub(){
+                    new IRecognitionServiceManagerCallback.Stub() {
                         @Override
                         public void onSuccess(IRecognitionService service) throws RemoteException {
                             if (DBG) {
                                 Log.i(TAG, "Connected to speech recognition service");
                             }
-                            mService = service;
-                            while (!mPendingTasks.isEmpty()) {
-                                mHandler.sendMessage(mPendingTasks.poll());
+                            boolean obsolete;
+                            synchronized (mConnectionLock) {
+                                obsolete = (generation != mConnectionGeneration);
+                                if (!obsolete) {
+                                    mConnecting = false;
+                                    mService = service;
+                                    while (!mPendingTasks.isEmpty()) {
+                                        mHandler.sendMessage(mPendingTasks.poll());
+                                    }
+                                }
+                            }
+                            if (obsolete) {
+                                try {
+                                    service.cancel(mListener, /*isShutdown*/ true);
+                                } catch (final Exception e) {
+                                    // Not important
+                                }
                             }
                         }
 
@@ -476,11 +514,17 @@ class SpeechRecognizerImpl extends SpeechRecognizer {
                         public void onError(int errorCode) throws RemoteException {
                             Log.e(TAG, "Bind to system recognition service failed with error "
                                     + errorCode);
+                            clearConnecting(generation);
                             mListener.onError(errorCode);
                         }
                     });
+            sessionRequested = true;
         } catch (RemoteException e) {
             e.rethrowFromSystemServer();
+        } finally {
+            if (!sessionRequested) {
+                clearConnecting(generation);
+            }
         }
     }
 
