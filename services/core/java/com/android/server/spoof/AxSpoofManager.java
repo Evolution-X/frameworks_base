@@ -463,7 +463,7 @@ public class AxSpoofManager implements IAxSpoofManager {
         if (mResolver == null || TrickyStoreService.isAutoTargetExcluded(pkg)) return;
         // The user can switch auto-targeting off and manage the list by hand.
         if (Settings.System.getIntForUser(
-                mResolver, AUTO_TARGET_KEY, 1, UserHandle.USER_SYSTEM) == 0) return;
+                mResolver, AUTO_TARGET_KEY, 0, UserHandle.USER_SYSTEM) == 0) return;
         // Spoofing being active isn't enough: with TrickyStore switched off its target list
         // is none of our business.
         if (Settings.System.getIntForUser(
