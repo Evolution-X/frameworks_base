@@ -28,6 +28,18 @@
         android:gravity="center_vertical"
         android:orientation="horizontal" >
 
+        <!-- HD calling (VoLTE/VoNR) badge, used instead of the signal overlay when enabled -->
+        <ImageView
+            android:id="@+id/mobile_hd_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/status_bar_hd_badge_height"
+            android:layout_marginEnd="@dimen/status_bar_hd_badge_margin_end"
+            android:layout_gravity="center_vertical"
+            android:adjustViewBounds="true"
+            android:src="@drawable/ic_hd_badge"
+            android:contentDescription="@string/status_bar_hd_calling"
+            android:visibility="gone" />
+
         <FrameLayout
             android:id="@+id/inout_container"
             android:layout_height="@dimen/status_bar_mobile_inout_container_size"

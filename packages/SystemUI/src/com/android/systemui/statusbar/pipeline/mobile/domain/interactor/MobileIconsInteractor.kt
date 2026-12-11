@@ -467,6 +467,12 @@ constructor(
             .map { !it.showVowifiIcon }
             .stateIn(scope, SharingStarted.WhileSubscribed(), true)
 
+    /** True if HD calling should be drawn as a separate badge instead of inside the signal. */
+    private val isMobileHdBadge: Flow<Boolean> =
+        commonImsRepo.imsIconState
+            .map { it.hdBadge }
+            .stateIn(scope, SharingStarted.WhileSubscribed(), false)
+
     override val isDeviceInEmergencyCallsOnlyMode: Flow<Boolean> =
         mobileConnectionsRepo.isDeviceEmergencyCallCapable
 
@@ -491,6 +497,7 @@ constructor(
                 isVoWifiForceHidden,
                 mobileConnectionsRepo.getRepoForSubId(subId),
                 context,
+                isMobileHdBadge = isMobileHdBadge,
             )
             .also { reuseCache[subId] = WeakReference(it) }
 
