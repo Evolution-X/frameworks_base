@@ -90,6 +90,7 @@ object MobileIconBinder {
         }
         val mobileHdView = view.requireViewById<ImageView>(R.id.mobile_hd)
         val mobileHdSpace = view.requireViewById<Space>(R.id.mobile_hd_space)
+        val mobileHdBadgeView = view.requireViewById<ImageView>(R.id.mobile_hd_badge)
         val endSideRoamingView = view.requireViewById<ImageView>(R.id.mobile_roaming_updated)
         val dotView = view.requireViewById<StatusBarIconView>(R.id.status_bar_dot)
 
@@ -323,6 +324,14 @@ object MobileIconBinder {
                             }
                     }
 
+                    // Set the separate HD calling badge
+                    launch {
+                        viewModel.showHdBadge.distinctUntilChanged().collect { showBadge ->
+                            if (mobileHdBadgeView.isVisible != showBadge) view.requestLayout()
+                            mobileHdBadgeView.isVisible = showBadge
+                        }
+                    }
+
                     // Set the roaming indicator (single SIM - end side)
                     launch {
                         viewModel.isRoamingVisible.distinctUntilChanged().collect { isRoaming ->
@@ -359,6 +368,7 @@ object MobileIconBinder {
 
                             endSideRoamingView.imageTintList = tint
                             mobileHdView.imageTintList = tint
+                            mobileHdBadgeView.imageTintList = tint
                             activityIn.imageTintList = tint
                             activityOut.imageTintList = tint
                             dotView.setDecorColor(colors.tint)
