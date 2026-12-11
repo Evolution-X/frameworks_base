@@ -1334,6 +1334,10 @@ public final class ViewRootImpl implements ViewParent,
             FRAME_RATE_COMPATIBILITY_FIXED_SOURCE;
     // time for initial touch boost period.
     private static final int FRAME_RATE_INITIAL_TOUCH_BOOST_TIME = 30;
+    // Keep a high frame rate this long after the last velocity vote, so the animations that
+    // follow a fling (like the overscroll stretch settling) don't drop to a lower refresh rate.
+    private static final int FRAME_RATE_VELOCITY_TAIL_TIME = 1000;
+    private long mLastVelocityVoteTime;
     // time for touch boost period.
     private static final int FRAME_RATE_TOUCH_BOOST_TIME = 3000;
     // Timeout for the other frame rate boosts other than touch boost.
@@ -5369,7 +5373,16 @@ public final class ViewRootImpl implements ViewParent,
             updateInfrequentCount();
             updateFrameRateFromThreadedRendererViews();
             setPreferredFrameRate(mPreferredFrameRate);
-            setPreferredFrameRateCategory(mPreferredFrameRateCategory);
+            if (mPreferredFrameRateCategory < FRAME_RATE_CATEGORY_HIGH_HINT
+                    && mLastVelocityVoteTime != 0
+                    && SystemClock.uptimeMillis() - mLastVelocityVoteTime
+                            < FRAME_RATE_VELOCITY_TAIL_TIME) {
+                mFrameRateCategoryChangeReason = FRAME_RATE_CATEGORY_REASON_VELOCITY;
+                mFrameRateCategoryView = null;
+                setPreferredFrameRateCategory(FRAME_RATE_CATEGORY_HIGH_HINT);
+            } else {
+                setPreferredFrameRateCategory(mPreferredFrameRateCategory);
+            }
             if (mPreferredFrameRate > 0
                     || (mLastPreferredFrameRate != 0 && mPreferredFrameRate == 0)
             ) {
@@ -15153,6 +15166,9 @@ public final class ViewRootImpl implements ViewParent,
     public void votePreferredFrameRate(float frameRate, int frameRateCompatibility) {
         if (frameRate <= 0) {
             return;
+        }
+        if (frameRateCompatibility == FRAME_RATE_COMPATIBILITY_AT_LEAST) {
+            mLastVelocityVoteTime = SystemClock.uptimeMillis();
         }
         if (frameRateCompatibility == FRAME_RATE_COMPATIBILITY_AT_LEAST && !mIsPressedGesture) {
             mIsTouchBoosting = false;
