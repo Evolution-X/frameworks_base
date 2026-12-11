@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
@@ -156,6 +157,19 @@ interface MobileIconInteractor {
     /** See [MobileIconsInteractor.isVoWifiForceHidden]. */
     val isVoWifiForceHidden: Flow<Boolean>
 
+    /**
+     * SIM slot index of this connection while the HD calling (VoLTE/VoNR) indicator should be
+     * shown, or null when it should be hidden. Hidden when force hidden, when VoWiFi takes over,
+     * on satellite, or when IMS is not registered over LTE/NR.
+     * The slot can be -1 if telephony does not report one.
+     */
+    val hdCallingSlot: Flow<Int?>
+        get() = flowOf(null)
+
+    /** True if HD calling is drawn as a separate badge rather than inside the signal icon. */
+    val isMobileHdBadge: Flow<Boolean>
+        get() = flowOf(false)
+
     val shouldShowFourgIcon: StateFlow<Boolean>
 }
 
@@ -178,6 +192,7 @@ class MobileIconInteractorImpl(
     connectionRepository: MobileConnectionRepository,
     private val context: Context,
     val carrierIdOverrides: MobileIconCarrierIdOverrides = MobileIconCarrierIdOverridesImpl(),
+    override val isMobileHdBadge: Flow<Boolean> = flowOf(false),
 ) : MobileIconInteractor {
     override val subscriptionId = connectionRepository.subId
 
@@ -449,19 +464,34 @@ class MobileIconInteractorImpl(
         }
         .stateIn(scope, SharingStarted.WhileSubscribed(), false)
 
-    /**
-     * Whether the VoLTE (HD) indicator should be combined into the signal icon. Mirrors the
-     * separate HD indicator: hidden when force hidden or when VoWiFi takes over.
-     */
-    private val showVolte: StateFlow<Boolean> =
+    override val hdCallingSlot: StateFlow<Int?> =
         combine(
                 connectionRepository.imsState,
                 isMobileHdForceHidden,
                 isVoWifiForceHidden,
-            ) { imsState, hdForceHidden, voWifiForceHidden ->
+                connectionRepository.isNonTerrestrial,
+            ) { imsState, hdForceHidden, voWifiForceHidden, satellite ->
                 val voWifi = imsState.isVoWifiAvailable() && !voWifiForceHidden
-                imsState.isHdVoiceCapable() && !hdForceHidden && !voWifi
+                if (
+                    !satellite &&
+                        imsState.isHdVoiceOverCellular() &&
+                        !hdForceHidden &&
+                        !voWifi
+                ) {
+                    imsState.slotIndex
+                } else {
+                    null
+                }
             }
+            .distinctUntilChanged()
+            .stateIn(scope, SharingStarted.WhileSubscribed(), null)
+
+    /**
+     * Whether the VoLTE (HD) indicator should be combined into the signal icon. Follows
+     * [hdCallingSlot], unless HD calling is drawn as a separate badge.
+     */
+    private val showVolte: StateFlow<Boolean> =
+        combine(hdCallingSlot, isMobileHdBadge) { slot, badge -> slot != null && !badge }
             .stateIn(scope, SharingStarted.WhileSubscribed(), false)
 
     // Satellite level is unaffected by the inflateSignalStrength property

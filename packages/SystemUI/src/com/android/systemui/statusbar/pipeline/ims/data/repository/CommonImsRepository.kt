@@ -145,6 +145,7 @@ constructor(
     override val imsIconState: StateFlow<ImsIconModel> = callbackFlow {
         var showHdIcon = false
         var showVowifiIcon = false
+        var hdBadge = false
         val callback =
             object : TunerService.Tunable {
                 override fun onTuningChanged(key: String, newValue: String?) {
@@ -159,12 +160,17 @@ constructor(
                                 TunerService.parseIntegerSwitch(newValue, false)
                         }
 
+                        KEY_HD_STYLE -> {
+                            hdBadge = newValue?.toIntOrNull() == HD_STYLE_BADGE
+                        }
+
                         else -> return
                     }
                     trySend(
                         ImsIconModel(
                             showHdIcon = showHdIcon,
-                            showVowifiIcon = showVowifiIcon
+                            showVowifiIcon = showVowifiIcon,
+                            hdBadge = hdBadge,
                         )
                     )
                 }
@@ -173,6 +179,7 @@ constructor(
         tunerService.run {
             addTunable(callback, KEY_HD_ICON)
             addTunable(callback, KEY_VOWIFI_ICON)
+            addTunable(callback, KEY_HD_STYLE)
         }
 
         awaitClose { tunerService.removeTunable(callback) }
@@ -196,5 +203,8 @@ constructor(
     private companion object {
         const val KEY_HD_ICON = "status_bar_show_hd_calling"
         const val KEY_VOWIFI_ICON = "status_bar_show_vowifi"
+        // 0: inside the signal icon (default), 1: separate badge
+        const val KEY_HD_STYLE = "status_bar_hd_calling_style"
+        const val HD_STYLE_BADGE = 1
     }
 }
