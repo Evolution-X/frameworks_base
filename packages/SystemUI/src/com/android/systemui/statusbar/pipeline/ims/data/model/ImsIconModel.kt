@@ -17,5 +17,7 @@ package com.android.systemui.statusbar.pipeline.ims.data.model
 
 data class ImsIconModel(
     val showHdIcon: Boolean = false,
-    val showVowifiIcon: Boolean = false
+    val showVowifiIcon: Boolean = false,
+    /** Draw HD calling as a separate badge instead of inside the signal icon. */
+    val hdBadge: Boolean = false,
 )
