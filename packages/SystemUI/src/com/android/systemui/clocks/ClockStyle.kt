@@ -177,17 +177,21 @@ class ClockStyle @JvmOverloads constructor(
         }
     }
 
+    // MediaSessionManager notifies on a background thread.
     private val mediaDataListener = object : MediaSessionManager.MediaDataListener {
         override fun onPlaybackStateChanged(state: Int) {
-            if (state != PlaybackState.STATE_PLAYING) {
+            if (state == PlaybackState.STATE_PLAYING) return
+            handler.post {
                 currentAlbumColor = null
                 if (albumArtColorEnabled) applyClockColors()
             }
         }
 
         override fun onMediaColorsChanged(color: Int) {
-            currentAlbumColor = color
-            if (albumArtColorEnabled) applyClockColors()
+            handler.post {
+                currentAlbumColor = color
+                if (albumArtColorEnabled) applyClockColors()
+            }
         }
     }
 
