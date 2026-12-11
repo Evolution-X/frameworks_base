@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: Neoteric OS
+     SPDX-FileCopyrightText: Evolution X
+     SPDX-License-Identifier: Apache-2.0
+-->
+<vector
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="42dp"
+    android:height="24dp"
+    android:viewportWidth="42"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#000000"
+        android:fillType="evenOdd"
+        android:pathData="M 3.36 0 L 38.64 0 C 40.50 0 42 1.50 42 3.36 L 42 20.64 C 42 22.50 40.50 24 38.64 24 L 3.36 24 C 1.50 24 0 22.50 0 20.64 L 0 3.36 C 0 1.50 1.50 0 3.36 0 Z M 4.0 4.0 L 7.4 4.0 L 7.4 10.5 L 11.2 10.5 L 11.2 4.0 L 14.6 4.0 L 14.6 20.0 L 11.2 20.0 L 11.2 13.5 L 7.4 13.5 L 7.4 20.0 L 4.0 20.0 Z M 17.8 4.0 L 22.7 4.0 C 27.0 4.0 29.0 6.55 29.0 12.0 C 29.0 17.45 27.0 20.0 22.7 20.0 L 17.8 20.0 Z M 21.2 7.2 L 22.4 7.2 C 24.6 7.2 25.5 8.6 25.5 12.0 C 25.5 15.4 24.6 16.8 22.4 16.8 L 21.2 16.8 Z M 33.1 20.0 L 38.0 20.0 L 38.0 18.7 L 35.15 18.7 L 37.05 16.9 C 37.7 16.25 38.0 15.7 38.0 15.05 C 38.0 13.8 36.95 13.0 35.55 13.0 C 34.15 13.0 33.1 13.95 33.1 15.3 L 34.4 15.3 C 34.4 14.65 34.8 14.25 35.55 14.25 C 36.3 14.25 36.7 14.55 36.7 15.1 C 36.7 15.5 36.4 15.9 35.85 16.45 L 33.1 18.8 Z"/>
+</vector>
