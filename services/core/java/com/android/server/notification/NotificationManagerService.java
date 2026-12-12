@@ -9944,10 +9944,21 @@ public class NotificationManagerService extends SystemService {
             String tag) {
         return notification.isMediaNotification() || isEnterpriseExempted(ai)
                 || notification.isStyle(Notification.CallStyle.class)
+                || isCallWithoutCallStyle(ai, notification)
                 || isDefaultSearchSelectorPackage(ai.packageName)
                 || isDefaultAdservicesPackage(ai.packageName)
                 || hasFlag(notification.flags, FLAG_COMPUTER_CONTROL)
                 || isNotificationAttachedToComputerControlSession(id, tag, ai.packageName);
+    }
+
+    /**
+     * Dialers without CallStyle, the in-tree one included, post their call as a CATEGORY_CALL
+     * foreground service. Once swiped away it never comes back for the rest of the call.
+     */
+    private boolean isCallWithoutCallStyle(ApplicationInfo ai, Notification notification) {
+        return Notification.CATEGORY_CALL.equals(notification.category)
+                && notification.isForegroundService()
+                && isCallNotification(ai.packageName, ai.uid);
     }
 
     /**
