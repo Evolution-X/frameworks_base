@@ -118,6 +118,7 @@ import com.android.systemui.statusbar.notification.icon.ui.viewbinder.Notificati
 import com.android.systemui.statusbar.notification.shared.StatusBarHeadline
 import com.android.systemui.statusbar.phone.NotificationIconContainer
 import com.android.systemui.statusbar.phone.PhoneStatusBarView
+import com.android.systemui.statusbar.phone.StatusBarBurnInProtection
 import com.android.systemui.statusbar.phone.StatusBarLocation
 import com.android.systemui.statusbar.phone.StatusIconContainer
 import com.android.systemui.statusbar.phone.domain.interactor.IsAreaDark
@@ -142,6 +143,7 @@ import com.android.systemui.statusbar.systemstatusicons.ui.compose.SystemStatusI
 import com.android.systemui.statusbar.systemstatusicons.ui.viewmodel.SystemStatusIconsViewModel
 import com.android.systemui.statusbar.ui.viewmodel.StatusBarRegionSamplingViewModel
 import com.android.systemui.util.boundsOnScreen
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import kotlin.math.abs
 import kotlinx.coroutines.DisposableHandle
@@ -251,6 +253,7 @@ fun StatusBarRoot(
             null
         }
     var touchableExclusionRegionDisposableHandle: DisposableHandle? = null
+    val burnInProtectionRef = remember { AtomicReference<StatusBarBurnInProtection?>(null) }
 
     val touchSlop = LocalViewConfiguration.current.touchSlop
 
@@ -378,6 +381,9 @@ fun StatusBarRoot(
                     eventAnimationInteractor::animateStatusBarContentForChipExit,
                     listener = null,
                 )
+                burnInProtectionRef
+                    .getAndSet(StatusBarBurnInProtection(context).apply { attach(phoneStatusBarView) })
+                    ?.detach()
                 onViewCreated(phoneStatusBarView)
                 phoneStatusBarView
             },
@@ -415,7 +421,10 @@ fun StatusBarRoot(
                     .thenIf(headlineViewModel != null) {
                         Modifier.drawWithHeadlineScrim(headlineViewModel!!)
                     },
-            onRelease = { touchableExclusionRegionDisposableHandle?.dispose() },
+            onRelease = {
+                touchableExclusionRegionDisposableHandle?.dispose()
+                burnInProtectionRef.getAndSet(null)?.detach()
+            },
         )
 
         if (StatusBarHeadline.isEnabled && headlineViewModel != null) {

@@ -85,4 +85,8 @@
 
     <!-- Height of the Nothing style brightness slider -->
     <dimen name="qs_nothing_brightness_slider_height">52dp</dimen>
+
+    <!-- Maximum status bar burn-in protection offsets. -->
+    <dimen name="status_bar_burn_in_max_offset_x">2px</dimen>
+    <dimen name="status_bar_burn_in_max_offset_y">2px</dimen>
 </resources>
