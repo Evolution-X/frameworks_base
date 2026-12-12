@@ -18,8 +18,9 @@ package com.android.compose.modifiers
 
 import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 
@@ -30,13 +31,14 @@ import androidx.compose.ui.focus.focusProperties
  * This modifier is used to capture pointer gestures in structural container elements while
  * preventing them from capturing hardware keyboard/D-pad focus traversal.
  */
+@Composable
 fun Modifier.noOpScrollable(
     orientation: Orientation,
     overscrollEffect: OverscrollEffect? = null,
     enabled: Boolean = true,
 ): Modifier {
     return this.scrollable(
-            state = ScrollableState { 0f },
+            state = rememberScrollableState { 0f },
             orientation = orientation,
             overscrollEffect = overscrollEffect,
             enabled = enabled,
