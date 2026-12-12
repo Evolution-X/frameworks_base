@@ -1587,6 +1587,14 @@ final class KeyGestureController {
         mHandler.obtainMessage(MSG_NOTIFY_KEY_GESTURE_EVENT, event).sendToTarget();
     }
 
+    public void notifyKeyGesture(@NonNull KeyGestureEvent event) {
+        AidlKeyGestureEvent aidlEvent = createKeyGestureEvent(event.getDeviceId(),
+                event.getKeycodes(), event.getModifierState(), event.getKeyGestureType(),
+                event.getAction(), event.getDisplayId(), event.getFlags(),
+                event.getAppLaunchData(), event.getCustomizationAction());
+        mHandler.obtainMessage(MSG_NOTIFY_KEY_GESTURE_EVENT, aidlEvent).sendToTarget();
+    }
+
     public void handleTouchpadGesture(int touchpadGestureType) {
         // Handle custom shortcuts
         InputGestureData customGesture;

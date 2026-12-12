@@ -195,7 +195,9 @@ constructor(
         squeezeEffectInteractor.isPowerButtonLongPressed.collectDirect { isLongPressed ->
             if (isLongPressed) {
                 isAnimationInterruptible = false
-                hapticPlayer.playLppIndicator()
+                if (squeezeEffectInteractor.isAssistantGesture()) {
+                    hapticPlayer.playLppIndicator()
+                }
             }
         }
     }
