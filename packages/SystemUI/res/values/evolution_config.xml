@@ -83,4 +83,11 @@
 
     <!-- Notification counter -->
     <integer name="status_bar_notification_info_maxnum">999</integer>
+
+    <!-- Whether the status bar content is shifted by a few pixels periodically to avoid
+         OLED burn-in. -->
+    <bool name="config_statusBarBurnInProtection">false</bool>
+
+    <!-- Time, in seconds, between status bar burn-in protection offset changes. -->
+    <integer name="config_statusBarBurnInProtectionInterval">60</integer>
 </resources>
