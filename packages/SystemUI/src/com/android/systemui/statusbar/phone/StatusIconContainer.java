@@ -429,8 +429,13 @@ public class StatusIconContainer extends AlphaOptimizedLinearLayout {
         int firstUnderflowIndex = -1;
         for (int i = totalVisible - 1; i >= 0; i--) {
             StatusIconState state = mLayoutStates.get(i);
-            // Allow room for underflow if we found we need it in onMeasure
-            if ((mNeedsUnderflow && (state.getXTranslation() < (contentStart + mUnderflowWidth)))
+            // Allow room for underflow if we found we need it in onMeasure.
+            // Never apply the width check to the rightmost icon (visible == 0): if that icon is
+            // wider than the space left for a dot (e.g. the stacked mobile row once its network
+            // traffic readout is shown), breaking on it would turn every icon into a single dot
+            // and leave the status bar empty. Keep that icon instead and put the dot next to it.
+            if ((mNeedsUnderflow && visible > 0
+                    && (state.getXTranslation() < (contentStart + mUnderflowWidth)))
                     || (mShouldRestrictIcons && (visible >= maxVisible))) {
                 firstUnderflowIndex = i;
                 break;
