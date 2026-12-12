@@ -148,6 +148,7 @@ import com.android.systemui.statusbar.notification.icon.ui.viewbinder.Notificati
 import com.android.systemui.statusbar.notification.icon.ui.viewmodel.NotificationIconContainerStatusBarViewModel
 import com.android.systemui.statusbar.phone.NotificationIconContainer
 import com.android.systemui.statusbar.phone.PhoneStatusBarView
+import com.android.systemui.statusbar.phone.StatusBarBurnInProtection
 import com.android.systemui.statusbar.phone.StatusBarLocation
 import com.android.systemui.statusbar.phone.StatusIconContainer
 import com.android.systemui.statusbar.phone.domain.interactor.IsAreaDark
@@ -174,6 +175,7 @@ import com.android.systemui.statusbar.systemstatusicons.ui.viewmodel.SystemStatu
 import com.android.systemui.statusbar.ui.viewmodel.StatusBarRegionSamplingViewModel
 import com.android.systemui.util.boundsOnScreen
 import com.android.wm.shell.shared.bubbles.ContextUtils.isRtl
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import kotlin.math.roundToInt
 import kotlinx.coroutines.DisposableHandle
@@ -335,6 +337,7 @@ fun StatusBarRoot(
         }
     var touchableExclusionRegionDisposableHandle: DisposableHandle? = null
     var statusBarPositionInRoot by remember { mutableStateOf(Offset.Zero) }
+    val burnInProtectionRef = remember { AtomicReference<StatusBarBurnInProtection?>(null) }
 
     val touchSlop = LocalViewConfiguration.current.touchSlop
 
@@ -564,6 +567,9 @@ fun StatusBarRoot(
                     eventAnimationInteractor::animateStatusBarContentForChipEnter,
                     eventAnimationInteractor::animateStatusBarContentForChipExit,
                 )
+                burnInProtectionRef
+                    .getAndSet(StatusBarBurnInProtection(context).apply { attach(phoneStatusBarView) })
+                    ?.detach()
                 onViewCreated(phoneStatusBarView)
                 phoneStatusBarView
             },
@@ -603,7 +609,10 @@ fun StatusBarRoot(
                         }
                     }
                     .drawWithHeadlineScrim(headlineViewModel),
-            onRelease = { touchableExclusionRegionDisposableHandle?.dispose() },
+            onRelease = {
+                touchableExclusionRegionDisposableHandle?.dispose()
+                burnInProtectionRef.getAndSet(null)?.detach()
+            },
         )
 
         // TODO: b/514310130 - Integrate agenticon as part of a nested STL with headline.

@@ -51,4 +51,8 @@
 
     <!-- Biometric view -->
     <dimen name="biometric_indicator_above_margin_bottom">8dp</dimen>
+
+    <!-- Maximum status bar burn-in protection offsets. -->
+    <dimen name="status_bar_burn_in_max_offset_x">2px</dimen>
+    <dimen name="status_bar_burn_in_max_offset_y">2px</dimen>
 </resources>
