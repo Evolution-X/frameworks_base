@@ -82,15 +82,19 @@ private fun DwellEffect(viewModel: AuthRippleScrimViewModel, modifier: Modifier 
  */
 @Composable
 private fun UnlockRippleEffect(viewModel: AuthRippleScrimViewModel, modifier: Modifier = Modifier) {
+    // Skip composing the ripple node while idle; RippleEffectNode.draw() runs the full-screen
+    // RuntimeShader unconditionally on every NotificationShade frame.
+    if (!viewModel.showUnlockRipple) {
+        return
+    }
     val view = LocalView.current
-    val isEnabled = viewModel.showUnlockRipple
     viewModel.unlockRippleConfig?.let {
         Box(
             modifier
                 .fillMaxSize()
                 .rippleCircleEffect(
                     shaderConfig = it,
-                    isEnabled = isEnabled,
+                    isEnabled = true,
                     onAnimationStarted = { viewModel.startShowingUnlockRipple(view) },
                     onAnimationFinished = { viewModel.finishShowingUnlockRipple() },
                 )
