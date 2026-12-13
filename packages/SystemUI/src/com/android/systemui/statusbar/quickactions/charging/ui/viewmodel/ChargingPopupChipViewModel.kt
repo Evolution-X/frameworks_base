@@ -45,7 +45,9 @@ import com.android.systemui.statusbar.quickactions.shared.model.QuickActionChipM
 import com.android.systemui.statusbar.quickactions.ui.compose.ChipColors
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
+import kotlin.math.abs
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -137,27 +139,48 @@ constructor(
             }
             .distinctUntilChanged()
 
-    /** What the charger reports, re-read on every battery change. */
+    /**
+     * What is going into the battery right now and what the charger is rated for. The charger's
+     * extras only change on battery broadcasts, so the live current is polled on top of them.
+     */
     private fun chargingDetails(): Flow<List<ChargingDetail>> =
-        callbackFlow {
-                val receiver =
-                    object : BroadcastReceiver() {
-                        override fun onReceive(context: Context, intent: Intent) {
-                            trySend(intent.toChargingDetails())
-                        }
-                    }
-                val sticky =
-                    context.registerReceiver(
-                        receiver,
-                        IntentFilter(Intent.ACTION_BATTERY_CHANGED),
-                        Context.RECEIVER_NOT_EXPORTED,
-                    )
-                trySend(sticky?.toChargingDetails().orEmpty())
-                awaitClose { context.unregisterReceiver(receiver) }
+        combine(batteryChanges(), liveCurrentMicroAmps()) { intent, currentMicroAmps ->
+                intent?.toChargingDetails(currentMicroAmps).orEmpty()
             }
             .distinctUntilChanged()
 
-    private fun Intent.toChargingDetails(): List<ChargingDetail> {
+    private fun batteryChanges(): Flow<Intent?> = callbackFlow {
+        val receiver =
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    trySend(intent)
+                }
+            }
+        val sticky =
+            context.registerReceiver(
+                receiver,
+                IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+                Context.RECEIVER_NOT_EXPORTED,
+            )
+        trySend(sticky)
+        awaitClose { context.unregisterReceiver(receiver) }
+    }
+
+    /**
+     * Battery current from the fuel gauge, in micro-amps, or null when the device does not report
+     * one. The sign convention differs between kernels, so only the magnitude is used.
+     */
+    private fun liveCurrentMicroAmps(): Flow<Int?> = flow {
+        val batteryManager = context.getSystemService(BatteryManager::class.java)
+        while (true) {
+            val current =
+                batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+            emit(current?.takeIf { it != Int.MIN_VALUE && it != 0 }?.let { abs(it) })
+            delay(CURRENT_POLL_INTERVAL_MS)
+        }
+    }
+
+    private fun Intent.toChargingDetails(currentMicroAmps: Int?): List<ChargingDetail> {
         val status = BatteryStatus(this)
         if (!status.isPluggedIn()) return emptyList()
 
@@ -165,23 +188,53 @@ constructor(
         // BatteryStatus falls back to 5 V when the charger reports no voltage, which would make the
         // voltage and the power derived from it look measured.
         val reportsVoltage = getIntExtra(BatteryManager.EXTRA_MAX_CHARGING_VOLTAGE, -1) > 0
+        val batteryMilliVolts = getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1)
         return buildList {
-            // The extras are in micro-amps, micro-volts and micro-watts.
-            val milliAmps = status.maxChargingCurrent / MICRO_PER_MILLI
-            if (milliAmps > 0f) {
+            // What the battery is taking in, as the fuel gauge measures it. This is what battery
+            // monitor apps show, and it is usually well below what the charger is rated for.
+            if (currentMicroAmps != null) {
+                if (batteryMilliVolts > 0) {
+                    val watts = currentMicroAmps / MICRO_PER_UNIT * (batteryMilliVolts / 1000f)
+                    add(
+                        ChargingDetail(
+                            label = context.getString(R.string.dynamic_island_charging_power),
+                            value = String.format(locale, "%.1f", watts),
+                            unit = "W",
+                        )
+                    )
+                }
+                val milliAmps = currentMicroAmps / MICRO_PER_MILLI
                 val inAmps = milliAmps >= 1000f
                 add(
                     ChargingDetail(
-                        label = context.getString(R.string.dynamic_island_charging_max_current),
+                        label = context.getString(R.string.dynamic_island_charging_current),
                         value =
                             String.format(
                                 locale,
-                                if (inAmps) "%.1f" else "%.0f",
+                                if (inAmps) "%.2f" else "%.0f",
                                 if (inAmps) milliAmps / 1000f else milliAmps,
                             ),
                         unit = if (inAmps) "A" else "mA",
                     )
                 )
+            } else {
+                // The extras are in micro-amps, micro-volts and micro-watts.
+                val milliAmps = status.maxChargingCurrent / MICRO_PER_MILLI
+                if (milliAmps > 0f) {
+                    val inAmps = milliAmps >= 1000f
+                    add(
+                        ChargingDetail(
+                            label = context.getString(R.string.dynamic_island_charging_max_current),
+                            value =
+                                String.format(
+                                    locale,
+                                    if (inAmps) "%.1f" else "%.0f",
+                                    if (inAmps) milliAmps / 1000f else milliAmps,
+                                ),
+                            unit = if (inAmps) "A" else "mA",
+                        )
+                    )
+                }
             }
             if (reportsVoltage && status.maxChargingWattage > 0f) {
                 add(
@@ -193,7 +246,7 @@ constructor(
                     )
                 )
             }
-            if (reportsVoltage) {
+            if (reportsVoltage && currentMicroAmps == null) {
                 add(
                     ChargingDetail(
                         label = context.getString(R.string.dynamic_island_charging_max_voltage),
@@ -271,7 +324,10 @@ constructor(
         )
     }
 
-    /** The charger's rating as short text such as `25W`, or null when it reports none. */
+    /**
+     * The live charging power as short text such as `4.7W`, falling back to the charger's rating
+     * when the device reports no current, or null when neither is known.
+     */
     private fun List<ChargingDetail>.chargerRating(): String? =
         firstOrNull { it.unit == "W" }
             ?.let { it.value.trimEnd('0').trimEnd('.', ',') + it.unit }
@@ -299,6 +355,7 @@ constructor(
     private companion object {
         const val MICRO_PER_MILLI = 1000f
         const val MICRO_PER_UNIT = 1_000_000f
+        const val CURRENT_POLL_INTERVAL_MS = 2_000L
         const val FULL_LEVEL = 100
         val ChargingTint = Color(0xFF4CD964)
         val BatterySaverTint = Color(0xFFFFB300)
