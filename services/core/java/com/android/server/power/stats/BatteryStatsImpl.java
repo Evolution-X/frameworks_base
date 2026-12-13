@@ -13131,7 +13131,6 @@ public class BatteryStatsImpl extends BatteryStats {
     private boolean shouldResetWhilePluggedInLocked(long elapsedRealtimeMs) {
         if (mNoAutoReset) return false;
         if (!mSystemReady) return false;
-        if (!mHistory.isResetEnabled()) return false;
 
         final long pluggedInThresholdMs = mBatteryPluggedInRealTimeMs
                 + mConstants.RESET_WHILE_PLUGGED_IN_MINIMUM_DURATION_HOURS
@@ -13154,7 +13153,6 @@ public class BatteryStatsImpl extends BatteryStats {
     private boolean shouldResetOnUnplugLocked(int batteryStatus, int batteryLevel) {
         if (mNoAutoReset) return false;
         if (!mSystemReady) return false;
-        if (!mHistory.isResetEnabled()) return false;
         if (mBatteryStatsConfig.shouldResetOnUnplugHighBatteryLevel()) {
             // Allow resetting due to currently being at high battery level
             if (batteryStatus == BatteryManager.BATTERY_STATUS_FULL) return true;

@@ -175,6 +175,8 @@ public final class BatteryService extends SystemService {
     private final IBatteryStats mBatteryStats;
     BinderService mBinderService;
     private final Handler mHandler;
+    private final Runnable mSendEnqueuedBatteryLevelChangedEvents =
+            this::sendEnqueuedBatteryLevelChangedEvents;
 
     private final Object mLock = new Object();
     private final ConditionVariable mConditionVariable = new ConditionVariable();
@@ -1096,7 +1098,9 @@ public final class BatteryService extends SystemService {
                 sendBatteryChangedIntentLocked(force);
             }
             if (mLastBroadcastBatteryLevel != mHealthInfo.batteryLevel
-                    || mLastBroadcastPlugType != mPlugType) {
+                    || mLastBroadcastPlugType != mPlugType
+                    || (mHealthInfo.batteryStatus == BatteryManager.BATTERY_STATUS_FULL
+                            && mLastBroadcastBatteryStatus != BatteryManager.BATTERY_STATUS_FULL)) {
                 sendBatteryLevelChangedIntentLocked();
             }
 
@@ -1285,17 +1289,27 @@ public final class BatteryService extends SystemService {
             mBatteryLevelsEventQueue.removeFirst();
         }
 
-        if (queueWasEmpty) {
+        final boolean isFullCharge = mHealthInfo.batteryLevel >= BATTERY_SCALE
+                || mHealthInfo.batteryStatus == BatteryManager.BATTERY_STATUS_FULL;
+        if (isFullCharge) {
+            // Flush immediately when reaching full charge so listeners observe the full charge
+            // state without throttle delay.
+            mHandler.removeCallbacks(mSendEnqueuedBatteryLevelChangedEvents);
+            mHandler.post(mSendEnqueuedBatteryLevelChangedEvents);
+        } else if (queueWasEmpty) {
             // send now if last event was before throttle interval, otherwise delay
             long delay = now - mLastBatteryLevelChangedSentMs > BATTERY_LEVEL_CHANGE_THROTTLE_MS
                     ? 0 : mLastBatteryLevelChangedSentMs + BATTERY_LEVEL_CHANGE_THROTTLE_MS - now;
-            mHandler.postDelayed(this::sendEnqueuedBatteryLevelChangedEvents, delay);
+            mHandler.postDelayed(mSendEnqueuedBatteryLevelChangedEvents, delay);
         }
     }
 
     private void sendEnqueuedBatteryLevelChangedEvents() {
         ArrayList<Bundle> events;
         synchronized (mLock) {
+            if (mBatteryLevelsEventQueue.isEmpty()) {
+                return;
+            }
             events = new ArrayList<>(mBatteryLevelsEventQueue);
             mBatteryLevelsEventQueue.clear();
         }
