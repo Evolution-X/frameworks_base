@@ -31,6 +31,7 @@ import com.android.systemui.application.SystemUIApplication;
 import com.android.systemui.broadcast.BroadcastDispatcher;
 import com.android.systemui.dagger.qualifiers.Main;
 import com.android.systemui.dump.DumpHandler;
+import com.android.systemui.dump.HeapDumper;
 import com.android.systemui.dump.LogBufferEulogizer;
 import com.android.systemui.dump.LogBufferFreezer;
 import com.android.systemui.dump.SystemUIAuxiliaryDumpService;
@@ -38,7 +39,9 @@ import com.android.systemui.res.R;
 import com.android.systemui.shared.system.UncaughtExceptionPreHandlerManager;
 import com.android.systemui.statusbar.policy.BatteryStateNotifier;
 
+import java.io.File;
 import java.io.FileDescriptor;
+import java.io.IOException;
 import java.io.PrintWriter;
 
 import javax.inject.Inject;
@@ -127,6 +130,11 @@ public class SystemUIService extends Service {
 
     @Override
     protected void dump(FileDescriptor fd, PrintWriter pw, String[] args) {
+        if (args.length > 0 && "dumpheap".equals(args[0])) {
+            dumpHeap(pw, args.length > 1 ? args[1] : null);
+            return;
+        }
+
         // If no args are passed, assume we're being dumped as part of a bug report (sadly, we have
         // no better way to guess whether this is taking place). Set the appropriate dump priority
         // (CRITICAL) to reflect that this is taking place.
@@ -138,5 +146,22 @@ public class SystemUIService extends Service {
         }
 
         mDumpHandler.dump(fd, pw, massagedArgs);
+    }
+
+    private void dumpHeap(PrintWriter pw, String bitmapFormat) {
+        if (bitmapFormat != null && !HeapDumper.isValidBitmapFormat(bitmapFormat)) {
+            pw.println("Usage: dumpheap [png|jpg|jpeg|webp]");
+            return;
+        }
+        File dir = getExternalFilesDir(null);
+        if (dir == null) dir = getFilesDir();
+        File out = new File(dir, "systemui-" + System.currentTimeMillis() + ".hprof");
+        try {
+            HeapDumper.dump(out, bitmapFormat);
+            out.setReadable(true, false);
+            pw.println(out.getAbsolutePath());
+        } catch (IOException | RuntimeException e) {
+            pw.println("Heap dump failed: " + e);
+        }
     }
 }
