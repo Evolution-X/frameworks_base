@@ -53,6 +53,13 @@ interface VolumePanelLook {
 
     @Composable fun Slider(slider: SliderHost)
 
+    /**
+     * Whether dragging past either end of a slider should rubber-band the slider container. Card
+     * and pill panels keep their sliders inside a frame, so moving the container breaks the layout.
+     */
+    val overscrollEnabled: Boolean
+        get() = true
+
     interface PanelHost {
         val mainSliderContainer: View
         val floatingSlidersContainer: ViewGroup

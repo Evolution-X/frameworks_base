@@ -33,12 +33,14 @@ import com.android.systemui.util.children
 import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
 import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogExpansionInteractor
 import com.android.systemui.volume.dialog.sliders.dagger.VolumeDialogSliderComponent
+import com.android.systemui.volume.dialog.sliders.ui.viewmodel.VolumeDialogSliderUiModel
 import com.android.systemui.volume.dialog.sliders.ui.viewmodel.VolumeDialogSlidersViewModel
 import com.android.systemui.volume.dialog.ui.binder.ViewBinder
 import com.android.systemui.volume.dialog.ui.viewmodel.VolumeDialogViewModel
 import com.android.systemui.window.domain.interactor.WindowRootViewBlurInteractor
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.onEach
 
 @VolumeDialogScope
@@ -90,38 +92,77 @@ constructor(
             with(look) { bindPanel(view, host) }
         }
 
+        val overscrollEnabled = look?.overscrollEnabled ?: true
+        // Each emission rebinds every slider. Run the bindings in a job of their own and cancel it
+        // on the next emission, or the previous overscroll binders keep driving the translation of
+        // the same views alongside the new ones.
+        var slidersJob: Job? = null
         viewModel.sliders
             .onEach { uiModel ->
-                bindSlider(
-                    uiModel.sliderComponent,
-                    mainSliderContainer,
-                    arrayOf(mainSliderContainer, background, bottomSection, topSection),
-                )
-
-                val floatingSliderViewBinders = uiModel.floatingSliderComponent
-                val floatingSliderViewLayoutId =
-                    when {
-                        !viewModel.isVolumeDialogVertical ->
-                            R.layout.volume_dialog_slider_floating_horizontal
-                        look != null -> look.floatingSliderLayout
-                        else -> R.layout.volume_dialog_slider_floating
+                slidersJob?.cancel()
+                slidersJob =
+                    launchTraced("VDSVB#bindSliders") {
+                        bindSliders(
+                            uiModel = uiModel,
+                            look = look,
+                            overscrollEnabled = overscrollEnabled,
+                            floatingSlidersContainer = floatingSlidersContainer,
+                            mainSliderContainer = mainSliderContainer,
+                            mainViewsToAnimate =
+                                arrayOf(mainSliderContainer, background, bottomSection, topSection),
+                        )
                     }
-                floatingSlidersContainer.ensureChildCount(
-                    viewLayoutId = floatingSliderViewLayoutId,
-                    count = floatingSliderViewBinders.size,
-                )
-                floatingSliderViewBinders.fastForEachIndexed { index, sliderComponent ->
-                    val sliderContainer = floatingSlidersContainer.getChildAt(index)
-                    if (look != null) {
-                        look.onFloatingSliderAdded(sliderContainer)
-                    } else if (viewModel.showBlur) {
-                        sliderContainer.updateBackground()
-                    }
-                    bindSlider(sliderComponent, sliderContainer, arrayOf(sliderContainer))
-                }
             }
             .launchInTraced("VDSVB#sliders", this)
 
+        bindBlur(look, floatingSlidersContainer)
+    }
+
+    private fun CoroutineScope.bindSliders(
+        uiModel: VolumeDialogSliderUiModel,
+        look: VolumePanelLook?,
+        overscrollEnabled: Boolean,
+        floatingSlidersContainer: ViewGroup,
+        mainSliderContainer: View,
+        mainViewsToAnimate: Array<View>,
+    ) {
+        bindSlider(
+            uiModel.sliderComponent,
+            mainSliderContainer,
+            if (overscrollEnabled) mainViewsToAnimate else emptyArray(),
+        )
+
+        val floatingSliderViewBinders = uiModel.floatingSliderComponent
+        val floatingSliderViewLayoutId =
+            when {
+                !viewModel.isVolumeDialogVertical ->
+                    R.layout.volume_dialog_slider_floating_horizontal
+                look != null -> look.floatingSliderLayout
+                else -> R.layout.volume_dialog_slider_floating
+            }
+        floatingSlidersContainer.ensureChildCount(
+            viewLayoutId = floatingSliderViewLayoutId,
+            count = floatingSliderViewBinders.size,
+        )
+        floatingSliderViewBinders.fastForEachIndexed { index, sliderComponent ->
+            val sliderContainer = floatingSlidersContainer.getChildAt(index)
+            if (look != null) {
+                look.onFloatingSliderAdded(sliderContainer)
+            } else if (viewModel.showBlur) {
+                sliderContainer.updateBackground()
+            }
+            bindSlider(
+                sliderComponent,
+                sliderContainer,
+                if (overscrollEnabled) arrayOf(sliderContainer) else emptyArray(),
+            )
+        }
+    }
+
+    private fun CoroutineScope.bindBlur(
+        look: VolumePanelLook?,
+        floatingSlidersContainer: ViewGroup,
+    ) {
         if (viewModel.showBlur && look == null) {
             launchTraced("VDSVB#isBlurCurrentlySupported") {
                 windowRootViewBlurInteractor.isBlurCurrentlySupported.collect { supported ->

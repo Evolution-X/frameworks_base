@@ -54,6 +54,8 @@ class StyledVolumePanelLook(private val style: VolumePanelStyle) : VolumePanelLo
     private val isCos = style == VolumePanelStyle.COLOR_OS
     private val isColumn = style == VolumePanelStyle.EXPANDABLE || isCos
 
+    override val overscrollEnabled: Boolean = !style.isCard && !isCos
+
     override val streams: Set<Int> =
         setOf(
             AudioManager.STREAM_MUSIC,
