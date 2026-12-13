@@ -76,6 +76,11 @@ fun TransitionBuilder.quickQuickSettingsToQuickSettings(
         fractionRange(end = QQS_BRIGHTNESS_FADE_END, easing = FastOutLinearInEasing) {
             fade(Elements.BrightnessSlider)
         }
+        // A panel that keys its own slider as the brightness element too (Harmony) would otherwise
+        // share it with the QQS one: the slider is then morphed between the two places instead of
+        // fading, and leaves its slot in the panel empty for the whole swipe. Keep the two apart,
+        // so each fades with its own scene.
+        sharedElement(Elements.BrightnessSlider, enabled = false)
     } else {
         sharedElement(Elements.BrightnessSlider)
     }
