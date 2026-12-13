@@ -344,6 +344,8 @@
     <string name="dynamic_island_charging_wireless_title">Wireless charging</string>
     <string name="dynamic_island_charging_battery_saver">Battery saver</string>
     <string name="dynamic_island_charging_battery_settings">Battery settings</string>
+    <string name="dynamic_island_charging_power">Power</string>
+    <string name="dynamic_island_charging_current">Current</string>
     <string name="dynamic_island_charging_max_current">Max current</string>
     <string name="dynamic_island_charging_max_power">Max power</string>
     <string name="dynamic_island_charging_max_voltage">Max voltage</string>
