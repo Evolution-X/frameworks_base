@@ -16,6 +16,7 @@
 
 package com.android.server.wallpaper;
 
+import android.content.res.Resources;
 import android.os.Environment;
 
 import java.io.File;
@@ -56,8 +57,9 @@ public class WallpaperUtils {
      * (or should be) stored.
      */
     static File getDefaultCropFile(int maxSide) {
+        boolean nightMode = Resources.getSystem().getConfiguration().isNightModeActive();
         return new File(new File(Environment.getDataSystemDirectory(), DEFAULT_CROP_DIR),
-                DEFAULT_WALLPAPER_CROP_PREFIX + maxSide);
+                DEFAULT_WALLPAPER_CROP_PREFIX + maxSide + (nightMode ? "_night" : ""));
     }
 
     /**

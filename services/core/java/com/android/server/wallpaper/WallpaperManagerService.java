@@ -585,6 +585,7 @@ public class WallpaperManagerService extends IWallpaperManager.Stub
     private boolean mLockWallpaperWaitingForUnlock;
 
     private boolean mShuttingDown;
+    private boolean mWallpaperNightMode;
 
     /**
      * Name of the component used to display bitmap wallpapers from either the gallery or
@@ -1748,8 +1749,10 @@ public class WallpaperManagerService extends IWallpaperManager.Stub
             }
         }
 
-        IntentFilter userFilter = new IntentFilter();
-        userFilter.addAction(Intent.ACTION_USER_REMOVED);
+        mWallpaperNightMode = mContext.getResources().getConfiguration().isNightModeActive();
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(Intent.ACTION_USER_REMOVED);
+        filter.addAction(Intent.ACTION_CONFIGURATION_CHANGED);
         mContext.registerReceiver(new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {
@@ -1757,9 +1760,11 @@ public class WallpaperManagerService extends IWallpaperManager.Stub
                 if (Intent.ACTION_USER_REMOVED.equals(action)) {
                     onRemoveUser(intent.getIntExtra(Intent.EXTRA_USER_HANDLE,
                             UserHandle.USER_NULL));
+                } else if (Intent.ACTION_CONFIGURATION_CHANGED.equals(action)) {
+                    updateDefaultWallpaperForNightMode();
                 }
             }
-        }, userFilter);
+        }, filter);
 
         final IntentFilter shutdownFilter = new IntentFilter(Intent.ACTION_SHUTDOWN);
         mContext.registerReceiver(new BroadcastReceiver() {
@@ -1787,6 +1792,30 @@ public class WallpaperManagerService extends IWallpaperManager.Stub
                     }, TAG);
         } catch (RemoteException e) {
             e.rethrowAsRuntimeException();
+        }
+    }
+
+    private void updateDefaultWallpaperForNightMode() {
+        boolean nightMode = mContext.getResources().getConfiguration().isNightModeActive();
+        synchronized (mLock) {
+            if (mShuttingDown || mWallpaperNightMode == nightMode) return;
+            mWallpaperNightMode = nightMode;
+
+            for (WallpaperData wallpaper : getActiveWallpapers()) {
+                if (!mImageWallpaper.equals(wallpaper.getComponent()) || wallpaper.wallpaperUpdating
+                        || wallpaper.imageWallpaperPending() || wallpaper.sourceExists()
+                        || wallpaper.cropExists()) {
+                    continue;
+                }
+                // ImageWallpaper draws once per engine. Reload the resource without resetting
+                // the wallpaper ID or changing which screens share the engine.
+                notifyCallbacksLocked(wallpaper);
+                wallpaper.mSystemWasBoth = wallpaper.mWhich == (FLAG_SYSTEM | FLAG_LOCK);
+                if (bindWallpaperDescriptionLocked(wallpaper.getDescription(), true /* force */,
+                        false /* fromUser */, wallpaper, null /* reply */)) {
+                    wallpaper.primaryColors = null;
+                }
+            }
         }
     }
 

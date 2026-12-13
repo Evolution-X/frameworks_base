@@ -568,6 +568,7 @@ public class WallpaperManager {
                 new ArrayList<>();
         private CachedWallpaper mCachedWallpaper;
         private Bitmap mDefaultWallpaper;
+        private boolean mDefaultWallpaperNightMode;
         private Handler mMainLooperHandler;
         private ArrayMap<LocalWallpaperColorConsumer, ArraySet<RectF>> mLocalColorCallbackAreas =
                         new ArrayMap<>();
@@ -920,7 +921,12 @@ public class WallpaperManager {
 
         private Bitmap getDefaultWallpaper(Context context, @SetWallpaperFlags int which) {
             Trace.beginSection("WPMS.getDefaultWallpaper_" + which);
-            Bitmap defaultWallpaper = mDefaultWallpaper;
+            boolean nightMode = context.getResources().getConfiguration().isNightModeActive();
+            Bitmap defaultWallpaper;
+            synchronized (this) {
+                defaultWallpaper = mDefaultWallpaperNightMode == nightMode
+                        ? mDefaultWallpaper : null;
+            }
             if (defaultWallpaper == null || defaultWallpaper.isRecycled()) {
                 defaultWallpaper = null;
                 Trace.beginSection("WPMS.openDefaultWallpaper");
@@ -935,9 +941,10 @@ public class WallpaperManager {
                 } catch (OutOfMemoryError | IOException e) {
                     Log.w(TAG, "Can't decode stream", e);
                 }
-            }
-            synchronized (this) {
-                mDefaultWallpaper = defaultWallpaper;
+                synchronized (this) {
+                    mDefaultWallpaper = defaultWallpaper;
+                    mDefaultWallpaperNightMode = nightMode;
+                }
             }
             Trace.endSection();
             return defaultWallpaper;
