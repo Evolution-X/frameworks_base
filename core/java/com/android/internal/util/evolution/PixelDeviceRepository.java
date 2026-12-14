@@ -76,6 +76,9 @@ public final class PixelDeviceRepository {
     /** Beta cache age after which a non-forced getBetaProfiles() goes to the network. */
     private static final long BETA_CACHE_MAX_AGE_MS = 3L * 24 * 60 * 60 * 1000;
 
+    /** Highest QPR whose beta OTA page is probed when the version page doesn't link it. */
+    private static final int MAX_BETA_QPR = 4;
+
     /** Bytes read from the start of a beta OTA zip; its metadata entry comes first. */
     private static final int OTA_METADATA_BYTES = 16 * 1024;
 
@@ -1263,15 +1266,19 @@ public final class PixelDeviceRepository {
         for (int version : versions) {
             if (firstHit > 0 && version < firstHit - 1) break;
 
+            // QPR pages aren't always linked from the version page (a new QPR beta
+            // can go up before the link does, or be linked only by its factory image
+            // page), so probe QPR1..MAX_BETA_QPR as well as what is linked.
             Set<Integer> qprs = new HashSet<>();
             qprs.add(0);
+            for (int q = 1; q <= MAX_BETA_QPR; q++) qprs.add(q);
             try {
                 java.util.regex.Matcher qm = java.util.regex.Pattern.compile(
-                        "href=\"/about/versions/" + version + "/qpr(\\d+)/download-ota\"")
+                        "href=\"/about/versions/" + version + "/qpr(\\d+)/download")
                         .matcher(readUrl(GOOGLE_URL + "/about/versions/" + version));
                 while (qm.find()) qprs.add(Integer.parseInt(qm.group(1)));
             } catch (Exception e) {
-                // No page for this version: only the base release is tried.
+                // No version page: the base release and probed QPRs are still tried.
             }
             List<Integer> qprOrder = new ArrayList<>(qprs);
             Collections.sort(qprOrder, Collections.reverseOrder());
