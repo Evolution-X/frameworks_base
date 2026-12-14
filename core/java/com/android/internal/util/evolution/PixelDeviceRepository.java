@@ -245,11 +245,21 @@ public final class PixelDeviceRepository {
                     "raven", "oriole", "bluejay"
             ));
 
-    // The one device Play Integrity spoofing targets by default (and the only one
-    // Evolver marks as recommended). The Pixel 6a canary print is reported to keep
-    // RCS working, unlike the flagship canary prints. This is deliberately separate
-    // from GENERATION_ORDER, which still drives the Pixel props spoof for other apps.
-    public static final String PIF_DEFAULT_CODENAME = "bluejay";
+    /**
+     * Settings.Secure key AxSpoofManager keeps for the attestation chain TrickyStore
+     * serves: "1" when it was issued through RKP (Duck RKP, or a keybox under
+     * Google's "Droid CA" intermediates), "0" for a legacy factory keybox, unset
+     * when no keybox is served. Derived; written by the system only.
+     */
+    public static final String CHAIN_RKP_KEY = "pi_attestation_chain_rkp";
+
+    /** Highest launch SDK a legacy (non-RKP) chain is expected for: Android 12L. */
+    private static final int LEGACY_CHAIN_MAX_INITIAL_SDK = 32;
+
+    /** Folds and tablets: listed, but never picked as the default PIF device. */
+    private static final Set<String> NOT_DEFAULT_PIF = Collections.unmodifiableSet(
+            new HashSet<>(Arrays.asList(
+                    "felix", "comet", "rango", "yogi", "tangorpro")));
 
     /** DEVICE_INITIAL_SDK_INT used when a device's launch SDK isn't known. */
     public static final String DEFAULT_INITIAL_SDK = "32";
@@ -361,14 +371,105 @@ public final class PixelDeviceRepository {
     }
 
     /**
-     * Returns the codename Play Integrity spoofing should use: the Pixel 6a when it
-     * is in [available], otherwise the newest ranked phone per GENERATION_ORDER.
+     * Whether the attestation chain TrickyStore serves was issued through RKP, or
+     * null when unknown (no keybox served, or not reported yet). See CHAIN_RKP_KEY.
      */
-    public static String getDefaultPifCodename(List<PixelProfile> available) {
-        for (PixelProfile p : available) {
-            if (PIF_DEFAULT_CODENAME.equals(p.codename)) return PIF_DEFAULT_CODENAME;
+    public static Boolean isRkpChain(Context context) {
+        String v = Settings.Secure.getString(context.getContentResolver(), CHAIN_RKP_KEY);
+        if ("1".equals(v)) return Boolean.TRUE;
+        if ("0".equals(v)) return Boolean.FALSE;
+        return null;
+    }
+
+    /**
+     * Order of Play Integrity profiles, most likely to pass first. Evolver's picker,
+     * the default device and the auto-refresh all use it, so they can't drift.
+     *  1. Expired canary prints and stable stand-ins last.
+     *  2. The chain: on an RKP chain (or unknown) this device's own print first, as
+     *     a fingerprint matching the hardware holds longest; on a legacy keybox,
+     *     devices that launched on Android 12L or earlier first, the ones Google
+     *     still expects factory-provisioned keys from.
+     *  3. Freshness: canary days left, otherwise newest beta release, then patch.
+     *  4. PICKER_ORDER, newest generation first, as the tiebreak.
+     */
+    public static java.util.Comparator<PixelProfile> profileOrder(Context context) {
+        final Boolean rkp = isRkpChain(context);
+        final boolean legacy = Boolean.FALSE.equals(rkp);
+        final String own = getOwnDevice();
+        return (a, b) -> {
+            int c = Boolean.compare(isStale(a), isStale(b));
+            if (c != 0) return c;
+            c = Boolean.compare(!chainPreferred(a, legacy, own), !chainPreferred(b, legacy, own));
+            if (c != 0) return c;
+            c = compareFreshness(a, b);
+            if (c != 0) return c;
+            return Integer.compare(PICKER_ORDER.indexOf(a.codename),
+                    PICKER_ORDER.indexOf(b.codename));
+        };
+    }
+
+    /** [available] sorted with {@link #profileOrder}. */
+    public static List<PixelProfile> sortProfiles(Context context,
+            List<PixelProfile> available) {
+        List<PixelProfile> sorted = new ArrayList<>(available);
+        Collections.sort(sorted, profileOrder(context));
+        return sorted;
+    }
+
+    /**
+     * Codename Play Integrity spoofing should use from [available]: the first
+     * phone in {@link #profileOrder}, or null when [available] has none.
+     */
+    public static String getDefaultPifCodename(Context context, List<PixelProfile> available) {
+        PixelProfile p = defaultPifProfile(context, available);
+        return p != null ? p.codename : null;
+    }
+
+    private static PixelProfile defaultPifProfile(Context context,
+            List<PixelProfile> available) {
+        for (PixelProfile p : sortProfiles(context, available)) {
+            if (!NOT_DEFAULT_PIF.contains(p.codename) && isValidFingerprint(p.fingerprint)) {
+                return p;
+            }
         }
-        return getDefaultPhoneCodename(available);
+        return null;
+    }
+
+    /** An expired canary print, or a stable build standing in for a missing canary. */
+    private static boolean isStale(PixelProfile p) {
+        if (SOURCE_STABLE.equals(p.source)) return true;
+        if (!p.isCanary) return false;
+        Long daysLeft = getDaysUntilExpiry(p.getCanaryMonth(), p.releaseDate);
+        return daysLeft != null && daysLeft < 0;
+    }
+
+    private static boolean chainPreferred(PixelProfile p, boolean legacy, String own) {
+        if (!legacy) return !own.isEmpty() && own.equals(p.device);
+        String sdk = getKnownInitialSdkInt(p.device);
+        try {
+            return sdk != null && Integer.parseInt(sdk) <= LEGACY_CHAIN_MAX_INITIAL_SDK;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    /** Negative when [a] is fresher than [b]. */
+    private static int compareFreshness(PixelProfile a, PixelProfile b) {
+        if (a.isCanary && b.isCanary) {
+            Long da = getDaysUntilExpiry(a.getCanaryMonth(), a.releaseDate);
+            Long db = getDaysUntilExpiry(b.getCanaryMonth(), b.releaseDate);
+            long la = da != null ? da : Long.MIN_VALUE;
+            long lb = db != null ? db : Long.MIN_VALUE;
+            if (la != lb) return Long.compare(lb, la);
+        } else {
+            if (a.androidVersion != b.androidVersion) {
+                return Integer.compare(b.androidVersion, a.androidVersion);
+            }
+            if (a.qpr != b.qpr) return Integer.compare(b.qpr, a.qpr);
+        }
+        String pa = a.securityPatch != null ? a.securityPatch : "";
+        String pb = b.securityPatch != null ? b.securityPatch : "";
+        return pb.compareTo(pa);
     }
 
     // Shared default spoof target packages — single source of truth used by both
@@ -678,10 +779,9 @@ public final class PixelDeviceRepository {
                 }
             }
         } else {
-            List<PixelProfile> profiles = getProfiles(context, true);
             // Straight from the fetched list: getProfileByCodename() would swap a
             // missing default for kodiak, which hides that Canary has nothing.
-            matched = findByCodename(profiles, getDefaultPifCodename(profiles));
+            matched = defaultPifProfile(context, getProfiles(context, true));
             if (!isLiveCanary(matched)) {
                 PixelProfile beta = findBetaFallback(context);
                 if (beta != null) matched = beta;
@@ -699,31 +799,17 @@ public final class PixelDeviceRepository {
 
     /**
      * Beta profile the Canary channel falls back to when it has no live canary
-     * build: this device's own beta print when it is a Pixel with one (a
-     * fingerprint matching the hardware has held longest), otherwise the
-     * default PIF device's. Saving it moves the config to the Beta channel,
-     * so later refreshes follow that device's betas. Null when Beta has neither.
+     * build: the default PIF device on Beta, per {@link #profileOrder}. Saving
+     * it moves the config to the Beta channel, so later refreshes follow that
+     * device's betas. Null when Beta has no phone.
      */
     private static PixelProfile findBetaFallback(Context context) {
-        List<PixelProfile> betas = getBetaProfiles(context, false);
-        if (betas.isEmpty()) return null;
-        PixelProfile own = findByDevice(betas, getOwnDevice());
-        if (own != null && isValidFingerprint(own.fingerprint)) return own;
-        PixelProfile def = findByCodename(betas, getDefaultPifCodename(betas));
-        return def != null && isValidFingerprint(def.fingerprint) ? def : null;
+        return defaultPifProfile(context, getBetaProfiles(context, false));
     }
 
     /** This build's device codename, unaffected by props spoofing. */
     public static String getOwnDevice() {
         return SystemProperties.get(OWN_DEVICE_PROP, "");
-    }
-
-    private static PixelProfile findByDevice(List<PixelProfile> list, String device) {
-        if (device == null || device.isEmpty()) return null;
-        for (PixelProfile p : list) {
-            if (device.equals(p.device)) return p;
-        }
-        return null;
     }
 
     /**
