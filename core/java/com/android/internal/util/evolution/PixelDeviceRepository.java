@@ -7,6 +7,7 @@ package com.android.internal.util.evolution;
 
 import android.content.Context;
 import android.os.Build;
+import android.os.SystemProperties;
 import android.provider.Settings;
 import android.util.Log;
 
@@ -58,6 +59,9 @@ public final class PixelDeviceRepository {
     /** PIF config keys holding the Android version / QPR of the fetched build. */
     public static final String CONFIG_ANDROID_VERSION_KEY = "_android_version";
     public static final String CONFIG_QPR_KEY = "_qpr";
+
+    /** This build's device codename, set by the Evolution-X build system. */
+    private static final String OWN_DEVICE_PROP = "ro.evolution.device";
 
     /** A Canary fingerprint is replaced once it has this many days or fewer left. */
     public static final long REFETCH_WINDOW_DAYS = 15L;
@@ -622,9 +626,11 @@ public final class PixelDeviceRepository {
     /**
      * Network half of the auto-refresh: the profile [config] should be refreshed
      * to on its own channel, or null when there is none. Canary moves to the
-     * default PIF device; Beta stays on the configured DEVICE and keeps the
-     * config as is when that device has no beta left. The caller compares the
-     * fingerprint to see whether anything changed. Must run off the main thread.
+     * default PIF device, or to Beta when Canary has no live canary build for
+     * it (see {@link #findBetaFallback}); Beta stays on the configured DEVICE
+     * and keeps the config as is when that device has no beta left. The caller
+     * compares the fingerprint to see whether anything changed. Must run off the
+     * main thread.
      */
     public static PixelProfile findRefreshProfile(Context context, JSONObject config) {
         PixelProfile matched;
@@ -640,9 +646,51 @@ public final class PixelDeviceRepository {
             }
         } else {
             List<PixelProfile> profiles = getProfiles(context, true);
-            matched = getProfileByCodename(context, getDefaultPifCodename(profiles), false);
+            // Straight from the fetched list: getProfileByCodename() would swap a
+            // missing default for kodiak, which hides that Canary has nothing.
+            matched = findByCodename(profiles, getDefaultPifCodename(profiles));
+            if (!isLiveCanary(matched)) {
+                PixelProfile beta = findBetaFallback(context);
+                if (beta != null) matched = beta;
+            }
         }
         return matched != null && isValidFingerprint(matched.fingerprint) ? matched : null;
+    }
+
+    /** Whether [p] is a canary build that is usable and not past its expiry. */
+    private static boolean isLiveCanary(PixelProfile p) {
+        if (p == null || !p.isCanary || !isValidFingerprint(p.fingerprint)) return false;
+        Long daysLeft = getDaysUntilExpiry(p.getCanaryMonth(), p.releaseDate);
+        return daysLeft == null || daysLeft >= 0;
+    }
+
+    /**
+     * Beta profile the Canary channel falls back to when it has no live canary
+     * build: this device's own beta print when it is a Pixel with one (a
+     * fingerprint matching the hardware has held longest), otherwise the
+     * default PIF device's. Saving it moves the config to the Beta channel,
+     * so later refreshes follow that device's betas. Null when Beta has neither.
+     */
+    private static PixelProfile findBetaFallback(Context context) {
+        List<PixelProfile> betas = getBetaProfiles(context, false);
+        if (betas.isEmpty()) return null;
+        PixelProfile own = findByDevice(betas, getOwnDevice());
+        if (own != null && isValidFingerprint(own.fingerprint)) return own;
+        PixelProfile def = findByCodename(betas, getDefaultPifCodename(betas));
+        return def != null && isValidFingerprint(def.fingerprint) ? def : null;
+    }
+
+    /** This build's device codename, unaffected by props spoofing. */
+    public static String getOwnDevice() {
+        return SystemProperties.get(OWN_DEVICE_PROP, "");
+    }
+
+    private static PixelProfile findByDevice(List<PixelProfile> list, String device) {
+        if (device == null || device.isEmpty()) return null;
+        for (PixelProfile p : list) {
+            if (device.equals(p.device)) return p;
+        }
+        return null;
     }
 
     /**
