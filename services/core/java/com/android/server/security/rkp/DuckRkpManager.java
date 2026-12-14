@@ -17,6 +17,7 @@ import android.os.FileUtils;
 import android.os.Handler;
 import android.os.ServiceManager;
 import android.os.SystemClock;
+import android.os.SystemProperties;
 import android.os.UserHandle;
 import android.provider.Settings;
 import android.security.trickystore.KeyBoxManager;
@@ -47,6 +48,7 @@ public final class DuckRkpManager {
     private static final String TAG = "DuckRkp";
     private static final String SOURCE_KEY = "spoof_trickystore_keybox_source";
     private static final String MASTER_KEY = "spoof_trickystore_enabled";
+    private static final String TRICKYSTORE_DEFAULT_PROP = "ro.evolution.spoof.trickystore";
     private static final long TIMEOUT_MS = 240000;
     private static final long COOLDOWN_MS = 60000;
     private static final long RETRY_MS = TimeUnit.MINUTES.toMillis(30);
@@ -728,7 +730,8 @@ public final class DuckRkpManager {
     }
 
     private boolean masterEnabled() {
-        return Settings.System.getIntForUser(mResolver, MASTER_KEY, 1, UserHandle.USER_SYSTEM) != 0;
+        final int def = SystemProperties.getBoolean(TRICKYSTORE_DEFAULT_PROP, true) ? 1 : 0;
+        return Settings.System.getIntForUser(mResolver, MASTER_KEY, def, UserHandle.USER_SYSTEM) != 0;
     }
 
     private void putEnabled(boolean enabled) {
