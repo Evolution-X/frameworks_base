@@ -79,8 +79,19 @@ public final class PixelDeviceRepository {
     /** Highest QPR whose beta OTA page is probed when the version page doesn't link it. */
     private static final int MAX_BETA_QPR = 4;
 
-    /** Bytes read from the start of a beta OTA zip; its metadata entry comes first. */
+    /**
+     * Bytes read from the start of a beta OTA zip, enough for its metadata entry when
+     * that is the first entry and stored. Otherwise see {@link #readOtaMetadata}.
+     */
     private static final int OTA_METADATA_BYTES = 16 * 1024;
+
+    /** Bytes read from the end of an OTA zip to find its central directory. */
+    private static final int OTA_TAIL_BYTES = 64 * 1024;
+
+    /** Largest central directory or metadata entry read from an OTA zip. */
+    private static final int OTA_MAX_RANGE_BYTES = 1024 * 1024;
+
+    private static final String OTA_METADATA_ENTRY = "META-INF/com/android/metadata";
 
     public static final class PixelProfile {
         public final String codename;
@@ -1300,9 +1311,11 @@ public final class PixelDeviceRepository {
                 }
 
                 boolean found = false;
+                int links = 0;
                 java.util.regex.Matcher om = BETA_OTA_LINK_PATTERN.matcher(html);
                 while (om.find()) {
                     found = true;
+                    links++;
                     String device = om.group(2);
                     String model = names.getOrDefault(device,
                             DEVICE_MODEL_MAP.getOrDefault(device, "Unknown Pixel (" + device + ")"));
@@ -1315,6 +1328,8 @@ public final class PixelDeviceRepository {
                         list.add(new BetaOta(om.group(1), model, version, qpr));
                     }
                 }
+                Log.i(TAG, "Beta: " + links + " OTA links for Android " + version
+                        + (qpr > 0 ? " QPR" + qpr : ""));
                 if (found && firstHit < 0) firstHit = version;
             }
         }
@@ -1326,9 +1341,18 @@ public final class PixelDeviceRepository {
             // The newest OTA whose metadata reads; an unreadable one (still
             // uploading, a changed zip layout) no longer drops the device when an
             // older beta of it is listed.
-            for (BetaOta ota : e.getValue()) {
+            List<BetaOta> list = e.getValue();
+            for (BetaOta ota : list) {
                 PixelProfile profile = readBetaProfile(device, ota, now);
                 if (profile != null) {
+                    if (ota != list.get(0)) {
+                        BetaOta newest = list.get(0);
+                        Log.w(TAG, "Using an older beta for " + device + " (Android "
+                                + ota.version + (ota.qpr > 0 ? " QPR" + ota.qpr : "")
+                                + "), Android " + newest.version
+                                + (newest.qpr > 0 ? " QPR" + newest.qpr : "")
+                                + " couldn't be read");
+                    }
                     profiles.add(profile);
                     break;
                 }
@@ -1340,7 +1364,7 @@ public final class PixelDeviceRepository {
     /** Beta profile from [ota]'s metadata, or null when it can't be read. */
     private static PixelProfile readBetaProfile(String device, BetaOta ota, long now) {
         try {
-            String metadata = fetchPartialUrl(ota.url, OTA_METADATA_BYTES);
+            String metadata = readOtaMetadata(ota.url);
             String fingerprint = metadataValue(metadata, "post-build");
             String securityPatch = metadataValue(metadata, "post-security-patch-level");
             if (securityPatch == null) {
@@ -1553,6 +1577,180 @@ public final class PixelDeviceRepository {
             case "nov": return "11";
             default:    return "12";
         }
+    }
+
+    /**
+     * Text of the metadata entry of the OTA zip at [url]. Reads the start of the zip
+     * first, which is enough while the entry is the first one and stored. Otherwise
+     * it finds the entry through the central directory with range requests, so it
+     * doesn't matter where in the zip the entry is or whether it is deflated.
+     */
+    private static String readOtaMetadata(String url) throws Exception {
+        String head = fetchPartialUrl(url, OTA_METADATA_BYTES);
+        if (head.contains("post-build=")) return head;
+        Log.i(TAG, "OTA metadata isn't at the start of " + url + ", reading its zip index");
+
+        long[] total = new long[1];
+        byte[] tail = fetchRange(url, -1, OTA_TAIL_BYTES, total);
+        long tailStart = total[0] - tail.length;
+
+        // End of central directory record, searched backwards past any zip comment.
+        int eocd = -1;
+        for (int i = tail.length - 22; i >= 0; i--) {
+            if (le32(tail, i) == 0x06054b50L) {
+                eocd = i;
+                break;
+            }
+        }
+        if (eocd < 0) throw new java.io.IOException("No zip end record");
+        long cdSize = le32(tail, eocd + 12);
+        long cdOffset = le32(tail, eocd + 16);
+        if (cdOffset == 0xffffffffL || cdSize == 0xffffffffL) {
+            // Zip64: the locator sits right before the end record.
+            int loc = eocd - 20;
+            if (loc < 0 || le32(tail, loc) != 0x07064b50L) {
+                throw new java.io.IOException("No zip64 locator");
+            }
+            long rec64 = le64(tail, loc + 8) - tailStart;
+            int rec = rec64 < 0 || rec64 > tail.length ? -1 : (int) rec64;
+            if (rec < 0 || rec + 56 > tail.length || le32(tail, rec) != 0x06064b50L) {
+                throw new java.io.IOException("zip64 end record out of range");
+            }
+            cdSize = le64(tail, rec + 40);
+            cdOffset = le64(tail, rec + 48);
+        }
+        if (cdSize <= 0 || cdSize > OTA_MAX_RANGE_BYTES) {
+            throw new java.io.IOException("Central directory size " + cdSize);
+        }
+
+        byte[] cd;
+        int cdPos;
+        if (cdOffset >= tailStart && cdOffset + cdSize <= total[0]) {
+            cd = tail;
+            cdPos = (int) (cdOffset - tailStart);
+        } else {
+            cd = fetchRange(url, cdOffset, (int) cdSize, null);
+            cdPos = 0;
+        }
+        int cdEnd = (int) Math.min(cd.length, cdPos + cdSize);
+
+        for (int p = cdPos; p + 46 <= cdEnd && le32(cd, p) == 0x02014b50L; ) {
+            int method = le16(cd, p + 10);
+            long compSize = le32(cd, p + 20);
+            long size = le32(cd, p + 24);
+            int nameLen = le16(cd, p + 28);
+            int extraLen = le16(cd, p + 30);
+            int commentLen = le16(cd, p + 32);
+            long localOffset = le32(cd, p + 42);
+            String name = new String(cd, p + 46, nameLen, StandardCharsets.UTF_8);
+            if (OTA_METADATA_ENTRY.equals(name)) {
+                // Zip64 extra field: only the 0xffffffff fields are in it, in this order.
+                int x = p + 46 + nameLen;
+                int xEnd = x + extraLen;
+                while (x + 4 <= xEnd) {
+                    int id = le16(cd, x);
+                    int len = le16(cd, x + 2);
+                    if (id == 0x0001) {
+                        int q = x + 4;
+                        if (size == 0xffffffffL) { size = le64(cd, q); q += 8; }
+                        if (compSize == 0xffffffffL) { compSize = le64(cd, q); q += 8; }
+                        if (localOffset == 0xffffffffL) localOffset = le64(cd, q);
+                        break;
+                    }
+                    x += 4 + len;
+                }
+                if (compSize > OTA_MAX_RANGE_BYTES || size > OTA_MAX_RANGE_BYTES) {
+                    throw new java.io.IOException("Metadata entry too large");
+                }
+                // Local header is 30 bytes plus its own name and extra, which can
+                // differ from the central directory's.
+                byte[] local = fetchRange(url, localOffset, 30 + 1024 + (int) compSize, null);
+                if (le32(local, 0) != 0x04034b50L) {
+                    throw new java.io.IOException("Bad local header");
+                }
+                int dataStart = 30 + le16(local, 26) + le16(local, 28);
+                if (dataStart + compSize > local.length) {
+                    local = fetchRange(url, localOffset, dataStart + (int) compSize, null);
+                }
+                byte[] data;
+                if (method == 0) {
+                    data = Arrays.copyOfRange(local, dataStart, dataStart + (int) compSize);
+                } else if (method == 8) {
+                    java.util.zip.Inflater inflater = new java.util.zip.Inflater(true);
+                    try {
+                        inflater.setInput(local, dataStart, (int) compSize);
+                        data = new byte[(int) size];
+                        int n = 0;
+                        while (n < data.length && !inflater.finished()) {
+                            int r = inflater.inflate(data, n, data.length - n);
+                            if (r == 0 && (inflater.needsInput() || inflater.needsDictionary())) {
+                                break;
+                            }
+                            n += r;
+                        }
+                        if (n != data.length) throw new java.io.IOException("Short inflate");
+                    } finally {
+                        inflater.end();
+                    }
+                } else {
+                    throw new java.io.IOException("Unsupported zip method " + method);
+                }
+                return new String(data, StandardCharsets.UTF_8);
+            }
+            p += 46 + nameLen + extraLen + commentLen;
+        }
+        throw new java.io.IOException("No " + OTA_METADATA_ENTRY + " in zip");
+    }
+
+    /**
+     * [length] bytes at [start] of [url], or its last [length] bytes when [start] is
+     * negative. Puts the file's total size in [total] when given. Fails rather than
+     * reading the whole file when the server ignores the range.
+     */
+    private static byte[] fetchRange(String url, long start, int length, long[] total)
+            throws Exception {
+        java.net.HttpURLConnection conn =
+                (java.net.HttpURLConnection) new URL(url).openConnection();
+        conn.setConnectTimeout(15000);
+        conn.setReadTimeout(15000);
+        conn.setRequestProperty("Range", start < 0
+                ? "bytes=-" + length
+                : "bytes=" + start + "-" + (start + length - 1));
+        try {
+            if (conn.getResponseCode() != 206) {
+                throw new java.io.IOException("Range not served (" + conn.getResponseCode() + ")");
+            }
+            if (total != null) {
+                String range = conn.getHeaderField("Content-Range");
+                int slash = range != null ? range.lastIndexOf('/') : -1;
+                if (slash < 0) throw new java.io.IOException("No Content-Range");
+                total[0] = Long.parseLong(range.substring(slash + 1).trim());
+            }
+            try (InputStream input = conn.getInputStream()) {
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(
+                        Math.min(length, OTA_MAX_RANGE_BYTES));
+                byte[] buf = new byte[8192];
+                int r;
+                while (out.size() < length && (r = input.read(buf)) != -1) {
+                    out.write(buf, 0, Math.min(r, length - out.size()));
+                }
+                return out.toByteArray();
+            }
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    private static int le16(byte[] b, int i) {
+        return (b[i] & 0xff) | (b[i + 1] & 0xff) << 8;
+    }
+
+    private static long le32(byte[] b, int i) {
+        return (le16(b, i) | (long) le16(b, i + 2) << 16) & 0xffffffffL;
+    }
+
+    private static long le64(byte[] b, int i) {
+        return le32(b, i) | le32(b, i + 4) << 32;
     }
 
     private static String fetchPartialUrl(String url, int maxBytes) throws Exception {
