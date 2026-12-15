@@ -20,6 +20,7 @@ android_app {
     manifest: "AndroidManifest.xml",
     platform_apis: true,
     privileged: true,
+    system_ext_specific: true,
     required: [
         "privapp_whitelist_com.android.appdatabackup",
     ],
