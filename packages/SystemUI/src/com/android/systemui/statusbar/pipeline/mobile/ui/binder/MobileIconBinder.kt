@@ -79,7 +79,7 @@ object MobileIconBinder {
         val cosDrawable =
             com.android.systemui.statusbar.pipeline.shared.ui.CosSignalDrawable(
                 view.context,
-                MOBILE_SIGNAL_HEIGHT_SP,
+                mobileSignalHeightSp,
             )
         // Shows the bars of the style in use at packedState, and returns the level shown.
         fun setSignal(packedState: Int): Int {
@@ -267,7 +267,7 @@ object MobileIconBinder {
                                                     view.context,
                                                     parts.first,
                                                     parts.second,
-                                                    MOBILE_TYPE_HEIGHT_SP,
+                                                    mobileTypeHeightSp,
                                                 )
                                         )
                                         com.android.systemui.common.ui.binder
@@ -411,6 +411,10 @@ object MobileIconBinder {
     }
 }
 
-// Heights of the mobile_signal and mobile_type views (status_bar_mobile_*_size).
-private const val MOBILE_SIGNAL_HEIGHT_SP = 15f
-private const val MOBILE_TYPE_HEIGHT_SP = 16f
+// Heights of the mobile_signal and mobile_type views: status_bar_mobile_*_size, or their _updated
+// versions with the new status bar icons. The ColorOS drawables are scaled to the views, so these
+// have to match for them to be drawn at their own size.
+private val mobileSignalHeightSp: Float
+    get() = if (NewStatusBarIcons.isEnabled) 12f else 15f
+private val mobileTypeHeightSp: Float
+    get() = if (NewStatusBarIcons.isEnabled) 12f else 16f
