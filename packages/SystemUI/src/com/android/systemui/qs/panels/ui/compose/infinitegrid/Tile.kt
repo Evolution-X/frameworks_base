@@ -76,7 +76,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -643,6 +645,7 @@ fun ContentScope.Tile(
                         isDualTarget = isDualTarget,
                         modifier = contentRevealModifier,
                         gradient = colors.backgroundGradient,
+                        gradientShape = outerShape,
                         fillCell = nothingStyle,
                     ) {
                         val iconProvider: Context.() -> Icon = { getTileIcon(icon = icon) }
@@ -771,6 +774,7 @@ fun TileContainer(
     interactionSource: MutableInteractionSource?,
     modifier: Modifier = Modifier,
     gradient: Brush? = null,
+    gradientShape: Shape = RectangleShape,
     fillCell: Boolean = false,
     height: Dp? = null,
     content: @Composable BoxScope.() -> Unit,
@@ -783,7 +787,9 @@ fun TileContainer(
                     else Modifier.height(height ?: TileHeight).fillMaxWidth()
                 )
                 .thenIf(gradient != null && (!isDualTarget || iconOnly)) {
-                    Modifier.drawBehind { drawRect(brush = gradient!!) }
+                    Modifier.drawBehind {
+                        drawOutline(gradientShape.createOutline(size, layoutDirection, this), gradient!!)
+                    }
                 }
                 .tileCombinedClickable(
                     onClick = onClick ?: {},
