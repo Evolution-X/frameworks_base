@@ -312,7 +312,7 @@ public class StatusBarManager {
     public static final int CAMERA_LAUNCH_SOURCE_QUICK_AFFORDANCE = 3;
 
     @Hide
-    public static final int CAMERA_LAUNCH_SOURCE_SCREEN_GESTURE = 4;
+    public static final int CAMERA_LAUNCH_SOURCE_SCREEN_GESTURE = 5;
 
     @Hide
     public static final int CAMERA_LAUNCH_SOURCE_QS_TILE = 4;
