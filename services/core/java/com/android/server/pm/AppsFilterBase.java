@@ -391,7 +391,6 @@ public abstract class AppsFilterBase implements AppsFilterSnapshot {
                 || packageName.startsWith("com.android.axion.")
                 || packageName.startsWith("com.axion.")
                 || packageName.startsWith("co.aospa.")
-                || packageName.startsWith("io.chaldeaprjkt.")
                 || packageName.startsWith("org.calyxos.")
                 || packageName.startsWith("org.evolution.")
                 || packageName.startsWith("org.lunaris.")
