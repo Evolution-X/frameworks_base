@@ -142,6 +142,9 @@ public class AxSpoofManager implements IAxSpoofManager {
             "manufacturer", "brand", "model", "device", "name",
     };
     private static final String PIF_BUILD_ID_PROP = "persist.sys.pif.build.id";
+    private static final String PIF_BUILD_FINGERPRINT_PROP = "persist.sys.pif.build.fingerprint";
+    private static final String PIF_BUILD_INCREMENTAL_PROP = "persist.sys.pif.build.incremental";
+    private static final String PIF_BUILD_RELEASE_PROP = "persist.sys.pif.build.release";
     private static final String PIF_SECURITY_PATCH_PROP = "persist.sys.pif.security_patch";
     private static final String PIF_API_LEVEL_PROP = "persist.sys.pif.api_level";
     private static final String PIF_BUILD_TYPE_PROP = "persist.sys.pif.build.type";
@@ -510,6 +513,9 @@ public class AxSpoofManager implements IAxSpoofManager {
             setStagedProp(PIF_PRODUCT_PROP_PREFIX + name, null);
         }
         setStagedProp(PIF_BUILD_ID_PROP, null);
+        setStagedProp(PIF_BUILD_FINGERPRINT_PROP, null);
+        setStagedProp(PIF_BUILD_INCREMENTAL_PROP, null);
+        setStagedProp(PIF_BUILD_RELEASE_PROP, null);
         setStagedProp(PIF_SECURITY_PATCH_PROP, null);
         setStagedProp(PIF_API_LEVEL_PROP, null);
         setStagedProp(PIF_BUILD_TYPE_PROP, null);
@@ -996,6 +1002,8 @@ public class AxSpoofManager implements IAxSpoofManager {
                 fields.get("*.build.id"), fields.get("ID"),
                 buildIdFromFingerprint(fields.get("FINGERPRINT")));
         setStagedProp(PIF_BUILD_ID_PROP, buildId);
+        setStagedProp(PIF_BUILD_FINGERPRINT_PROP, firstNonEmpty(
+                fields.get("*.build.fingerprint"), fields.get("FINGERPRINT")));
         // ro.*.build.type/tags for every partition and ro.build.description/flavor, so they
         // agree with the spoofed fingerprint. An unofficial ROM reports test-keys on the
         // partitions bionic doesn't pin, and its own description everywhere.
@@ -1012,6 +1020,10 @@ public class AxSpoofManager implements IAxSpoofManager {
                 PixelDeviceRepository.releaseFromFingerprint(fields.get("FINGERPRINT")));
         final String incremental = firstNonEmpty(
                 fields.get("INCREMENTAL"), tail != null ? tail[2] : null);
+        setStagedProp(PIF_BUILD_RELEASE_PROP, firstNonEmpty(
+                fields.get("*.version.release"), release));
+        setStagedProp(PIF_BUILD_INCREMENTAL_PROP, firstNonEmpty(
+                fields.get("*.version.incremental"), incremental));
         final boolean haveDescription = product != null && type != null && release != null
                 && buildId != null && incremental != null && tags != null;
         // Same layout as a stock build: product-type release id incremental tags
@@ -1112,10 +1124,15 @@ public class AxSpoofManager implements IAxSpoofManager {
     /**
      * Sets one staging prop, or empties it when there is no value. Skipped when
      * it already holds the value, since this runs on every config change and
-     * persist props are written to disk.
+     * persist props are written to disk. A value too long for a property is
+     * emptied too, so bionic never keeps serving the one from an older config.
      */
     private static void setStagedProp(String name, String value) {
-        final String target = value != null ? value : "";
+        String target = value != null ? value : "";
+        if (target.length() > PROP_VALUE_MAX_CHARS) {
+            Log.w(TAG, "Value for " + name + " is too long to stage, skipping");
+            target = "";
+        }
         try {
             if (target.equals(android.os.SystemProperties.get(name, ""))) return;
             android.os.SystemProperties.set(name, target);
