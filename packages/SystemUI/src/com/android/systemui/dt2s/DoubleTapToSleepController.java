@@ -32,6 +32,7 @@ import com.android.systemui.keyguard.KeyguardUnlockAnimationController;
 import com.android.systemui.keyguard.KeyguardWmStateRefactor;
 import com.android.systemui.keyguard.data.repository.InWindowLauncherUnlockAnimationRepository;
 import com.android.systemui.plugins.FalsingManager;
+import com.android.systemui.power.domain.interactor.PowerInteractor;
 import com.android.systemui.shade.domain.interactor.ShadeInteractor;
 import com.android.systemui.shared.system.InputChannelCompat;
 import com.android.systemui.shared.system.InputMonitorCompat;
@@ -104,6 +105,7 @@ public final class DoubleTapToSleepController implements CoreStartable, TunerSer
     private final Lazy<KeyguardUnlockAnimationController> mKeyguardUnlockAnimationController;
     private final Lazy<InWindowLauncherUnlockAnimationRepository> mInWindowLauncherRepository;
     private final ShadeInteractor mShadeInteractor;
+    private final PowerInteractor mPowerInteractor;
     private final JavaAdapter mJavaAdapter;
 
     private InputMonitorCompat mInputMonitorCompat;
@@ -147,6 +149,7 @@ public final class DoubleTapToSleepController implements CoreStartable, TunerSer
             Lazy<KeyguardUnlockAnimationController> keyguardUnlockAnimationController,
             Lazy<InWindowLauncherUnlockAnimationRepository> inWindowLauncherRepository,
             ShadeInteractor shadeInteractor,
+            PowerInteractor powerInteractor,
             JavaAdapter javaAdapter) {
         mContext = context;
         mPowerManager = powerManager;
@@ -160,6 +163,7 @@ public final class DoubleTapToSleepController implements CoreStartable, TunerSer
         mKeyguardUnlockAnimationController = keyguardUnlockAnimationController;
         mInWindowLauncherRepository = inWindowLauncherRepository;
         mShadeInteractor = shadeInteractor;
+        mPowerInteractor = powerInteractor;
         mJavaAdapter = javaAdapter;
     }
 
@@ -169,6 +173,10 @@ public final class DoubleTapToSleepController implements CoreStartable, TunerSer
         // and discard pending taps/sleep while SystemUI owns the interaction.
         mJavaAdapter.alwaysCollectFlow(mShadeInteractor.isAnyExpanded(),
                 expanded -> updateMonitoring());
+        // The launcher keeps focus while the screen is off; drop the monitor and the window
+        // infos listener until the device is interactive again.
+        mJavaAdapter.alwaysCollectFlow(mPowerInteractor.isInteractive(),
+                interactive -> updateMonitoring());
         mTunerService.addTunable(this, DOUBLE_TAP_SLEEP_GESTURE);
 
         TaskStackChangeListeners.getInstance().registerTaskStackListener(
@@ -233,6 +241,7 @@ public final class DoubleTapToSleepController implements CoreStartable, TunerSer
      */
     private boolean canHandleGesture() {
         return mEnabled.get()
+                && mPowerInteractor.isInteractive().getValue()
                 && mLauncherHomeForeground
                 && !mShadeInteractor.isAnyExpanded().getValue()
                 && !mOverviewShown
@@ -241,6 +250,8 @@ public final class DoubleTapToSleepController implements CoreStartable, TunerSer
     }
 
     private void refreshForegroundState() {
+        // Nothing reads the focused task while the gesture is off; enabling it refreshes again.
+        if (!mEnabled.get()) return;
         mBackgroundExecutor.execute(() -> {
             final boolean home = isLauncherHome(getFocusedTask());
             mMainHandler.post(() -> {
@@ -300,7 +311,12 @@ public final class DoubleTapToSleepController implements CoreStartable, TunerSer
         mMainHandler.post(() -> {
             if (mEnabled.getAndSet(enabled) == enabled) return;
             Log.d(TAG, "DT2S " + (enabled ? "enabled" : "disabled"));
-            updateMonitoring();
+            if (enabled) {
+                // Focus changes were not tracked while disabled.
+                refreshForegroundState();
+            } else {
+                updateMonitoring();
+            }
         });
     }
 
