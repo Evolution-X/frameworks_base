@@ -154,6 +154,11 @@ public class AxSpoofManager implements IAxSpoofManager {
     private static final String PIF_CUSTOM_COUNT_PROP = "persist.sys.pif.x.count";
     private static final String PIF_CUSTOM_SLOT_PREFIX = "persist.sys.pif.x.";
     private static final int PIF_CUSTOM_SLOT_MAX = 32;
+
+    // The SoC's launch level, which unlike ro.product.first_api_level doesn't follow the
+    // spoofed device: PIFork found that DroidGuard fails it with any value above 32.
+    private static final String BOARD_FIRST_API_LEVEL_PROP = "ro.board.first_api_level";
+    private static final String BOARD_FIRST_API_LEVEL = "32";
     private static final int PROP_VALUE_MAX_CHARS = 91;
 
     // Keybox and fingerprint work get their own executor: the fingerprint crawl
@@ -1027,6 +1032,19 @@ public class AxSpoofManager implements IAxSpoofManager {
         stageCustomProps(fields);
     }
 
+    /** Whether the config sets [prop], by its exact name or through a leading-* wildcard. */
+    private static boolean configSetsProp(Map<String, String> fields, String prop) {
+        for (Map.Entry<String, String> e : fields.entrySet()) {
+            final String key = e.getKey();
+            if (e.getValue() == null || e.getValue().isEmpty()) continue;
+            if (key.equals(prop)) return true;
+            if (key.length() > 1 && key.startsWith("*") && prop.endsWith(key.substring(1))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * Stages every other property entry of the config for DroidGuard, like PIFork's
      * jsonProps: a key containing '.' or '*' is a property name (exact, or a leading-*
@@ -1052,6 +1070,13 @@ public class AxSpoofManager implements IAxSpoofManager {
                     continue;
                 }
                 entries.put(key, entry);
+            }
+            // Otherwise bionic's *api_level rule answers with the spoofed device's own level.
+            // Anything in the config that names or matches the property is left to decide.
+            if (firstNonEmpty(fields.get("FINGERPRINT")) != null
+                    && !configSetsProp(fields, BOARD_FIRST_API_LEVEL_PROP)) {
+                entries.put(BOARD_FIRST_API_LEVEL_PROP,
+                        BOARD_FIRST_API_LEVEL_PROP + "=" + BOARD_FIRST_API_LEVEL);
             }
         }
         final int previous = Math.min(
