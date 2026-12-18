@@ -391,6 +391,8 @@ public class ScreenMediaRecorder {
             // MediaRecorder might throw RuntimeException if stopped immediately after starting
             // We should remove the recording in this case as it will be invalid
             closer.register(mMediaRecorder::stop);
+            // Stopping the projection invalidates the playback capture mix.
+            closer.register(this::stopInternalAudioRecording);
             closer.register(mMediaRecorder::release);
             closer.register(mInputSurface::release);
             closer.register(mVirtualDisplay::release);
@@ -407,7 +409,6 @@ public class ScreenMediaRecorder {
                     mMediaProjection.stop(stopReason);
                 }
             });
-            closer.register(this::stopInternalAudioRecording);
 
             closer.close();
 
