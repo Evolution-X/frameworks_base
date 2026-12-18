@@ -455,6 +455,7 @@
     <protected-broadcast android:name="com.android.systemui.action.LAUNCH_SYSTEM_MEDIA_OUTPUT_DIALOG" />
     <protected-broadcast android:name="com.android.systemui.STARTED" />
     <protected-broadcast android:name="com.android.systemui.doze.pulse" />
+    <protected-broadcast android:name="com.android.systemui.screenrecord.action.STATE" />
 
     <application
         android:name=".application.impl.SystemUIApplicationImpl"
