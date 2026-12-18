@@ -167,17 +167,26 @@ class PulseViewController @Inject constructor(
 
     private fun updatePulseDisplay(show: Boolean) {
         mainScope.launch {
+            updateCapture()
             if (show) {
-                audioProcessor.startCapture()
                 view.setVisibility(true, animate = true, durationMs = PULSE_FADE_IN_DURATION_MS)
-            } else if (pulseEnabled && hapticsMode > 1) {
-                audioProcessor.startCapture()
-                view.setVisibility(false, animate = true, durationMs = PULSE_FADE_OUT_DURATION_MS)
             } else {
                 view.setVisibility(false, animate = true, durationMs = PULSE_FADE_OUT_DURATION_MS)
-                audioProcessor.stopCapture()
-                bassHaptics.reset()
             }
+        }
+    }
+
+    private fun updateCapture() {
+        if (pulseEnabled && (pulseRunning || (hapticsMode > 1 && isMediaPlaying))) {
+            audioProcessor.startCapture()
+        } else if (pulseEnabled && isMediaPlaying) {
+            // Keep the Visualizer effect attached across lock/unlock/shade transitions while media
+            // is playing so the AIDL audio HAL doesn't drop buffers tearing down & recreating it.
+            audioProcessor.pauseCapture()
+            bassHaptics.reset()
+        } else {
+            audioProcessor.stopCapture()
+            bassHaptics.reset()
         }
     }
 
@@ -195,6 +204,7 @@ class PulseViewController @Inject constructor(
     override fun onPlaybackStateChanged(state: Int) {
         isMediaPlaying = state == PlaybackState.STATE_PLAYING
         updateState()
+        mainScope.launch { updateCapture() }
     }
 
     override fun onMediaColorsChanged(color: Int) {
