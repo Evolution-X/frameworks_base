@@ -5711,28 +5711,31 @@ public class BatteryStatsImpl extends BatteryStats {
         }
     }
 
-    @GuardedBy("this")
     private void registerUsbStateReceiver(Context context) {
-        final IntentFilter usbStateFilter = new IntentFilter();
-        usbStateFilter.addAction(UsbManager.ACTION_USB_STATE);
-        context.registerReceiver(new BroadcastReceiver() {
+        final IntentFilter filter = new IntentFilter(UsbManager.ACTION_USB_STATE);
+        final Intent initial = context.registerReceiver(new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {
-                final boolean state = intent.getBooleanExtra(UsbManager.USB_CONNECTED, false);
-                synchronized (BatteryStatsImpl.this) {
-                    noteUsbConnectionStateLocked(state, mClock.elapsedRealtime(),
-                            mClock.uptimeMillis());
+                postUsbConnectionState(intent, false);
+            }
+        }, filter);
+        postUsbConnectionState(initial, true);
+    }
+
+    private void postUsbConnectionState(@Nullable Intent intent, boolean initial) {
+        final boolean connected = intent != null
+                && intent.getBooleanExtra(UsbManager.USB_CONNECTED, false);
+        // Keep the timestamp and enqueue order consistent with BatteryStatsService.noteEvent.
+        synchronized (mClock) {
+            final long elapsedRealtime = mClock.elapsedRealtime();
+            final long uptime = mClock.uptimeMillis();
+            mHandler.post(() -> {
+                synchronized (this) {
+                    if (!initial || mUsbDataState == USB_DATA_UNKNOWN) {
+                        noteUsbConnectionStateLocked(connected, elapsedRealtime, uptime);
+                    }
                 }
-            }
-        }, usbStateFilter);
-        synchronized (this) {
-            if (mUsbDataState == USB_DATA_UNKNOWN) {
-                final Intent usbState = context.registerReceiver(null, usbStateFilter);
-                final boolean initState = usbState != null && usbState.getBooleanExtra(
-                        UsbManager.USB_CONNECTED, false);
-                noteUsbConnectionStateLocked(initState, mClock.elapsedRealtime(),
-                        mClock.uptimeMillis());
-            }
+            });
         }
     }
 
