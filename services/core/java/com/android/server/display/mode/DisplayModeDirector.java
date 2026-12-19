@@ -2243,16 +2243,13 @@ public class DisplayModeDirector {
             boolean changeable = (max - min > 1f && max > 60f);
             int peakRefreshRate = Math.round(Math.max(min, max));
             if (mRefreshRateChangeable != changeable || mPeakRefreshRate != peakRefreshRate) {
+                boolean changeableChanged = mRefreshRateChangeable != changeable;
                 mRefreshRateChangeable = changeable;
                 mPeakRefreshRate = peakRefreshRate;
-                if (changeable) {
-                    synchronized (mLock) {
-                        updateFlickerRefreshRateVotes();
-                    }
-                } else {
+                if (changeableChanged) {
                     updateSensorStatus();
-                    updateFlickerRefreshRateVotes();
                 }
+                updateFlickerRefreshRateVotes();
             }
         }
 
