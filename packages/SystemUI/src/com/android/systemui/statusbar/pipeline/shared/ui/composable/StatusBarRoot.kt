@@ -142,6 +142,7 @@ import com.android.systemui.statusbar.systemstatusicons.domain.interactor.System
 import com.android.systemui.statusbar.systemstatusicons.ui.compose.SystemStatusIcons
 import com.android.systemui.statusbar.systemstatusicons.ui.viewmodel.SystemStatusIconsViewModel
 import com.android.systemui.statusbar.ui.viewmodel.StatusBarRegionSamplingViewModel
+import com.android.systemui.statusbar.window.StatusBarWindowStateController
 import com.android.systemui.util.boundsOnScreen
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
@@ -169,6 +170,7 @@ constructor(
     private val statusBarRegionSamplingViewModelFactory: StatusBarRegionSamplingViewModel.Factory,
     private val shadeWindowRootView: WindowRootView,
     private val axDynamicBarChipViewModel: AxDynamicBarChipViewModel,
+    @DisplayAware private val statusBarWindowStateController: StatusBarWindowStateController,
 ) {
     fun create(root: ViewGroup, andThen: (ViewGroup) -> Unit): ComposeView {
         val composeView = ComposeView(root.context)
@@ -193,6 +195,7 @@ constructor(
                         statusBarRegionSamplingViewModelFactory =
                             statusBarRegionSamplingViewModelFactory,
                         axDynamicBarChipViewModel = axDynamicBarChipViewModel,
+                        statusBarWindowStateController = statusBarWindowStateController,
                         onViewCreated = andThen,
                         modifier = Modifier.sysUiResTagContainer(),
                     )
@@ -232,6 +235,7 @@ fun StatusBarRoot(
     eventAnimationInteractor: SystemStatusEventAnimationInteractor,
     statusBarRegionSamplingViewModelFactory: StatusBarRegionSamplingViewModel.Factory,
     axDynamicBarChipViewModel: AxDynamicBarChipViewModel,
+    statusBarWindowStateController: StatusBarWindowStateController,
     onViewCreated: (ViewGroup) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -291,6 +295,7 @@ fun StatusBarRoot(
                         phoneStatusBarView,
                         statusBarViewModel,
                         appHandlesViewModel,
+                        statusBarWindowStateController,
                     )
 
                 addStartSideComposable(

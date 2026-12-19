@@ -59,6 +59,8 @@ import com.android.systemui.statusbar.quickactions.popups.ui.compose.dynamicIsla
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.resolveDynamicIslandAnchor
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.resolveDynamicIslandCutoutEdge
 import com.android.systemui.statusbar.quickactions.shared.model.QuickActionChipModel
+import com.android.systemui.statusbar.window.StatusBarWindowStateController
+import com.android.systemui.statusbar.window.StatusBarWindowStateListener
 import kotlin.math.roundToInt
 
 /**
@@ -71,6 +73,7 @@ class DynamicIslandHost(
     private val phoneStatusBarView: PhoneStatusBarView,
     private val statusBarViewModel: HomeStatusBarViewModel,
     private val appHandlesViewModel: AppHandlesViewModel,
+    private val statusBarWindowStateController: StatusBarWindowStateController,
 ) {
     /** Where the collapsed island is on screen, empty while it is hidden or expanded. */
     val boundsState: MutableState<Rect> = mutableStateOf(Rect())
@@ -136,6 +139,25 @@ class DynamicIslandHost(
         // camera by [sideEdgeHost] and this status bar copy stays out of composition.
         val islandEdgeState = mutableStateOf(DynamicIslandEdge.TOP)
 
+        // An open card is a focusable child window of the status bar. When an app hides the bar
+        // the card goes invisible with it but would still be given focus, which the input
+        // dispatcher never grants to an invisible window: the next key then ends in a "System UI
+        // isn't responding" dialog. So no card is open here while the bar is hidden.
+        val statusBarShowing = mutableStateOf(statusBarWindowStateController.windowIsShowing())
+
+        fun popupChips() =
+            statusBarViewModel.popupChips.filterIsInstance<QuickActionChipModel.PopupChip>()
+
+        fun updateStatusBarShowing() {
+            val showing = statusBarWindowStateController.windowIsShowing()
+            if (statusBarShowing.value == showing) return
+            statusBarShowing.value = showing
+            // A side camera's island has a window of its own, which stays up without the bar.
+            if (!showing && islandEdgeState.value == DynamicIslandEdge.TOP) {
+                popupChips().filter { it.isPopupShown }.forEach { it.hidePopup() }
+            }
+        }
+
         val composeView =
             ComposeView(context).apply {
                 clipChildren = false
@@ -160,8 +182,14 @@ class DynamicIslandHost(
                     if (islandEdgeState.value == DynamicIslandEdge.TOP) {
                         val island =
                             @Composable {
+                                val chips = popupChips()
                                 StatusBarDynamicIslandContainer(
-                                    chips = statusBarViewModel.popupChips.filterIsInstance<QuickActionChipModel.PopupChip>(),
+                                    chips =
+                                        if (statusBarShowing.value) {
+                                            chips
+                                        } else {
+                                            chips.map { it.copy(isPopupShown = false) }
+                                        },
                                     onMediaControlPopupVisibilityChanged = {},
                                     onIslandActiveChanged = { active ->
                                         this@apply.visibility =
@@ -218,7 +246,7 @@ class DynamicIslandHost(
         val sideEdgeHost =
             DynamicIslandSideEdgeHost(context) { edge, onBoundsChanged, onActiveChanged ->
                 StatusBarDynamicIslandContainer(
-                    chips = statusBarViewModel.popupChips.filterIsInstance<QuickActionChipModel.PopupChip>(),
+                    chips = popupChips(),
                     onMediaControlPopupVisibilityChanged = {},
                     onIslandActiveChanged = onActiveChanged,
                     onIslandBoundsChanged = onBoundsChanged,
@@ -435,9 +463,12 @@ class DynamicIslandHost(
                     schedulePlaceIsland()
                 }
             }
+        val windowStateListener = StatusBarWindowStateListener { updateStatusBarShowing() }
         phoneStatusBarView.addOnAttachStateChangeListener(
             object : View.OnAttachStateChangeListener {
                 override fun onViewAttachedToWindow(v: View) {
+                    statusBarWindowStateController.addListener(windowStateListener)
+                    updateStatusBarShowing()
                     listOf(
                             DynamicIslandFeatureSettings.OFFSET_X_DP10,
                             DynamicIslandFeatureSettings.OFFSET_Y_DP10,
@@ -455,6 +486,7 @@ class DynamicIslandHost(
                 }
 
                 override fun onViewDetachedFromWindow(v: View) {
+                    statusBarWindowStateController.removeListener(windowStateListener)
                     islandResolver.unregisterContentObserver(islandOffsetObserver)
                     sideEdgeHost.hide()
                 }
