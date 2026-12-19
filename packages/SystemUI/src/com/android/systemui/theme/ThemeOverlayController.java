@@ -861,18 +861,18 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
         }
 
         mAccentOverlay = newFabricatedOverlay("accent");
-        assignColorsToOverlay(mAccentOverlay, DynamicColors.getAllAccentPalette(), false);
+        assignColorsToOverlay(mAccentOverlay, DynamicColors.getAllAccentPalette());
 
         mNeutralOverlay = newFabricatedOverlay("neutral");
-        assignColorsToOverlay(mNeutralOverlay, DynamicColors.getAllNeutralPalette(), false);
+        assignColorsToOverlay(mNeutralOverlay, DynamicColors.getAllNeutralPalette());
 
         mDynamicOverlay = newFabricatedOverlay("dynamic");
         // Themed Colors
-        assignColorsToOverlay(mDynamicOverlay, DynamicColors.getAllDynamicColorsMapped(), false);
+        assignColorsToOverlay(mDynamicOverlay, DynamicColors.getAllDynamicColorsMapped());
         // Fixed Colors
-        assignColorsToOverlay(mDynamicOverlay, DynamicColors.getFixedColorsMapped(), true);
+        assignColorsToOverlay(mDynamicOverlay, DynamicColors.getFixedColorsMapped());
         // Custom Colors
-        assignColorsToOverlay(mDynamicOverlay, DynamicColors.getCustomColorsMapped(), false);
+        assignColorsToOverlay(mDynamicOverlay, DynamicColors.getCustomColorsMapped());
     }
 
     private static int applyHueShift(int argb, double degrees) {
@@ -940,20 +940,11 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
     }
 
     private void assignColorsToOverlay(FabricatedOverlay overlay,
-            List<Pair<String, DynamicColor>> colors, Boolean isFixed) {
+            List<Pair<String, DynamicColor>> colors) {
         for (Pair<String, DynamicColor> p : colors) {
 
             String prefix = "android:color/system_" + p.first;
             String tokenName = p.first;
-
-            if (isFixed) {
-                DynamicScheme lightScheme = resolveSecondaryScheme(tokenName, false);
-                int original = p.second.getArgb(lightScheme);
-                int boosted  = boostChromaForToken(original, tokenName);
-                boosted = applyToneShift(boosted, resolveToneShift(false));
-                overlay.setResourceValue(prefix, TYPE_INT_COLOR_ARGB8, boosted, null);
-                continue;
-            }
 
             DynamicScheme lightScheme = resolveSecondaryScheme(tokenName, false);
             DynamicScheme darkScheme  = resolveSecondaryScheme(tokenName, true);
