@@ -45,6 +45,7 @@ import com.android.systemui.utils.coroutines.flow.conflatedCallbackFlow
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -302,20 +303,29 @@ constructor(
         )
     }
 
-    override fun setControlScreenOff(controlScreenOff: Boolean) {
-        backgroundScope.launch {
-            if (controlScreenOff && getAnimationsDisabled()) {
-                Log.i(TAG, "setControlScreenOff(true), but animations are disabled.")
-            }
+    private val controlScreenOffRequests = Channel<Boolean>(Channel.CONFLATED)
 
-            // Confusingly named method for controlling screen off. This doesn't actually set
-            // whether we doze. It's more setting whether we want it to do a screen off animation
-            // (or not) prior to dozing. If we want to control it, we pass false, saying doze
-            // sometime after "not playing a screen off animation". If we want to retain normal
-            // screen off behavior, we pass true, asking it to screen off and then doze afterward.
-            Log.i(TAG, "Setting control screen off = $controlScreenOff.")
-            manager.setDozeAfterScreenOff(!controlScreenOff)
+    init {
+        backgroundScope.launch {
+            for (controlScreenOff in controlScreenOffRequests) {
+                if (controlScreenOff && getAnimationsDisabled()) {
+                    Log.i(TAG, "setControlScreenOff(true), but animations are disabled.")
+                }
+
+                // Confusingly named method for controlling screen off. This doesn't actually set
+                // whether we doze. It's more setting whether we want it to do a screen off animation
+                // (or not) prior to dozing. If we want to control it, we pass false, saying doze
+                // sometime after "not playing a screen off animation". If we want to retain normal
+                // screen off behavior, we pass true, asking it to screen off and then doze
+                // afterward.
+                Log.i(TAG, "Setting control screen off = $controlScreenOff.")
+                manager.setDozeAfterScreenOff(!controlScreenOff)
+            }
         }
+    }
+
+    override fun setControlScreenOff(controlScreenOff: Boolean) {
+        controlScreenOffRequests.trySend(controlScreenOff)
     }
 
     @SuppressLint("MissingPermission")
