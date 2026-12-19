@@ -66,6 +66,7 @@ import com.android.server.am.psc.OomAdjuster;
 import dalvik.annotation.optimization.NeverCompile;
 
 import java.io.PrintWriter;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -118,6 +119,10 @@ final class ActivityManagerConstants extends ContentObserver {
             "imperceptible_kill_exempt_proc_states";
     private static final String KEY_CACHED_APP_FREEZER_EXEMPT_PACKAGES =
             "cached_app_freezer_exempt_packages";
+    // MediaProvider serves external storage. A binder freeze kill leaves it detached until reboot.
+    private static final List<String> MEDIA_PROVIDER_PACKAGES = List.of(
+            "com.android.providers.media.module",
+            "com.google.android.providers.media.module");
     static final String KEY_SERVICE_RESTART_DURATION = "service_restart_duration";
     static final String KEY_SERVICE_RESET_RUN_DURATION = "service_reset_run_duration";
     static final String KEY_SERVICE_RESTART_DURATION_FACTOR = "service_restart_duration_factor";
@@ -1452,9 +1457,10 @@ final class ActivityManagerConstants extends ContentObserver {
                 context.getResources().getIntArray(
                 com.android.internal.R.array.config_defaultImperceptibleKillingExemptionProcStates))
                 .boxed().collect(Collectors.toList());
-        mDefaultCachedAppFreezerExemptPackages = Arrays.asList(
+        mDefaultCachedAppFreezerExemptPackages = new ArrayList<>(MEDIA_PROVIDER_PACKAGES);
+        mDefaultCachedAppFreezerExemptPackages.addAll(Arrays.asList(
                 context.getResources().getStringArray(
-                com.android.internal.R.array.config_defaultCachedAppFreezerExemptionPkgs));
+                com.android.internal.R.array.config_defaultCachedAppFreezerExemptionPkgs)));
         IMPERCEPTIBLE_KILL_EXEMPT_PACKAGES.addAll(mDefaultImperceptibleKillExemptPackages);
         IMPERCEPTIBLE_KILL_EXEMPT_PROC_STATES.addAll(mDefaultImperceptibleKillExemptProcStates);
         CACHED_APP_FREEZER_EXEMPT_PACKAGES.addAll(mDefaultCachedAppFreezerExemptPackages);
