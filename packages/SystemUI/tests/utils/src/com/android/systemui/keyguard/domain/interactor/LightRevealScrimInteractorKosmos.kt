@@ -22,6 +22,7 @@ import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.kosmos.applicationCoroutineScope
 import com.android.systemui.minmode.fakeMinModeManager
 import com.android.systemui.kosmos.testDispatcher
+import com.android.systemui.power.domain.interactor.controlScreenOffInteractor
 import com.android.systemui.power.domain.interactor.powerInteractor
 import java.util.Optional
 
@@ -35,5 +36,6 @@ val Kosmos.lightRevealScrimInteractor by
             { powerInteractor },
             backgroundDispatcher = testDispatcher,
             Optional.of(fakeMinModeManager),
+            { controlScreenOffInteractor },
         )
     }

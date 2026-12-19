@@ -25,13 +25,18 @@ import com.android.internal.R
 import com.android.systemui.CoreStartable
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Background
+import com.android.systemui.dagger.qualifiers.Main
 import com.android.systemui.display.domain.interactor.DisplayStateInteractor
 import com.android.systemui.keyguard.domain.interactor.DozeInteractor
 import com.android.systemui.power.data.repository.PowerRepository
 import com.android.systemui.scene.domain.interactor.LegacySceneInteractor
+import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.scene.shared.model.Scenes
+import com.android.systemui.statusbar.phone.DozeParameters
 import com.android.systemui.util.kotlin.BooleanFlowOperators
+import dagger.Lazy
 import javax.inject.Inject
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -40,6 +45,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Logic for telling PowerManager that System UI wants to control the screen off animation. This is
@@ -53,12 +59,14 @@ class ControlScreenOffInteractor
 @Inject
 constructor(
     @Background val backgroundScope: CoroutineScope,
+    @Main private val mainCoroutineContext: CoroutineContext,
     val repository: PowerRepository,
     val dozeInteractor: DozeInteractor,
     val context: Context,
     val sceneInteractor: LegacySceneInteractor,
     val displayStateInteractor: DisplayStateInteractor,
     val powerInteractor: PowerInteractor,
+    private val dozeParameters: Lazy<DozeParameters>,
 ) : CoreStartable {
     val forceBlanking = SystemProperties.getBoolean("debug.force_blanking", false)
     val forceNoBlanking = SystemProperties.getBoolean("debug.force_no_blanking", false)
@@ -123,8 +131,13 @@ constructor(
     override fun start() {
         backgroundScope.launch {
             controlScreenOff.collect {
-                isControlScreenOff = it
                 powerInteractor.setControlScreenOff(it)
+                withContext(mainCoroutineContext) {
+                    isControlScreenOff = it
+                    if (SceneContainerFlag.isEnabled) {
+                        dozeParameters.get().updateControlScreenOff()
+                    }
+                }
             }
         }
     }

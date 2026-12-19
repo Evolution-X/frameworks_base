@@ -246,40 +246,41 @@ data class PowerButtonReveal(
     private val INCREASE_MULTIPLIER = 1.25f
 
     override fun setRevealAmountOnScrim(amount: Float, scrim: LightRevealScrim) {
-        val interpolatedAmount = Interpolators.FAST_OUT_SLOW_IN_REVERSE.getInterpolation(amount)
-        val fadeAmount = getPercentPastThreshold(interpolatedAmount, 0.5f)
+        // revealAmount updates already come from ValueAnimator's interpolator, so avoid
+        // double-easing with FAST_OUT_SLOW_IN_REVERSE.
+        val fadeAmount = getPercentPastThreshold(amount, 0.5f)
 
         with(scrim) {
             revealGradientEndColorAlpha = 1f - fadeAmount
-            interpolatedRevealAmount = interpolatedAmount
+            interpolatedRevealAmount = amount
             @Rotation val rotation = RotationUtils.getRotation(scrim.getContext())
             if (rotation == RotationUtils.ROTATION_NONE) {
                 setRevealGradientBounds(
                     width * (1f + OFF_SCREEN_START_AMOUNT) -
-                        width * INCREASE_MULTIPLIER * interpolatedAmount,
-                    powerButtonY - height * interpolatedAmount,
+                        width * INCREASE_MULTIPLIER * amount,
+                    powerButtonY - height * amount,
                     width * (1f + OFF_SCREEN_START_AMOUNT) +
-                        width * INCREASE_MULTIPLIER * interpolatedAmount,
-                    powerButtonY + height * interpolatedAmount,
+                        width * INCREASE_MULTIPLIER * amount,
+                    powerButtonY + height * amount,
                 )
             } else if (rotation == RotationUtils.ROTATION_LANDSCAPE) {
                 setRevealGradientBounds(
-                    powerButtonY - width * interpolatedAmount,
+                    powerButtonY - width * amount,
                     (-height * OFF_SCREEN_START_AMOUNT) -
-                        height * INCREASE_MULTIPLIER * interpolatedAmount,
-                    powerButtonY + width * interpolatedAmount,
+                        height * INCREASE_MULTIPLIER * amount,
+                    powerButtonY + width * amount,
                     (-height * OFF_SCREEN_START_AMOUNT) +
-                        height * INCREASE_MULTIPLIER * interpolatedAmount,
+                        height * INCREASE_MULTIPLIER * amount,
                 )
             } else {
                 // RotationUtils.ROTATION_SEASCAPE
                 setRevealGradientBounds(
-                    (width - powerButtonY) - width * interpolatedAmount,
+                    (width - powerButtonY) - width * amount,
                     height * (1f + OFF_SCREEN_START_AMOUNT) -
-                        height * INCREASE_MULTIPLIER * interpolatedAmount,
-                    (width - powerButtonY) + width * interpolatedAmount,
+                        height * INCREASE_MULTIPLIER * amount,
+                    (width - powerButtonY) + width * amount,
                     height * (1f + OFF_SCREEN_START_AMOUNT) +
-                        height * INCREASE_MULTIPLIER * interpolatedAmount,
+                        height * INCREASE_MULTIPLIER * amount,
                 )
             }
         }

@@ -26,9 +26,11 @@ import com.android.systemui.keyguard.data.repository.MINMODE_REVEAL_DURATION
 import com.android.systemui.keyguard.shared.model.Edge
 import com.android.systemui.keyguard.shared.model.KeyguardState
 import com.android.systemui.minmode.MinModeManager
+import com.android.systemui.power.domain.interactor.ControlScreenOffInteractor
 import com.android.systemui.power.domain.interactor.PowerInteractor
 import com.android.systemui.power.shared.model.ScreenPowerState
 import com.android.systemui.power.shared.model.WakeSleepReason
+import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.statusbar.LightRevealEffect
 import com.android.systemui.util.kotlin.BooleanFlowOperators.anyOf
@@ -56,6 +58,7 @@ constructor(
     private val powerInteractor: Lazy<PowerInteractor>,
     @Background backgroundDispatcher: CoroutineDispatcher,
     private val minModeManagerOptional: Optional<MinModeManager>,
+    private val controlScreenOffInteractor: Lazy<ControlScreenOffInteractor>,
 ) {
     private val minModeManager = minModeManagerOptional.orElse(null)
 
@@ -67,6 +70,13 @@ constructor(
         scope.launch {
             transitionInteractor.startedKeyguardTransitionStep.collect {
                 scrimLogger.d(TAG, "listenForStartedKeyguardTransitionStep", it)
+                val willBeRevealed = willBeRevealedInState(it.to)
+                if (shouldDeferScreenOffReveal(it.to, willBeRevealed)) {
+                    // DisplayPowerController is playing ColorFade to turn the screen off.
+                    // Avoid animating LightRevealScrim on top of ColorFade; snap closed on
+                    // SCREEN_OFF so subsequent wake-ups and pulses still reveal cleanly.
+                    return@collect
+                }
                 val animationDuration =
                     if (it.to == KeyguardState.AOD && isLastSleepDueToFold) {
                         // Do not animate the scrim when folding as we want to cover the screen
@@ -81,11 +91,37 @@ constructor(
                     }
 
                 repository.startRevealAmountAnimator(
-                    willBeRevealedInState(it.to),
+                    willBeRevealed,
                     duration = animationDuration,
                 )
             }
         }
+
+        if (SceneContainerFlag.isEnabled) {
+            scope.launch {
+                powerInteractor.get().screenPowerState.collect { screenPowerState ->
+                    if (
+                        screenPowerState == ScreenPowerState.SCREEN_OFF &&
+                            !willBeRevealedInState(
+                                transitionInteractor.startedKeyguardTransitionStep.value.to
+                            )
+                    ) {
+                        repository.startRevealAmountAnimator(reveal = false, duration = 0L)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun shouldDeferScreenOffReveal(
+        toState: KeyguardState,
+        willBeRevealed: Boolean,
+    ): Boolean {
+        return SceneContainerFlag.isEnabled &&
+            !willBeRevealed &&
+            !(toState == KeyguardState.AOD && isLastSleepDueToFold) &&
+            !controlScreenOffInteractor.get().isControlScreenOff &&
+            powerInteractor.get().screenPowerState.value != ScreenPowerState.SCREEN_OFF
     }
 
     private val isLastSleepDueToFold: Boolean

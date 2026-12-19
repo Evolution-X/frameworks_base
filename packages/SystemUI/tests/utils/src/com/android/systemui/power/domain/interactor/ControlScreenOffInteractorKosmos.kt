@@ -20,19 +20,23 @@ import android.content.applicationContext
 import com.android.systemui.display.domain.interactor.displayStateInteractor
 import com.android.systemui.keyguard.domain.interactor.dozeInteractor
 import com.android.systemui.kosmos.Kosmos
+import com.android.systemui.kosmos.mainCoroutineContext
 import com.android.systemui.kosmos.testScope
 import com.android.systemui.power.data.repository.powerRepository
 import com.android.systemui.scene.domain.interactor.sceneInteractor
+import com.android.systemui.statusbar.phone.dozeParameters
 
 val Kosmos.controlScreenOffInteractor: ControlScreenOffInteractor by Kosmos.Fixture {
     ControlScreenOffInteractor(
             backgroundScope = testScope.backgroundScope,
+            mainCoroutineContext = mainCoroutineContext,
             repository = powerRepository,
             dozeInteractor = dozeInteractor,
             context = applicationContext,
             sceneInteractor = sceneInteractor,
             displayStateInteractor = displayStateInteractor,
             powerInteractor = powerInteractor,
+            dozeParameters = { dozeParameters },
         )
         .apply { start() }
 }
