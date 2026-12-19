@@ -170,7 +170,8 @@ public class ImeBackAnimationController implements OnBackAnimationCallback {
     }
 
     private void setInterpolatedProgress(float progress) {
-        if (mWindowInsetsAnimationController != null) {
+        if (mWindowInsetsAnimationController != null
+                && !mWindowInsetsAnimationController.isCancelled()) {
             float hiddenY = mWindowInsetsAnimationController.getHiddenStateInsets().bottom;
             float shownY = mWindowInsetsAnimationController.getShownStateInsets().bottom;
             float imeHeight = shownY - hiddenY;
