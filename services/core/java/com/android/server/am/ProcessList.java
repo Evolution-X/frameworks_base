@@ -1884,8 +1884,10 @@ public final class ProcessList extends ProcessListInternal
                         java.util.ArrayList<Integer> filtered = new java.util.ArrayList<>();
                         for (int gid : gids) {
                             boolean restricted = false;
-                            for (int rg : restrictedGids) {
-                                if (gid == rg) { restricted = true; break; }
+                            if (gid != Process.INET_GID) {
+                                for (int rg : restrictedGids) {
+                                    if (gid == rg) { restricted = true; break; }
+                                }
                             }
                             if (!restricted) filtered.add(gid);
                         }
