@@ -205,7 +205,6 @@ public final class GamePropsSpoofService {
         if (content == null || content.isEmpty()) {
             // Empty config is terminal for this process, same as a successful load.
             mConfigLoaded = true;
-            Log.d(TAG, "No gameprops config in Settings.Secure");
             return;
         }
 
