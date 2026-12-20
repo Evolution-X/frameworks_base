@@ -122,18 +122,17 @@ public final class PlayIntegritySpoofService {
 
     public static synchronized PlayIntegritySpoofService getInstance() {
         if (sInstance == null) {
+            // The config is loaded on first use, most processes never need it
             sInstance = new PlayIntegritySpoofService();
-            sInstance.loadConfig();
         }
         return sInstance;
     }
 
     /**
-     * Retries loadConfig() when the config isn't loaded yet, at most once per
-     * {@link #LOAD_RETRY_INTERVAL_MS}. A single attempt in getInstance() can run
-     * before ActivityManager or Settings.Secure are ready, which would otherwise
-     * leave the process unspoofed for its whole lifetime. In system_server it
-     * waits for boot to complete first.
+     * Calls loadConfig() when the config isn't loaded yet, at most once per
+     * {@link #LOAD_RETRY_INTERVAL_MS}. A single attempt can run before ActivityManager
+     * or Settings.Secure are ready, which would otherwise leave the process unspoofed
+     * for its whole lifetime. In system_server it waits for boot to complete first.
      */
     private void ensureLoaded() {
         if (mConfigLoaded || !canLoadNow()) return;
@@ -207,7 +206,7 @@ public final class PlayIntegritySpoofService {
 
             mLoadFailureLogged = false;
             mConfigLoaded = true;
-            Log.i(TAG, "PIF config loaded, fields=" + mBuildFields.size());
+            if (mDebug) Log.d(TAG, "PIF config loaded, fields=" + mBuildFields.size());
         } catch (Throwable e) {
             Log.e(TAG, "Failed to load PIF config", e);
         }
@@ -798,10 +797,12 @@ public final class PlayIntegritySpoofService {
     }
 
     public int getVerboseLogs() {
+        ensureLoaded();
         return mVerboseLogs;
     }
 
     public Map<String, String> getBuildFields() {
+        ensureLoaded();
         return mBuildFields;
     }
 
@@ -812,10 +813,12 @@ public final class PlayIntegritySpoofService {
     }
 
     public String getSpoofVendingFinger() {
+        ensureLoaded();
         return mSpoofVendingFinger;
     }
 
     public boolean isConfigLoaded() {
+        ensureLoaded();
         return mConfigLoaded;
     }
 
