@@ -20,6 +20,7 @@ import android.annotation.IntDef;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
@@ -415,6 +416,13 @@ public class CreateUserDialogController {
 
     public boolean isActive() {
         return mCustomDialogHelper != null && mCustomDialogHelper.getDialog() != null;
+    }
+
+    /**
+     * Returns whether the given dialog is the user creation dialog.
+     */
+    public boolean isThisDialog(DialogInterface dialog) {
+        return mUserCreationDialog != null && mUserCreationDialog == dialog;
     }
 
     void focus() {
