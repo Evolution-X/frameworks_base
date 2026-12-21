@@ -1172,11 +1172,4 @@ public class NotificationShelf extends ActivatableNotificationView {
             mShelfIcons.setAnimationsEnabled(mAnimationsEnabled);
         }
     }
-
-    @Override
-    protected boolean usesTransparentBackground() {
-        return super.usesTransparentBackground()
-                && mAmbientState != null
-                && !mAmbientState.isOnKeyguard();
-    }
 }
