@@ -203,10 +203,10 @@ constructor(
         if (enableLockscreenBlur() && view.background is LayerDrawable) {
             val blurDrawable =
                 (view.background as LayerDrawable).getDrawable(0) as BackgroundBlurDrawable
-            blurDrawable.setVisible(
-                isBlurSupported && viewModel.isSelected && !viewModel.isActivated,
-                false,
-            )
+            // The translucent surface effect tint below is meant to sit on top of the blur,
+            // so show it whenever blur is available, not only for the button selected in
+            // the wallpaper picker preview.
+            blurDrawable.setVisible(isBlurSupported && !viewModel.isActivated, false)
             (view.background as LayerDrawable)
                 .getDrawable(1)
                 .setTintList(getBackgroundTintList(viewModel, view, isBlurSupported))
