@@ -120,6 +120,7 @@ final class DuckRkpV1 {
 
     static boolean canTryAnotherBackend(Failure failure) {
         return failure.code.equals("hal_rejected") || failure.code.equals("native_rejected")
+                || failure.code.equals("native_transport")
                 || failure.code.equals("native_unavailable") || failure.code.equals("missing_eek")
                 || failure.code.equals("invalid_hal_response");
     }
