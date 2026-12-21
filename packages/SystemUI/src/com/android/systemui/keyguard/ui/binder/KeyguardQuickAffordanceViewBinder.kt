@@ -112,6 +112,9 @@ constructor(
                         view.viewRootImpl.createBackgroundBlurDrawable().apply {
                             setCornerRadius(cornerRadius)
                             setBlurRadius(blurRadius)
+                            // The default SRC mode punches a hole through the scrims behind the
+                            // button and doesn't fade out with it, e.g. towards the bouncer.
+                            setXfermode(null)
                             setVisible(false, false)
                         }
                     val surfaceDrawable = view.background
