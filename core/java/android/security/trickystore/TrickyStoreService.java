@@ -102,6 +102,8 @@ public class TrickyStoreService {
     private volatile long mLastKeyboxRefreshElapsedMs = 0L;
     private volatile long mLastPatchRefreshElapsedMs = 0L;
     private static final long REVOCATION_CHECK_COOLDOWN_MS = 24 * 60 * 60 * 1000L;
+    // A check that got no usable answer, e.g. offline right after boot, is retried this soon
+    private static final long REVOCATION_RETRY_MS = 60 * 60 * 1000L;
     private static final long CACHE_TRUST_WINDOW_MS = 7L * 24 * 60 * 60 * 1000L;
     private static final java.io.File REVOCATION_CACHE_FILE =
         new java.io.File("/data/system/trickystore/revocation_cache.json");
@@ -713,6 +715,15 @@ public class TrickyStoreService {
         mRevocationListener = listener;
     }
 
+    private void markRevocationChecked(long pending, long checkedAt) {
+        synchronized (mRevocationLock) {
+            // The cooldown was reset for a new keybox while this check ran
+            if (mLastRevocationCheckMs != pending) return;
+            mLastRevocationCheckMs = checkedAt;
+            writeRevocationCheckedAt(checkedAt);
+        }
+    }
+
     /**
      * Drops the 24h cooldown so the next {@link #checkRevocationIfDue} checks right
      * away. For a newly installed keybox, whose status the last check says nothing about.
@@ -748,17 +759,20 @@ public class TrickyStoreService {
             return;
         }
         long now = System.currentTimeMillis();
+        final long pending = now - REVOCATION_CHECK_COOLDOWN_MS + REVOCATION_RETRY_MS;
         synchronized (mRevocationLock) {
             if (mLastRevocationCheckMs == 0L) mLastRevocationCheckMs = readRevocationCheckedAt();
             long since = now - mLastRevocationCheckMs;
             if (since >= 0 && since < REVOCATION_CHECK_COOLDOWN_MS) {
-                Log.d(TAG, "Skipping revocation check — ran within 24h");
+                Log.d(TAG, "Skipping revocation check, not due yet");
                 return;
             }
-            mLastRevocationCheckMs = now;
+            // Hold off further attempts until the retry interval has passed. Only a
+            // check that gets an answer is saved, so a failed one runs again later
+            // instead of being skipped for a whole day.
+            mLastRevocationCheckMs = pending;
         }
         new Thread(() -> {
-            writeRevocationCheckedAt(now);
             try {
                 List<String> serials = extractCertSerials(xml);
                 if (serials.isEmpty()) return;
@@ -778,7 +792,11 @@ public class TrickyStoreService {
                         conn.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
                 org.json.JSONObject entries =
                         new org.json.JSONObject(body).optJSONObject("entries");
-                if (entries == null) return;
+                if (entries == null) {
+                    Log.w(TAG, "Keybox revocation list has no entries, retrying later");
+                    return;
+                }
+                markRevocationChecked(pending, now);
                 String verdict = REVOCATION_OK;
                 String verdictReason = "";
                 for (String serial : serials) {
