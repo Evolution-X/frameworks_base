@@ -19,6 +19,7 @@ package com.android.wm.shell.windowdecor
 import android.app.ActivityManager
 import android.app.WindowConfiguration
 import android.content.ComponentName
+import android.content.res.Resources
 import android.graphics.Region
 import android.testing.AndroidTestingRunner
 import android.view.Display
@@ -114,6 +115,59 @@ class CaptionWindowDecorationTests : ShellTestCase() {
         Truth.assertThat(elements).hasSize(2)
         Truth.assertThat(elements[0].alignment).isEqualTo(OccludingElement.Alignment.START)
         Truth.assertThat(elements[1].alignment).isEqualTo(OccludingElement.Alignment.END)
+    }
+
+    @Test
+    fun updateRelayoutParams_freeformTask_setsCornerRadiusId() {
+        val taskInfo = createTaskInfo()
+        taskInfo.configuration.windowConfiguration.windowingMode =
+            WindowConfiguration.WINDOWING_MODE_FREEFORM
+        val relayoutParams = WindowDecoration.RelayoutParams()
+
+        CaptionWindowDecoration.updateRelayoutParams(
+            relayoutParams,
+            mContext,
+            taskInfo,
+            true,
+            false,
+            true /* isStatusBarVisible */,
+            false /* isKeyguardVisibleAndOccluded */,
+            InsetsState(),
+            true /* hasGlobalFocus */,
+            exclusionRegion,
+            false /* shouldSetBackground */,
+            /* inSyncWithTransition= */ true,
+        )
+
+        Truth.assertThat(relayoutParams.mCornerRadiusId)
+            .isEqualTo(
+                com.android.wm.shell.shared.R.dimen.desktop_windowing_freeform_rounded_corner_radius
+            )
+    }
+
+    @Test
+    fun updateRelayoutParams_fullscreenTask_doesNotSetCornerRadiusId() {
+        val taskInfo = createTaskInfo()
+        taskInfo.configuration.windowConfiguration.windowingMode =
+            WindowConfiguration.WINDOWING_MODE_FULLSCREEN
+        val relayoutParams = WindowDecoration.RelayoutParams()
+
+        CaptionWindowDecoration.updateRelayoutParams(
+            relayoutParams,
+            mContext,
+            taskInfo,
+            true,
+            false,
+            true /* isStatusBarVisible */,
+            false /* isKeyguardVisibleAndOccluded */,
+            InsetsState(),
+            true /* hasGlobalFocus */,
+            exclusionRegion,
+            false /* shouldSetBackground */,
+            /* inSyncWithTransition= */ true,
+        )
+
+        Truth.assertThat(relayoutParams.mCornerRadiusId).isEqualTo(Resources.ID_NULL)
     }
 
     private fun createTaskInfo(): ActivityManager.RunningTaskInfo {

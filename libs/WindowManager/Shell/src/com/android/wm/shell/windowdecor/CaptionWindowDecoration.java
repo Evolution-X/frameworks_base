@@ -35,7 +35,6 @@ import android.app.WindowConfiguration.WindowingMode;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Resources;
-import android.content.res.TypedArray;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.Point;
@@ -56,7 +55,6 @@ import android.view.WindowManager;
 import android.view.WindowManagerGlobal;
 import android.window.WindowContainerTransaction;
 
-import com.android.internal.policy.ScreenDecorationsUtils;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.wm.shell.R;
 import com.android.wm.shell.ShellTaskOrganizer;
@@ -238,7 +236,7 @@ public class CaptionWindowDecoration extends WindowDecoration<WindowDecorLinearL
             boolean shouldSetTaskVisibilityPositionAndCrop,
             boolean isStatusBarVisible,
             boolean isKeyguardVisibleAndOccluded,
-            DisplayController displayController,
+            InsetsState displayInsetsState,
             boolean hasGlobalFocus,
             @NonNull Region globalExclusionRegion,
             boolean shouldSetBackground,
@@ -250,14 +248,16 @@ public class CaptionWindowDecoration extends WindowDecoration<WindowDecorLinearL
         relayoutParams.mShadowRadiusId = hasGlobalFocus
                 ? R.dimen.freeform_decor_shadow_focused_thickness
                 : R.dimen.freeform_decor_shadow_unfocused_thickness;
+        relayoutParams.mCornerRadiusId = taskInfo.isFreeform()
+                ? com.android.wm.shell.shared.R.dimen
+                        .desktop_windowing_freeform_rounded_corner_radius
+                : Resources.ID_NULL;
         relayoutParams.mApplyStartTransactionOnDraw = applyStartTransactionOnDraw;
         relayoutParams.mSetTaskVisibilityPositionAndCrop = shouldSetTaskVisibilityPositionAndCrop;
         relayoutParams.mIsCaptionVisible = taskInfo.isFreeform()
                 || (isStatusBarVisible && !isKeyguardVisibleAndOccluded);
         relayoutParams.mDisplayExclusionRegion.set(globalExclusionRegion);
         relayoutParams.mInSyncWithTransition = inSyncWithTransition;
-        relayoutParams.mCornerRadius =
-                getCornerRadius(context, displayController.getDisplay(taskInfo.displayId));
 
         if (android.view.flags.Flags.enableGlobalKeyboardWindowNavigation()) {
             relayoutParams.mInputFeatures |=
@@ -282,8 +282,7 @@ public class CaptionWindowDecoration extends WindowDecoration<WindowDecorLinearL
         );
 
         relayoutParams.mCaptionTopPadding = getTopPadding(relayoutParams,
-                taskInfo.getConfiguration().windowConfiguration.getBounds(),
-                displayController.getInsetsState(taskInfo.displayId));
+                taskInfo.getConfiguration().windowConfiguration.getBounds(), displayInsetsState);
         // Set opaque background for all freeform tasks to prevent freeform tasks below
         // from being visible if freeform task window above is translucent.
         // Otherwise if fluid resize is enabled, add a background to freeform tasks.
@@ -304,7 +303,7 @@ public class CaptionWindowDecoration extends WindowDecoration<WindowDecorLinearL
         updateRelayoutParams(mRelayoutParams, mContext, taskInfo, applyStartTransactionOnDraw,
                 shouldSetTaskVisibilityPositionAndCrop, mIsStatusBarVisible,
                 mIsKeyguardVisibleAndOccluded,
-                mDisplayController, hasGlobalFocus,
+                mDisplayController.getInsetsState(taskInfo.displayId), hasGlobalFocus,
                 globalExclusionRegion, mDesktopConfig.shouldSetBackground(taskInfo),
                 inSyncWithTransition);
 
@@ -373,7 +372,7 @@ public class CaptionWindowDecoration extends WindowDecoration<WindowDecorLinearL
                 .getScaledTouchSlop();
         final Resources res = mResult.mRootView.getResources();
         final DragResizeWindowGeometry newGeometry = new DragResizeWindowGeometry(
-                0 /* taskCornerRadius */,
+                mResult.mCornerRadius != INVALID_CORNER_RADIUS ? mResult.mCornerRadius : 0,
                 new Size(mResult.mWidth, mResult.mHeight),
                 getResizeEdgeHandleSize(res),
                 getResizeHandleEdgeInset(res), getFineResizeCornerSize(res),
@@ -381,19 +380,6 @@ public class CaptionWindowDecoration extends WindowDecoration<WindowDecorLinearL
         newListener.addInitializedCallback(() -> {
             mDragResizeListener.setGeometry(newGeometry, touchSlop);
         });
-    }
-
-    private static int getCornerRadius(Context context, Display display) {
-        // Show rounded corners only on the internal display as we can't get rounded corners for
-        // external displays.
-        if (display.getType() != Display.TYPE_INTERNAL) {
-            return 0;
-        }
-        final TypedArray ta = context.obtainStyledAttributes(
-                new int[]{android.R.attr.dialogCornerRadius});
-        final int cornerRadius = ta.getDimensionPixelSize(0, 0);
-        ta.recycle();
-        return cornerRadius;
     }
 
     /**
