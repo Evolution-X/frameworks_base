@@ -58,9 +58,9 @@ class DualShadeHeaderChips(
     override fun draw(canvas: Canvas) {
         if (!shown) return
         val color = textColor.currentTextColor
-        val startBounds = union(startViews, StartPaddingDp)
+        val startBounds = union(startViews, ChipPaddingDp)
         if (startBounds != null) drawChip(canvas, startBounds, color, 1f - progress)
-        val endBounds = union(listOf(endView), 0f)
+        val endBounds = union(listOf(endView), ChipPaddingDp)
         if (endBounds != null) drawChip(canvas, endBounds, color, progress)
     }
 
@@ -86,11 +86,13 @@ class DualShadeHeaderChips(
         if (!found) return null
         val padding = paddingDp * density
         val height = ChipHeightDp * density
+        val edge = EdgeMarginDp * density
         val center = rect.centerY()
+        // Keep the chips off the screen edges and rounded corners.
         rect.set(
-            rect.left - padding,
+            maxOf(rect.left - padding, edge),
             center - height / 2f,
-            rect.right + padding,
+            minOf(rect.right + padding, header.width - edge),
             center + height / 2f,
         )
         return RectF(rect)
@@ -125,7 +127,10 @@ class DualShadeHeaderChips(
 
     private companion object {
         const val ChipHeightDp = 32f
-        const val StartPaddingDp = 12f
+        /** Space between a chip's edge and the views it sits behind, the same on both chips. */
+        const val ChipPaddingDp = 10f
+        /** The least space between a chip and the side of the screen. */
+        const val EdgeMarginDp = 8f
         const val InactiveAlpha = 0.08f
         const val ActiveAlpha = 0.2f
     }
