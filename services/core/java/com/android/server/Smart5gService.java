@@ -46,6 +46,8 @@ import android.telephony.SubscriptionManager;
 import android.telephony.TelephonyManager;
 import android.util.Slog;
 
+import com.android.internal.R;
+
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -56,7 +58,7 @@ import java.util.concurrent.Executor;
 public class Smart5gService extends SystemService {
 
     private static final String TAG = "Smart5gService";
-    private static final boolean DEBUG = true;
+    private static final boolean DEBUG = false;
 
     // from org.codeaurora.telephony.utils.EnhancedRadioCapabilityResponse
     private static final int NETWORK_TYPE_NR_NSA = 20; // = TelephonyManager.NETWORK_TYPE_NR
@@ -74,6 +76,7 @@ public class Smart5gService extends SystemService {
             .build();
 
     private final Context mContext;
+    private final int mDefaultEnabled;
     private final Object mLock = new Object();
     private final Handler mHandler = new Handler(Looper.getMainLooper());
     private final Executor mExecutor = new HandlerExecutor(mHandler);
@@ -83,7 +86,7 @@ public class Smart5gService extends SystemService {
     private ConnectivityManager mConnectivityManager;
     private PowerManager mPowerManager;
 
-    private boolean mIsOnMobileData, mIsPowerSaveMode;
+    private boolean mIsOnMobileData, mIsOnWifi, mIsPowerSaveMode, mIsBatteryLow;
     private int[] mActiveSubIds = new int[0];
     private int mDefaultDataSubId = INVALID_SUBSCRIPTION_ID;
     
@@ -120,17 +123,28 @@ public class Smart5gService extends SystemService {
                     }
                     break;
                 case Intent.ACTION_SCREEN_OFF:
-                    mIsScreenOff = true;
-                    dlog("screen turned off");
-                    update();
+                    if (!mIsScreenOff) {
+                        mIsScreenOff = true;
+                        dlog("screen turned off");
+                        update();
+                    }
                     break;
                 case Intent.ACTION_SCREEN_ON:
-                    mIsScreenOff = false;
-                    dlog("screen turned on");
-                    update();
+                    if (mIsScreenOff) {
+                        mIsScreenOff = false;
+                        dlog("screen turned on");
+                        update();
+                    }
                     break;
                 case Intent.ACTION_BATTERY_CHANGED:
-                    update();
+                    final int level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+                    final int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+                    final boolean low = level >= 0 && scale > 0 && (level * 100 / scale) < 10;
+                    if (low != mIsBatteryLow) {
+                        mIsBatteryLow = low;
+                        dlog("battery low changed, new: " + low);
+                        update();
+                    }
                     break;
                 default:
                     Slog.e(TAG, "Unhandled intent: " + action);
@@ -145,12 +159,14 @@ public class Smart5gService extends SystemService {
         @Override
         public void onLost(Network network) {
             dlog("NetworkCallback: onLost");
-            mNetworkCaps.remove(network);
-            refresh();
+            if (mNetworkCaps.remove(network) != null) {
+                refresh();
+            }
         }
 
         @Override
         public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
+            if (mNetworkCaps.containsKey(network)) return;
             dlog("NetworkCallback: onCapabilitiesChanged");
             mNetworkCaps.put(network, caps);
             refresh();
@@ -160,11 +176,15 @@ public class Smart5gService extends SystemService {
             final boolean isInternetConnected = !mNetworkCaps.isEmpty();
             final boolean isMobileDataActive = mNetworkCaps.values().stream()
                     .anyMatch(nc -> nc.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR));
+            final boolean isOnWifi = mNetworkCaps.values().stream()
+                    .anyMatch(nc -> nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI));
             dlog("NetworkCallback: isInternetConnected:" + isInternetConnected
-                    + " isMobileDataActive:" + isMobileDataActive);
+                    + " isMobileDataActive:" + isMobileDataActive
+                    + " isOnWifi:" + isOnWifi);
             final boolean isOnMobileData = isMobileDataActive || !isInternetConnected;
-            if (isOnMobileData != mIsOnMobileData) {
+            if (isOnMobileData != mIsOnMobileData || isOnWifi != mIsOnWifi) {
                 mIsOnMobileData = isOnMobileData;
+                mIsOnWifi = isOnWifi;
                 update();
             }
         }
@@ -197,6 +217,7 @@ public class Smart5gService extends SystemService {
     public Smart5gService(Context context) {
         super(context);
         mContext = context;
+        mDefaultEnabled = context.getResources().getBoolean(R.bool.config_supportSmart5G) ? 1 : 0;
     }
 
     @Override
@@ -216,6 +237,8 @@ public class Smart5gService extends SystemService {
         } else if (phase == SystemService.PHASE_BOOT_COMPLETED) {
             dlog("onBootPhase PHASE_BOOT_COMPLETED");
             mIsPowerSaveMode = mPowerManager.isPowerSaveMode();
+            mIsScreenOff = !mPowerManager.isInteractive();
+            mIsBatteryLow = isBatteryLow();
             mDefaultDataSubId = mSubManager.getDefaultDataSubscriptionId();
             final IntentFilter filter = new IntentFilter();
             filter.addAction(ACTION_POWER_SAVE_MODE_CHANGED);
@@ -230,8 +253,8 @@ public class Smart5gService extends SystemService {
     }
 
     private boolean isEnabled(int subId) {
-        return Settings.System.getIntForUser(mContext.getContentResolver(), SMART_5G + subId, 0,
-                UserHandle.USER_CURRENT) == 1;
+        return Settings.System.getIntForUser(mContext.getContentResolver(), SMART_5G + subId,
+                mDefaultEnabled, UserHandle.USER_CURRENT) == 1;
     }
 
     private boolean isMobileDataEnabled(int subId) {
@@ -291,7 +314,7 @@ public class Smart5gService extends SystemService {
         } else if (isConnectedToWifi()) { // if both wifi/data are enabled for e.g smart download feature on some apps
             dlog("shouldDisable5g: connected to wifi");
             return true;
-        } else if (isBatteryLow()) {
+        } else if (mIsBatteryLow) {
             dlog("shouldDisable5g: battery is low");
             return true;
         }
