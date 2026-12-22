@@ -346,6 +346,12 @@ public class ThemeOverlayApplier implements Dumpable {
         }
 
         for (UserHandle userHandle : managedProfiles) {
+            // Profiles such as clones only get a subset of the system packages, so an overlay
+            // may not exist for them. Enabling it there would fail the whole transaction.
+            if (!pendingCreation
+                    && mOverlayManager.getOverlayInfo(identifier, userHandle) == null) {
+                continue;
+            }
             transaction.setEnabled(identifier, enabled, userHandle.getIdentifier());
         }
     }
