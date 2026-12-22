@@ -227,6 +227,26 @@ public class ThemeSettingsManager {
     }
 
     /**
+     * Reads the monet customizations of the color settings for the specified user.
+     *
+     * @param userId          The ID of the user.
+     * @param contentResolver The content resolver to use.
+     * @return The customizations, or {@link ThemeColorTweaks#NONE} if none are set.
+     */
+    @NonNull
+    @VisibleForTesting(visibility = VisibleForTesting.Visibility.PACKAGE)
+    public ThemeColorTweaks getColorTweaks(@UserIdInt int userId,
+            @NonNull ContentResolver contentResolver) {
+        try {
+            return ThemeColorTweaks.fromJson(Settings.Secure.getStringForUser(contentResolver,
+                    Settings.Secure.THEME_CUSTOMIZATION_OVERLAY_PACKAGES, userId));
+        } catch (Exception e) {
+            Slog.w(TAG, "Error loading color customizations for user " + userId + ": " + e);
+            return ThemeColorTweaks.NONE;
+        }
+    }
+
+    /**
      * Invalidates the settings cache for a specific user.
      * This forces the next getSettings call to read from disk.
      */
@@ -530,6 +550,18 @@ public class ThemeSettingsManager {
                     }
                     migrated = true;
                 }
+            }
+        }
+
+        // With the wallpaper as the color source, the colors come from the wallpaper. Saved seeds
+        // only count when the wallpaper still has them (a wallpaper color the user picked), so
+        // seeds of an older preset can't hold the theme on the wrong color.
+        if (VALUE_HOME_WALLPAPER.equals(colorSource)) {
+            ThemeSeeds.Wallpaper wallpaperSeeds = mWallpaperManager.getSeeds(userId);
+            List<Color> seeds = wallpaperSeeds.getSeedsForStyle(themeStyle);
+            if (!seeds.isEmpty() && (seedColors.isEmpty()
+                    || !wallpaperSeeds.containsAll(ThemeSeeds.of(seedColors)))) {
+                seedColors = new ArrayList<>(seeds);
             }
         }
 
