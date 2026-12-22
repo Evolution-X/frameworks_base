@@ -27,6 +27,8 @@
 #include <binder/BinderNetlink.h>
 #include <cutils/compiler.h>
 #include <dirent.h>
+#include <fcntl.h>
+#include <inttypes.h>
 #include <jni.h>
 #include <linux/android/binderfs.h>
 #include <linux/errno.h>
@@ -52,6 +54,8 @@
 #include <fstream>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 using android::base::StringPrintf;
 using android::meminfo::ProcMemInfo;
@@ -276,6 +280,56 @@ int madviseVmasFromBatch(unique_fd& pidfd, VmaBatch& batch, int madviseType,
     return 0;
 }
 
+// Kernels up to 4.19 have neither process_madvise nor memcg reclaim. Some of them provide
+// /proc/<pid>/reclaim instead, which is the only way to compact another process there.
+static bool useProcfsReclaim() {
+    static const bool use = [] {
+        const struct iovec none = {};
+        return process_madvise(-1, &none, 0, MADV_COLD, 0) == -1 && errno == ENOSYS &&
+                access("/proc/self/reclaim", W_OK) == 0;
+    }();
+    return use;
+}
+
+static void compactProcessProcfs(int pid, bool compactAnon, bool compactFile) {
+    // The kernel holds the mmap lock of the process during each write, and a write cannot be
+    // cancelled. Keep the ranges small, so that a process that is needed again does not wait.
+    constexpr uint64_t kMaxBytesPerWrite = 4 * 1024 * 1024;
+
+    ATRACE_NAME(StringPrintf("Reclaim %d", pid).c_str());
+    cancelRunningCompaction.store(false);
+
+    // The process may be gone by now, so failures are not worth reporting.
+    unique_fd fd(open(StringPrintf("/proc/%d/reclaim", pid).c_str(), O_WRONLY | O_CLOEXEC));
+    if (fd < 0) return;
+
+    std::string mapsBuffer;
+    std::vector<std::pair<uint64_t, uint64_t>> ranges;
+    ProcMemInfo meminfo(pid);
+    meminfo.ForEachVmaFromMaps(
+            [&](const Vma& vma) {
+                if (!vma.is_shared && (vma.inode == 0 ? compactAnon : compactFile)) {
+                    ranges.emplace_back(vma.start, vma.end);
+                }
+                return true;
+            },
+            mapsBuffer);
+
+    for (const auto& [start, end] : ranges) {
+        for (uint64_t from = start; from < end; from += kMaxBytesPerWrite) {
+            if (cancelRunningCompaction.load()) {
+                LOG(DEBUG) << "Cancelled running compaction for " << pid;
+                return;
+            }
+            const std::string range =
+                    StringPrintf("%" PRIu64 " %" PRIu64, from, std::min(end - from, kMaxBytesPerWrite));
+            if (TEMP_FAILURE_RETRY(write(fd, range.data(), range.size())) < 0 && errno == ESRCH) {
+                return;
+            }
+        }
+    }
+}
+
 // Compacts a set of VMAs for pid using an madviseType accepted by process_madvise syscall
 // Returns the total bytes that where madvised.
 //
@@ -426,6 +480,11 @@ static void compactProcess(int pid, int compactionFlags) {
     bool compactAnon = compactionFlags & COMPACT_ACTION_ANON_FLAG;
     bool compactFile = compactionFlags & COMPACT_ACTION_FILE_FLAG;
 
+    if (useProcfsReclaim()) {
+        compactProcessProcfs(pid, compactAnon, compactFile);
+        return;
+    }
+
     VmaToAdviseFunc vmaToAdviseFunc;
 
     if (compactAnon) {
@@ -502,7 +561,13 @@ static void com_android_server_am_CachedAppOptimizer_compactSystem(JNIEnv *, job
     }
 }
 
-static void com_android_server_am_CachedAppOptimizer_compactSystemWithMemcg(JNIEnv*, jobject) {
+static void com_android_server_am_CachedAppOptimizer_compactSystemWithMemcg(JNIEnv* env,
+                                                                            jobject obj) {
+    if (useProcfsReclaim()) {
+        com_android_server_am_CachedAppOptimizer_compactSystem(env, obj);
+        return;
+    }
+
     std::ifstream current_file("/sys/fs/cgroup/system/memory.current");
     if (!current_file) {
         LOG(ERROR) << "Could not open system memory.current";
@@ -562,6 +627,11 @@ static jlong com_android_server_am_CachedAppOptimizer_getMemoryFreedCompaction()
 static void com_android_server_am_CachedAppOptimizer_compactProcessWithMemcg(JNIEnv*, jobject,
                                                                              jint uid, jint pid,
                                                                              jint compactionFlags) {
+    if (useProcfsReclaim()) {
+        compactProcess(pid, compactionFlags);
+        return;
+    }
+
     compactMemcg(uid, pid, compactionFlags);
 }
 
