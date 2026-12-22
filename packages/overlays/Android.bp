@@ -23,7 +23,6 @@ phony {
     name: "frameworks-base-overlays",
     product_specific: true,
     required: [
-        "AvoidAppsInCutoutOverlay",
         "DisplayCutoutEmulationCornerOverlay",
         "DisplayCutoutEmulationDoubleOverlay",
         "DisplayCutoutEmulationHoleOverlay",
