@@ -43,12 +43,16 @@ public final class FieldColorSource extends ThemeSettingsField<String, String> {
      */
     @Deprecated
     public static final String VALUE_LOCK_WALLPAPER = "lock_wallpaper";
+    // Short forms some settings screens write for the wallpaper sources.
+    private static final String VALUE_HOME_SHORT = "home";
+    private static final String VALUE_LOCK_SHORT = "lock";
 
     @Override
     @Nullable
     @Type
     public String parse(String primitive) {
-        if (VALUE_LOCK_WALLPAPER.equals(primitive)) {
+        if (VALUE_LOCK_WALLPAPER.equals(primitive) || VALUE_HOME_SHORT.equals(primitive)
+                || VALUE_LOCK_SHORT.equals(primitive)) {
             return VALUE_HOME_WALLPAPER;
         }
         return primitive;
