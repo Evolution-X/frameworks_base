@@ -18,6 +18,7 @@ package com.android.systemui.util.compose.state
 
 import androidx.compose.runtime.ExperimentalComposeRuntimeApi
 import androidx.compose.runtime.SnapshotFlowManager
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.AndroidUiDispatcher
@@ -88,8 +89,15 @@ private class SnapshotFlowBuilderImpl(
     private val manager = SnapshotFlowManager()
     private val onDisposeRef = AtomicReference(onDispose)
 
+    /**
+     * Never changes, but is read by every flow: [SnapshotFlowManager] crashes when a second flow is
+     * collected while the first one reads no state at all. Remove once Compose includes "Fix NPE in
+     * SingleSubscriptionSnapshotFlowManager.promote()".
+     */
+    private val alwaysRead = mutableStateOf(Unit)
+
     override fun <R> snapshotFlow(block: () -> R): Flow<R> =
-        snapshotFlow(manager, block).flowOn(context)
+        snapshotFlow(manager) { alwaysRead.value.let { block() } }.flowOn(context)
 
     override fun dispose() {
         manager.dispose()
