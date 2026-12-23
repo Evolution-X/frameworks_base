@@ -1572,9 +1572,8 @@ public final class DisplayManagerGlobal {
 
     /**
      * Sets max allowed refresh rate
-     *
-     * @hide
      */
+    @Hide
     @RequiresPermission("android.permission.RESTRICT_DISPLAY_MODES")
     public void requestMaxRefreshRate(int displayId, float maxRefreshRate) {
         try {

@@ -5,6 +5,7 @@
 
 package org.evolution.display;
 
+import android.annotation.Hide;
 import android.annotation.SystemService;
 import android.content.Context;
 import android.os.RemoteException;
@@ -13,7 +14,7 @@ import android.util.Slog;
 import com.android.internal.util.evolution.DisplayRefreshRateHelper;
 import com.android.internal.util.evolution.Utils;
 
-/** @hide */
+@Hide
 @SystemService(Context.REFRESH_RATE_MANAGER_SERVICE)
 public class RefreshRateManager {
 
