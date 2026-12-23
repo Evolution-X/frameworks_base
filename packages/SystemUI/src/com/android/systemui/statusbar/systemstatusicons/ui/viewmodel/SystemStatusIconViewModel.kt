@@ -66,6 +66,9 @@ sealed interface SystemStatusIconViewModel {
         val stackedMobileIconViewModel: StackedMobileIconViewModel
     }
 
+    /** The network traffic indicator. Its view hides itself while there is nothing to show. */
+    interface NetworkTraffic : SystemStatusIconViewModel
+
     /** Used for icons that come from an external process. */
     interface External : SystemStatusIconViewModel {
         val statusBarIcon: StatusBarIcon

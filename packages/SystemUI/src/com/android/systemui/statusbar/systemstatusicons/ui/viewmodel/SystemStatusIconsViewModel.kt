@@ -17,6 +17,7 @@
 package com.android.systemui.statusbar.systemstatusicons.ui.viewmodel
 
 import android.content.Context
+import android.provider.Settings
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import com.android.app.displaylib.PerDisplayRepository
@@ -144,6 +145,26 @@ constructor(
         }
     }
 
+    private val isNetworkTrafficEnabled by
+        conflatedCallbackFlow<Boolean> {
+                val tunable =
+                    TunerService.Tunable { _, value ->
+                        trySend(TunerService.parseIntegerSwitch(value, false))
+                    }
+                tunerService.addTunable(tunable, NETWORK_TRAFFIC_ENABLED)
+                awaitClose { tunerService.removeTunable(tunable) }
+            }
+            .hydratedStateOf(initialValue = false)
+
+    private val networkTrafficIconViewModel =
+        object : SystemStatusIconViewModel.NetworkTraffic {
+            override val slotName =
+                context.getString(com.android.internal.R.string.status_bar_network_traffic)
+
+            override val visible: Boolean
+                get() = isNetworkTrafficEnabled
+        }
+
     private val unOrderedIconViewModels: List<SystemStatusIconViewModel> =
         listOf(
             airplaneModeIconViewModel,
@@ -157,6 +178,7 @@ constructor(
             managedProfileIconViewModel,
             mobileSystemStatusIconsViewModel,
             muteIconViewModel,
+            networkTrafficIconViewModel,
             nextAlarmIconViewModel,
             ttyIconViewModel,
             vibrateIconViewModel,
@@ -201,6 +223,10 @@ constructor(
             context: Context,
             systemStatusIconBlocklistInteractor: SystemStatusIconBlocklistInteractor,
         ): SystemStatusIconsViewModelImpl
+    }
+
+    private companion object {
+        const val NETWORK_TRAFFIC_ENABLED = "system:" + Settings.System.NETWORK_TRAFFIC_ENABLED
     }
 
     private data class ExternalIconViewModel(

@@ -19,15 +19,18 @@ package com.android.systemui.statusbar.systemstatusicons.ui.compose
 import android.content.Context
 import android.graphics.drawable.Drawable
 import android.os.UserHandle
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.viewinterop.AndroidView
 import com.android.internal.statusbar.StatusBarIcon
 import com.android.systemui.common.shared.model.ContentDescription
 import com.android.systemui.common.shared.model.Icon as IconModel
@@ -35,6 +38,7 @@ import com.android.systemui.common.ui.compose.EllipsizingRow
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.res.R
+import com.android.systemui.statusbar.NetworkTraffic
 import com.android.systemui.statusbar.pipeline.mobile.ui.compose.MobileIcons
 import com.android.systemui.statusbar.pipeline.wifi.ui.compose.WifiIcon
 import com.android.systemui.statusbar.shared.ui.compose.StatusBarIcon
@@ -84,6 +88,19 @@ fun SystemStatusIcons(
                             is SystemStatusIconViewModel.External ->
                                 ExternalSystemStatusIcon(iconViewModel)
                             is SystemStatusIconViewModel.Wifi -> WifiIcon(iconViewModel)
+                            is SystemStatusIconViewModel.NetworkTraffic ->
+                                AndroidView(
+                                    factory = {
+                                        NetworkTraffic.forCompose(it, iconViewModel.slotName)
+                                    },
+                                    modifier =
+                                        Modifier.height(
+                                            dimensionResource(
+                                                R.dimen.status_bar_icon_container_height
+                                            )
+                                        ),
+                                    update = { it.setStaticDrawableColor(tint.toArgb()) },
+                                )
                             is SystemStatusIconViewModel.MobileIcons ->
                                 MobileIcons(
                                     state = iconViewModel.mobileIcons,

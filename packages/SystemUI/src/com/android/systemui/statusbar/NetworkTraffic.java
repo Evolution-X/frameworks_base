@@ -82,6 +82,8 @@ public class NetworkTraffic extends TextView implements DarkReceiver, StatusIcon
     private boolean isUsingQs;
     private int mTint = Color.WHITE;
 
+    /** Compose lays the view out, so the width goes through setWidth(). */
+    private boolean mInCompose;
     private boolean mAttached;
     private boolean mListening;
     private int mVisibleState = STATE_ICON;
@@ -132,6 +134,13 @@ public class NetworkTraffic extends TextView implements DarkReceiver, StatusIcon
         v.mSlot = slot;
         v.mBlocked = blocked;
         v.mTintManagedExternally = true;
+        return v;
+    }
+
+    /** A view for the compose status icons. It hides itself, tint it with setStaticDrawableColor. */
+    public static NetworkTraffic forCompose(Context context, String slot) {
+        NetworkTraffic v = fromContext(context, slot);
+        v.mInCompose = true;
         return v;
     }
 
@@ -231,11 +240,17 @@ public class NetworkTraffic extends TextView implements DarkReceiver, StatusIcon
 
     private void updateWidth() {
         final ViewGroup.LayoutParams lp = getLayoutParams();
-        if (lp == null) return;
+        if (lp == null && !mInCompose) return;
         int width = 0;
         if (mWantVisible) {
             final float density = getResources().getDisplayMetrics().density;
             width = (int) ((mHideArrows ? 18 : 30) * density);
+        }
+        if (mInCompose) {
+            if (width == mCurrentWidth) return;
+            mCurrentWidth = width;
+            setWidth(width);
+            return;
         }
         if (width == mCurrentWidth && lp.width == width) return;
         mCurrentWidth = width;
