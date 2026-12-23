@@ -22,6 +22,7 @@ import android.graphics.Rect
 import android.os.DeadObjectException
 import android.util.Log
 import android.view.View
+import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.keyguard.domain.interactor.InWindowLauncherUnlockAnimationInteractor
@@ -32,6 +33,7 @@ import com.android.systemui.shared.system.smartspace.ISysuiUnlockAnimationContro
 import com.android.systemui.shared.system.smartspace.SmartspaceState
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 
 private val TAG = InWindowLauncherUnlockAnimationManager::class.simpleName
 private const val UNLOCK_ANIMATION_DURATION = 633L
@@ -60,6 +62,9 @@ constructor(
 
     private var launcherAnimationController: ILauncherUnlockAnimationController? = null
 
+    /** The binding for the launcher that registered last. */
+    private var bindJob: Job? = null
+
     /**
      * Whether we've called [ILauncherUnlockAnimationController.prepareForUnlock], and have *not*
      * subsequently called [ILauncherUnlockAnimationController.playUnlockAnimation] or
@@ -87,8 +92,16 @@ constructor(
         interactor.setLauncherActivityClass(activityClass)
         launcherAnimationController = launcherController
 
-        // Bind once we have a launcher controller.
-        InWindowLauncherAnimationViewBinder.bind(viewModel, this, scope)
+        // Launcher registers again each time it is recreated, so replace the previous binding.
+        bindJob?.cancel()
+        bindJob =
+            scope.launch {
+                InWindowLauncherAnimationViewBinder.bind(
+                    viewModel,
+                    this@InWindowLauncherUnlockAnimationManager,
+                    this,
+                )
+            }
     }
 
     /**
