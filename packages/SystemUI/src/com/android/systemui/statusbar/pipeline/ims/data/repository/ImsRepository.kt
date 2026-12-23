@@ -69,10 +69,7 @@ class ImsRepositoryImpl(
             return@run kotlinx.coroutines.flow.MutableStateFlow(initial)
         }
 
-        if (!SubscriptionManager.isValidSubscriptionId(subId) ||
-            subscriptionManager == null ||
-            subscriptionManager.activeSubscriptionInfoCount == 0
-        ) {
+        if (!SubscriptionManager.isValidSubscriptionId(subId)) {
             return@run kotlinx.coroutines.flow.MutableStateFlow(initial)
         }
 
@@ -144,12 +141,15 @@ class ImsRepositoryImpl(
             }
         }
         imsEvents
-            .retryWhen { cause: Throwable, _: Long ->
-                // Retry the flow with 1 second delay
-                // only if service not available.
-                // This state is temporary and service may be available after sometime.
-                delay(1000)
-                cause is ImsException && cause.code == ImsException.CODE_ERROR_SERVICE_UNAVAILABLE
+            .retryWhen { cause: Throwable, attempt: Long ->
+                // Early in boot the IMS service or the subscription may not be ready yet, which
+                // shows up as different errors. Keep trying, less often each time, unless the
+                // device doesn't support IMS.
+                val unsupported =
+                    (cause as? ImsException)?.code ==
+                        ImsException.CODE_ERROR_UNSUPPORTED_OPERATION
+                if (!unsupported) delay((1000L * (attempt + 1)).coerceAtMost(30_000L))
+                !unsupported
             }
             .catch { _: Throwable ->
                 // Nothing
@@ -203,12 +203,11 @@ class ImsRepositoryImpl(
             val hasTelephony =
                 pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
             val hasValidSub = SubscriptionManager.isValidSubscriptionId(subId)
-            val hasActiveSubs = subscriptionManager.activeSubscriptionInfoCount > 0
 
             val imsManager: ImsManager? =
                 context.getSystemService(ImsManager::class.java)
 
-            if (!hasTelephony || imsManager == null || !hasValidSub || !hasActiveSubs) {
+            if (!hasTelephony || imsManager == null || !hasValidSub) {
                 return NoOpImsRepository(SubscriptionManager.INVALID_SUBSCRIPTION_ID)
             }
 
