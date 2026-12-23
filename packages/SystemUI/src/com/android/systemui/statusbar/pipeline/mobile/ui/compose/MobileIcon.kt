@@ -49,6 +49,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
@@ -59,6 +60,7 @@ import com.android.systemui.statusbar.pipeline.mobile.domain.model.SignalIconMod
 import com.android.systemui.statusbar.pipeline.mobile.ui.model.NetworkType
 import com.android.systemui.statusbar.pipeline.mobile.ui.viewmodel.MobileIconState
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.ActivityIndicators
+import com.android.systemui.statusbar.pipeline.shared.ui.composable.themedSignalIcon
 
 /** Composable for displaying a single mobile icon. */
 @Composable
@@ -163,7 +165,7 @@ private fun MobileIcon(state: MobileIconState, iconModel: SignalIconModel.Cellul
 
 /** Composable for rendering the mobile signal strength */
 @Composable
-private fun MobileSignalIcon(
+fun MobileSignalIcon(
     viewModel: SignalIconModel.CellularTypeIconModel,
     color: Color,
     modifier: Modifier = Modifier,
@@ -173,13 +175,25 @@ private fun MobileSignalIcon(
     val numberOfBars = viewModel.numberOfLevels - 1
     val dimensions =
         if (numberOfBars == 5) mobileSignalFiveBarsDimensions else mobileSignalFourBarsDimensions
-    val width = with(LocalDensity.current) { dimensions.totalWidth.toDp() }
+    val themed = themedSignalIcon(viewModel.level, viewModel.numberOfLevels)
+    val width =
+        themed?.let { height * it.width / it.height }
+            ?: with(LocalDensity.current) { dimensions.totalWidth.toDp() }
 
     Canvas(
         modifier.width(width).height(height).graphicsLayer {
             compositingStrategy = CompositingStrategy.Offscreen
         }
     ) {
+        if (themed != null) {
+            drawImage(
+                image = themed,
+                dstSize = IntSize(size.width.toInt(), size.height.toInt()),
+                colorFilter = ColorFilter.tint(color, BlendMode.SrcIn),
+            )
+            if (viewModel.showExclamationMark) drawSignalExclamationCutout(color)
+            return@Canvas
+        }
         val rtl = layoutDirection == LayoutDirection.Rtl
         scale(if (rtl) -1f else 1f, 1f) {
             val horizontalPaddingPx = dimensions.barsHorizontalPadding.roundToPx()

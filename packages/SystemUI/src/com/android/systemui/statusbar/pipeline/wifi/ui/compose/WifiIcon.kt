@@ -16,22 +16,39 @@
 
 package com.android.systemui.statusbar.pipeline.wifi.ui.compose
 
+import android.graphics.drawable.BitmapDrawable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.dimensionResource
+import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.ActivityIndicators
+import com.android.systemui.statusbar.pipeline.shared.ui.composable.themedWifiIcon
 import com.android.systemui.statusbar.shared.ui.compose.StatusBarIcon
 import com.android.systemui.statusbar.systemstatusicons.ui.viewmodel.SystemStatusIconViewModel
 
 /** Composable for displaying a wifi icon. */
 @Composable
 fun WifiIcon(viewModel: SystemStatusIconViewModel.Wifi, modifier: Modifier = Modifier) {
-    val icon = viewModel.icon ?: return
+    val stock = viewModel.icon ?: return
+    val themed = themedWifiIcon((stock as? Icon.Resource)?.resId)
+    val resources = LocalResources.current
+    val icon =
+        remember(stock, themed) {
+            themed?.let {
+                Icon.Loaded(
+                    BitmapDrawable(resources, it.asAndroidBitmap()),
+                    stock.contentDescription,
+                )
+            } ?: stock
+        }
     Box(modifier = modifier) {
         if (viewModel.isActivityContainerVisible) {
             Row(verticalAlignment = Alignment.CenterVertically) {

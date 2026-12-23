@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.android.systemui.common.ui.compose.load
 import com.android.systemui.res.R
+import com.android.systemui.statusbar.pipeline.mobile.ui.compose.MobileSignalIcon
 import com.android.systemui.statusbar.pipeline.mobile.ui.compose.TextIcon
 import com.android.systemui.statusbar.pipeline.mobile.ui.model.DualSim
 import com.android.systemui.statusbar.pipeline.mobile.ui.model.NetworkType
@@ -147,7 +148,13 @@ fun StackedMobileIcon(viewModel: StackedMobileIconViewModel, modifier: Modifier 
             }
         }
 
-        StackedMobileIcon(viewModel = dualSim, color = contentColor)
+        // A style has no stacked icon, show one icon for each SIM
+        if (themedSignalIcon(dualSim.primary.level, dualSim.primary.numberOfLevels) != null) {
+            MobileSignalIcon(viewModel = dualSim.primary, color = contentColor)
+            MobileSignalIcon(viewModel = dualSim.secondary, color = contentColor)
+        } else {
+            StackedMobileIcon(viewModel = dualSim, color = contentColor)
+        }
 
         if (viewModel.isRoamingVisible) {
             val height = with(LocalDensity.current) { RoamingIconHeightSp.toDp() }
