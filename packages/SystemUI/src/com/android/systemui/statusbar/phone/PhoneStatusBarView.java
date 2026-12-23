@@ -27,6 +27,7 @@ import android.util.Log;
 import android.util.TypedValue;
 import android.view.Display;
 import android.view.DisplayCutout;
+import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.View;
@@ -75,6 +76,7 @@ public class PhoneStatusBarView extends FrameLayout {
     private int mDensity;
     private float mFontScale;
     private StatusBarLongPressGestureDetector mStatusBarLongPressGestureDetector;
+    private GestureDetector mDoubleTapGestureDetector;
     private final Region mTouchableRegion = Region.obtain();
 
     private int mStatusBarPaddingStart = 0;
@@ -93,6 +95,10 @@ public class PhoneStatusBarView extends FrameLayout {
     void setLongPressGestureDetector(
             StatusBarLongPressGestureDetector statusBarLongPressGestureDetector) {
         mStatusBarLongPressGestureDetector = statusBarLongPressGestureDetector;
+    }
+
+    void setDoubleTapGestureDetector(GestureDetector doubleTapGestureDetector) {
+        mDoubleTapGestureDetector = doubleTapGestureDetector;
     }
 
     void setTouchEventHandler(Gefingerpoken handler) {
@@ -295,6 +301,9 @@ public class PhoneStatusBarView extends FrameLayout {
 
         if (mStatusBarLongPressGestureDetector != null && !Flags.scrollToTopFeature()) {
             mStatusBarLongPressGestureDetector.handleTouch(event);
+        }
+        if (mDoubleTapGestureDetector != null) {
+            mDoubleTapGestureDetector.onTouchEvent(event);
         }
         if (mTouchEventHandler == null) {
             if (Flags.scrollToTopFeature()) {

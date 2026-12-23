@@ -96,7 +96,7 @@ class QQSGestureListener @Inject constructor(
             !falsingManager.isFalseDoubleTap
         doubleTapStartedOnSleepSurface = false
         if (shouldSleep) {
-            powerManager.goToSleep(e.eventTime)
+            powerManager.goToSleep(e.eventTime, PowerManager.GO_TO_SLEEP_REASON_DOUBLE_TAP, 0)
         }
         return shouldSleep
     }
