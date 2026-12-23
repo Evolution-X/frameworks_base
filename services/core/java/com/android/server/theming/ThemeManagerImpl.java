@@ -678,10 +678,16 @@ public class ThemeManagerImpl implements ThemeManagerInternal, ThemeEventDispatc
             boolean fromForegroundApp) {
         ContentResolver resolver = mContext.createContextAsUser(UserHandle.of(userId),
                 Context.CONTEXT_IGNORE_SECURITY).getContentResolver();
-        ThemeSettings settings = mThemeSettingsManager.getSettingsOrDefault(userId, resolver);
+        ThemeSettings storedSettings = mThemeSettingsManager.getSettings(userId, resolver);
+        ThemeSettings settings = storedSettings != null ? storedSettings
+                : mThemeSettingsManager.createDefaultThemeSettings(userId);
         if (settings.isWallpaperSeed()) {
             ThemeSeeds.Wallpaper wallpaperSeeds = new ThemeSeeds.Wallpaper(colors);
-            if (wallpaperSeeds.containsAll(ThemeSeeds.of(settings.seedColors()))) {
+            // The default settings of a new user already have the new colors, because they come from
+            // the same wallpaper. The state can still have the fallback from before the wallpaper
+            // was ready, so only stored settings can prove that nothing changed.
+            if (storedSettings != null
+                    && wallpaperSeeds.containsAll(ThemeSeeds.of(settings.seedColors()))) {
                 return;
             }
             ThemeSettings effectiveSettings = validateAndSyncWallpaperSeeds(userId, resolver,

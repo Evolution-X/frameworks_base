@@ -693,6 +693,28 @@ public class ThemeManagerImplTests {
     }
 
     @Test
+    public void onWallpaperColorsChanged_newUserWithoutSettings_replacesFallback() {
+        int userId = 106;
+        // The user started with the fallback, because the wallpaper was not ready.
+        startUser(userId, true, ThemeSeeds.of(Color.valueOf(Color.BLUE)), 0f,
+                ThemeStyle.TONAL_SPOT);
+
+        // The defaults of a user without settings come from the wallpaper that is ready now.
+        WallpaperColors wallpaperColors = new WallpaperColors(Color.valueOf(Color.RED), null, null);
+        when(mWallpaperManagerInternal.getWallpaperColors(anyInt(), eq(userId)))
+                .thenReturn(wallpaperColors);
+        when(mThemeSettingsManager.createDefaultThemeSettings(eq(userId))).thenReturn(
+                ThemeSettings.builder().tonalSpot().buildFromWallpaper(
+                        Color.valueOf(Color.RED)));
+
+        mUnderTest.onWallpaperColorsChanged(userId, wallpaperColors, false);
+        mUpdateExecutor.fastForwardTime(100L);
+
+        assertThat(mStateManager.getState(userId).getCurrentState().seeds()).isEqualTo(
+                ThemeSeeds.of(Color.valueOf(Color.RED)));
+    }
+
+    @Test
     public void onUserStart_presetSource_usesSystemPalette() {
         int userId = 102;
         // Do NOT start user in advance.
