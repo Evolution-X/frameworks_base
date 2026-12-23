@@ -25,8 +25,9 @@ import android.hardware.usb.gadget.IUsbGadget;
 import android.hardware.usb.gadget.IUsbGadgetCallback;
 import android.hardware.usb.gadget.Status;
 import android.hardware.usb.UsbManager.UsbGadgetHalVersion;
-import android.os.ServiceManager;
 import android.os.IBinder;
+import android.os.IServiceCallback;
+import android.os.ServiceManager;
 import android.os.RemoteException;
 import android.util.Log;
 import android.util.LongSparseArray;
@@ -67,28 +68,64 @@ public final class UsbGadgetAidl implements UsbGadgetHal {
         return GADGET_HAL_V2_0;
     }
 
-    public void serviceDied() {
-        logAndPrint(Log.ERROR, mPw, "Usb Gadget AIDL hal service died");
-        synchronized (mGadgetProxyLock) {
-            mGadgetProxy = null;
+    private final IServiceCallback mServiceCallback = new IServiceCallback.Stub() {
+        @Override
+        public void onRegistration(String name, IBinder binder) {
+            setGadgetProxy(binder, null);
         }
-        connectToProxy(null);
-    }
+    };
 
     private void connectToProxy(IndentingPrintWriter pw) {
+        IBinder binder = ServiceManager.waitForService(USB_GADGET_AIDL_SERVICE);
+        if (binder == null) {
+            logAndPrint(Log.ERROR, pw, "connectToProxy: usb gadget hal service not found."
+                    + " Did the service fail to start?");
+        } else {
+            setGadgetProxy(binder, pw);
+        }
+
+        // Learn about later restarts from servicemanager. Requests run on the foreground thread,
+        // so they must not wait for a HAL that died and may never come back.
+        try {
+            ServiceManager.registerForNotifications(USB_GADGET_AIDL_SERVICE, mServiceCallback);
+        } catch (RemoteException e) {
+            logAndPrintException(pw, "Failed to register for usb gadget hal restarts", e);
+        }
+    }
+
+    private void setGadgetProxy(IBinder binder, IndentingPrintWriter pw) {
         synchronized (mGadgetProxyLock) {
-            if (mGadgetProxy != null) {
+            if (mGadgetProxy != null && mGadgetProxy.asBinder() == binder) {
                 return;
             }
-
             try {
-                mGadgetProxy = IUsbGadget.Stub.asInterface(
-                        ServiceManager.waitForService(USB_GADGET_AIDL_SERVICE));
-            } catch (NoSuchElementException e) {
-                logAndPrintException(pw, "connectToProxy: usb gadget hal service not found."
-                        + " Did the service fail to start?", e);
+                binder.linkToDeath(() -> onGadgetProxyDied(binder), 0);
+            } catch (RemoteException e) {
+                // It died already. Its next start is reported as a new registration.
+                logAndPrintException(pw, "connectToProxy: usb gadget hal service died", e);
+                return;
             }
+            mGadgetProxy = IUsbGadget.Stub.asInterface(binder);
         }
+    }
+
+    private void onGadgetProxyDied(IBinder binder) {
+        synchronized (mGadgetProxyLock) {
+            // A restarted service may have replaced this one before its death was reported.
+            if (mGadgetProxy == null || mGadgetProxy.asBinder() != binder) {
+                return;
+            }
+            mGadgetProxy = null;
+        }
+        logAndPrint(Log.ERROR, null, "Usb Gadget AIDL hal service died");
+    }
+
+    @GuardedBy("mGadgetProxyLock")
+    private IUsbGadget getGadgetProxy() throws RemoteException {
+        if (mGadgetProxy == null) {
+            throw new RemoteException("IUsbGadget is not available");
+        }
+        return mGadgetProxy;
     }
 
     static boolean isServicePresent(IndentingPrintWriter pw) {
@@ -111,7 +148,7 @@ public final class UsbGadgetAidl implements UsbGadgetHal {
     public void getCurrentUsbFunctions(long operationId) {
         synchronized (mGadgetProxyLock) {
             try {
-                mGadgetProxy.getCurrentUsbFunctions(new UsbGadgetCallback(), operationId);
+                getGadgetProxy().getCurrentUsbFunctions(new UsbGadgetCallback(), operationId);
             } catch (RemoteException e) {
                 logAndPrintException(mPw,
                         "RemoteException while calling getCurrentUsbFunctions"
@@ -125,7 +162,7 @@ public final class UsbGadgetAidl implements UsbGadgetHal {
     public void getUsbSpeed(long operationId) {
         try {
             synchronized (mGadgetProxyLock) {
-                mGadgetProxy.getUsbSpeed(new UsbGadgetCallback(), operationId);
+                getGadgetProxy().getUsbSpeed(new UsbGadgetCallback(), operationId);
             }
         } catch (RemoteException e) {
             logAndPrintException(mPw,
@@ -139,7 +176,7 @@ public final class UsbGadgetAidl implements UsbGadgetHal {
     public void reset(long operationId) {
         try {
             synchronized (mGadgetProxyLock) {
-                mGadgetProxy.reset(new UsbGadgetCallback(), operationId);
+                getGadgetProxy().reset(new UsbGadgetCallback(), operationId);
             }
         } catch (RemoteException e) {
             logAndPrintException(mPw,
@@ -156,7 +193,7 @@ public final class UsbGadgetAidl implements UsbGadgetHal {
             mUsbGadgetCallback = new UsbGadgetCallback(null, mRequest,
                                       mFunctions, mChargingFunctions);
             synchronized (mGadgetProxyLock) {
-                mGadgetProxy.setCurrentUsbFunctions(mFunctions, mUsbGadgetCallback,
+                getGadgetProxy().setCurrentUsbFunctions(mFunctions, mUsbGadgetCallback,
                         timeout, operationId);
             }
         } catch (RemoteException e) {
