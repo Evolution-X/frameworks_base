@@ -32,6 +32,8 @@ import com.android.systemui.accessibility.data.repository.AccessibilityRepositor
 import com.android.systemui.actioncorner.ActionCornerModule;
 import com.android.systemui.apps.data.AppsDataModule;
 import com.android.systemui.battery.BatterySaverModule;
+import com.android.systemui.biometrics.FingerprintInteractiveToAuthProvider;
+import com.android.systemui.biometrics.FingerprintInteractiveToAuthProviderImpl;
 import com.android.systemui.brightness.dialog.dagger.BrightnessDialogModule;
 import com.android.systemui.clipboardoverlay.dagger.ClipboardOverlayOverrideModule;
 import com.android.systemui.communal.dagger.CommunalStartableModule;
@@ -243,6 +245,11 @@ public abstract class ReferenceSystemUIModule {
 
     @Binds
     abstract DockManager bindDockManager(DockManagerImpl dockManager);
+
+    @Binds
+    @SysUISingleton
+    abstract FingerprintInteractiveToAuthProvider bindFingerprintInteractiveToAuthProvider(
+            FingerprintInteractiveToAuthProviderImpl impl);
 
     @Provides
     @SysUISingleton
