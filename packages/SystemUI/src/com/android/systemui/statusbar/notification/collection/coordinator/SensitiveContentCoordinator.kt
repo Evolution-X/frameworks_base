@@ -45,7 +45,7 @@ import com.android.systemui.statusbar.notification.collection.listbuilder.plugga
 import com.android.systemui.statusbar.policy.KeyguardStateController
 import com.android.systemui.statusbar.policy.SensitiveNotificationProtectionController
 import com.android.systemui.user.domain.interactor.SelectedUserInteractor
-import com.axion.applocker.AxAppLockerHelper
+import com.android.systemui.applocker.AppLockerHelper
 import dagger.Binds
 import dagger.Module
 import javax.inject.Inject
@@ -78,7 +78,7 @@ constructor(
         SensitiveNotificationProtectionController,
     private val deviceEntryInteractor: DeviceEntryInteractor,
     private val sceneInteractor: LegacySceneInteractor,
-    private val axAppLockerHelper: AxAppLockerHelper,
+    private val appLockerHelper: AppLockerHelper,
     @Application private val scope: CoroutineScope,
 ) :
     Invalidator("SensitiveContentInvalidator"),
@@ -114,7 +114,7 @@ constructor(
         sensitiveNotificationProtectionController.registerSensitiveStateListener(
             onSensitiveStateChanged
         )
-        axAppLockerHelper.addRefreshListener(onAppLockStateChanged)
+        appLockerHelper.addRefreshListener(onAppLockStateChanged)
         pipeline.addOnBeforeRenderListListener(this)
         pipeline.addPreRenderInvalidator(this)
         pipeline.addFinalizeFilter(screenshareSecretFilter)
@@ -217,7 +217,7 @@ constructor(
                     AxSandboxManager.EXTRA_NOTIFICATION_APP_LOCKED,
                     false,
                 ) &&
-                    axAppLockerHelper.needsAuth(entry.sbn.packageName, entry.sbn.user.identifier)
+                    appLockerHelper.needsAuth(entry.sbn.packageName, entry.sbn.user.identifier)
             val needsRedaction =
                 isAppLocked || lockscreenUserManager.getRedactionType(entry) != REDACTION_TYPE_NONE
             val isSensitive = userPublic && needsRedaction

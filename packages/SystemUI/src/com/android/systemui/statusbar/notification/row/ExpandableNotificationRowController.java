@@ -79,7 +79,7 @@ import com.android.systemui.util.animation.data.repository.AnimationStatusReposi
 import com.android.systemui.util.ScrimUtils;
 import com.android.systemui.util.time.SystemClock;
 import com.android.systemui.window.domain.interactor.WindowRootViewBlurInteractor;
-import com.axion.applocker.AxAppLockerHelper;
+import com.android.systemui.applocker.AppLockerHelper;
 
 import com.google.android.msdl.data.model.MSDLToken;
 import com.google.android.msdl.domain.MSDLPlayer;
@@ -141,7 +141,7 @@ public class ExpandableNotificationRowController implements NotifViewController 
     private final Optional<AnimatedNotificationBackgroundProvider>
             mAnimatedNotificationBackgroundProvider;
     private final AnimationStatusRepository mAnimationStatusRepository;
-    private final AxAppLockerHelper mAxAppLockerHelper;
+    private final AppLockerHelper mAppLockerHelper;
     private final Context mContext;
     private final NotificationStackScrollLayoutController mNotificationStackScrollController;
     @Nullable
@@ -315,7 +315,7 @@ public class ExpandableNotificationRowController implements NotifViewController 
             Optional<AnimatedNotificationBackgroundProvider> animatedNotificationBackgroundProvider,
             AnimationStatusRepository animationStatusRepository,
             NotificationStackScrollLayoutController notificationStackScrollController,
-            AxAppLockerHelper axAppLockerHelper) {
+            AppLockerHelper appLockerHelper) {
         mView = view;
         mContext = context;
         mListContainer = listContainer;
@@ -358,7 +358,7 @@ public class ExpandableNotificationRowController implements NotifViewController 
         mAnimatedNotificationBackgroundProvider = animatedNotificationBackgroundProvider;
         mAnimationStatusRepository = animationStatusRepository;
         mNotificationStackScrollController = notificationStackScrollController;
-        mAxAppLockerHelper = axAppLockerHelper;
+        mAppLockerHelper = appLockerHelper;
         mTransitionSource = createTransitionSource();
     }
 
@@ -426,7 +426,7 @@ public class ExpandableNotificationRowController implements NotifViewController 
                 mNotificationActivityStarter,
                 mAnimatedNotificationBackgroundProvider,
                 mAnimationStatusRepository,
-                mAxAppLockerHelper);
+                mAppLockerHelper);
         mView.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         mView.setOnPinnedSnoozeCallback(mHeadsUpNotificationInteractor::snooze);
         if (mAllowLongPress) {

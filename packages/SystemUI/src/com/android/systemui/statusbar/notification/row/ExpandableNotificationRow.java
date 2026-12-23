@@ -156,7 +156,7 @@ import com.android.systemui.util.ListenerSet;
 import com.android.systemui.util.animation.data.repository.AnimationStatusRepository;
 import com.android.wm.shell.shared.animation.PhysicsAnimator;
 
-import com.axion.applocker.AxAppLockerHelper;
+import com.android.systemui.applocker.AppLockerHelper;
 
 import java.io.PrintWriter;
 import java.util.ArrayList;
@@ -218,7 +218,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
     private RowContentBindStage mRowContentBindStage;
     private PeopleNotificationIdentifier mPeopleNotificationIdentifier;
     private NotificationActivityStarter mNotificationActivityStarter;
-    private AxAppLockerHelper mAxAppLockerHelper;
+    private AppLockerHelper mAppLockerHelper;
     private MetricsLogger mMetricsLogger;
     private NotificationChildrenContainerLogger mChildrenContainerLogger;
     private ColorUpdateLogger mColorUpdateLogger;
@@ -500,19 +500,19 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
                 .getBoolean(AxSandboxManager.EXTRA_NOTIFICATION_APP_LOCKED, false)) {
             return false;
         }
-        return mAxAppLockerHelper.needsAuth(sbn.getPackageName(), sbn.getUserId());
+        return mAppLockerHelper.needsAuth(sbn.getPackageName(), sbn.getUserId());
     }
 
     private boolean doesNotificationNeedAuth() {
         StatusBarNotification sbn = getAppLockSbn();
         if (sbn == null) return false;
-        return mAxAppLockerHelper.needsAuth(sbn.getPackageName(), sbn.getUserId());
+        return mAppLockerHelper.needsAuth(sbn.getPackageName(), sbn.getUserId());
     }
 
     private void promptAppUnlock() {
         StatusBarNotification sbn = getAppLockSbn();
         if (sbn == null) return;
-        mAxAppLockerHelper.promptUnlock(sbn.getPackageName(), sbn.getUserId());
+        mAppLockerHelper.promptUnlock(sbn.getPackageName(), sbn.getUserId());
     }
 
     private boolean mKeepInParentForDismissAnimation;
@@ -2450,7 +2450,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
             NotificationActivityStarter notificationActivityStarter,
             Optional<AnimatedNotificationBackgroundProvider> animatedNotificationBackgroundProvider,
             AnimationStatusRepository animationStatusRepository,
-            AxAppLockerHelper axAppLockerHelper) {
+            AppLockerHelper appLockerHelper) {
         mEntryAdapter = entryAdapter;
         mIsBundle = entryAdapter instanceof BundleEntryAdapter;
         if (isBundle()) {
@@ -2462,7 +2462,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         mAppName = appName;
         mRebindingTracker = notificationRebindingTracker;
         mNotificationActivityStarter = notificationActivityStarter;
-        mAxAppLockerHelper = axAppLockerHelper;
+        mAppLockerHelper = appLockerHelper;
         if (mMenuRow == null) {
             mMenuRow = new NotificationMenuRow(
                     mContext, peopleNotificationIdentifier, mNotificationActivityStarter);

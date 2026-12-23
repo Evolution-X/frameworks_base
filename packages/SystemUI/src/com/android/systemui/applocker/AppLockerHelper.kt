@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.axion.applocker
+package com.android.systemui.applocker
 
 import android.app.AxSandboxManager
 import android.app.AxSandboxManager.AppLockState
@@ -36,7 +36,7 @@ import java.util.concurrent.Executor
 import javax.inject.Inject
 
 @SysUISingleton
-class AxAppLockerHelper @Inject constructor(
+class AppLockerHelper @Inject constructor(
     private val stackController: Lazy<NotificationStackScrollLayoutController>,
     private val shadeController: Lazy<ShadeController>,
     private val keyguardStateController: KeyguardStateController,
@@ -45,7 +45,7 @@ class AxAppLockerHelper @Inject constructor(
 ) : CoreStartable {
 
     companion object {
-        private const val TAG = "AxAppLockerHelper"
+        private const val TAG = "AppLockerHelper"
         private const val PENDING_EXPIRY_MS = 15_000L
         private fun sessionKey(userId: Int, packageName: String): String = "$userId:$packageName"
     }

@@ -100,7 +100,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 import javax.inject.Inject;
-import com.axion.applocker.AxAppLockerHelper;
+import com.android.systemui.applocker.AppLockerHelper;
 
 /**
  * Handles keeping track of the current user, profiles, and various things related to hiding
@@ -318,7 +318,7 @@ public class NotificationLockscreenUserManagerImpl implements
     protected ContentObserver mSettingsObserver;
 
     private final Lazy<DeviceUnlockedInteractor> mDeviceUnlockedInteractorLazy;
-    private final AxAppLockerHelper mAxAppLockerHelper;
+    private final AppLockerHelper mAppLockerHelper;
 
     @Inject
     public NotificationLockscreenUserManagerImpl(Context context,
@@ -344,7 +344,7 @@ public class NotificationLockscreenUserManagerImpl implements
             Lazy<KeyguardInteractor> keyguardInteractor,
             Lazy<WifiRepository> wifiRepository,
             @Background CoroutineScope coroutineScope,
-            AxAppLockerHelper axAppLockerHelper
+            AppLockerHelper appLockerHelper
     ) {
         mContext = context;
         mMainExecutor = mainExecutor;
@@ -366,8 +366,8 @@ public class NotificationLockscreenUserManagerImpl implements
         mKeyguardStateController = keyguardStateController;
         mFeatureFlags = featureFlags;
         mDeviceUnlockedInteractorLazy = deviceUnlockedInteractorLazy;
-        mAxAppLockerHelper = axAppLockerHelper;
-        mAxAppLockerHelper.addRefreshListener(this::notifyNotificationStateChanged);
+        mAppLockerHelper = appLockerHelper;
+        mAppLockerHelper.addRefreshListener(this::notifyNotificationStateChanged);
 
         mLockScreenUris.add(SHOW_LOCKSCREEN);
         mLockScreenUris.add(SHOW_PRIVATE_LOCKSCREEN);
@@ -734,7 +734,7 @@ public class NotificationLockscreenUserManagerImpl implements
 
         if (ent.getSbn().getNotification().extras
                         .getBoolean(AxSandboxManager.EXTRA_NOTIFICATION_APP_LOCKED, false)
-                && mAxAppLockerHelper.needsAuth(
+                && mAppLockerHelper.needsAuth(
                         ent.getSbn().getPackageName(), ent.getSbn().getUserId())) {
             return REDACTION_TYPE_PUBLIC;
         }

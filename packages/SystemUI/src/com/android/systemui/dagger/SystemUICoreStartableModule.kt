@@ -68,7 +68,7 @@ import com.android.systemui.usb.StorageNotification
 import com.android.systemui.usb.UsbModePickerDialogDelegate
 import com.android.systemui.util.NotificationChannels
 import com.android.systemui.wmshell.WMShell
-import com.axion.applocker.AxAppLockerHelper
+import com.android.systemui.applocker.AppLockerHelper
 import dagger.Binds
 import dagger.Module
 import dagger.multibindings.ClassKey
@@ -361,8 +361,8 @@ abstract class SystemUICoreStartableModule {
 
     @Binds
     @IntoMap
-    @ClassKey(AxAppLockerHelper::class)
-    abstract fun bindAxAppLockerHelper(impl: AxAppLockerHelper): CoreStartable
+    @ClassKey(AppLockerHelper::class)
+    abstract fun bindAppLockerHelper(impl: AppLockerHelper): CoreStartable
 
     @Binds
     @IntoMap

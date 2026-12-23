@@ -65,7 +65,7 @@ import com.android.systemui.qs.external.TileLifecycleManager.TileChangeListener;
 import com.android.systemui.qs.logging.QSLogger;
 import com.android.systemui.qs.tileimpl.QSTileImpl;
 import com.android.systemui.settings.DisplayTracker;
-import com.axion.applocker.AxAppLockerHelper;
+import com.android.systemui.applocker.AppLockerHelper;
 
 import dagger.Lazy;
 import dagger.assisted.Assisted;
@@ -117,7 +117,7 @@ public class CustomTile extends QSTileImpl<State> implements TileChangeListener,
     private int mServiceUid = Process.INVALID_UID;
 
     private final IUriGrantsManager mIUriGrantsManager;
-    private final AxAppLockerHelper mAxAppLockerHelper;
+    private final AppLockerHelper mAppLockerHelper;
 
     @AssistedInject
     CustomTile(
@@ -136,7 +136,7 @@ public class CustomTile extends QSTileImpl<State> implements TileChangeListener,
             TileServices tileServices,
             DisplayTracker displayTracker,
             IUriGrantsManager uriGrantsManager,
-            AxAppLockerHelper axAppLockerHelper
+            AppLockerHelper appLockerHelper
     ) {
         super(host.get(), uiEventLogger, backgroundLooper, mainHandler, falsingManager,
                 metricsLogger, statusBarStateController, activityStarter, qsLogger);
@@ -153,7 +153,7 @@ public class CustomTile extends QSTileImpl<State> implements TileChangeListener,
         mCustomTileStatePersister = customTileStatePersister;
         mDisplayTracker = displayTracker;
         mIUriGrantsManager = uriGrantsManager;
-        mAxAppLockerHelper = axAppLockerHelper;
+        mAppLockerHelper = appLockerHelper;
     }
 
     @Override
@@ -419,8 +419,8 @@ public class CustomTile extends QSTileImpl<State> implements TileChangeListener,
             return;
         }
 
-        if (mAxAppLockerHelper.needsAuth(mComponent.getPackageName(), mUser)) {
-            mAxAppLockerHelper.promptUnlock(mComponent.getPackageName(), mUser);
+        if (mAppLockerHelper.needsAuth(mComponent.getPackageName(), mUser)) {
+            mAppLockerHelper.promptUnlock(mComponent.getPackageName(), mUser);
             return;
         }
 
