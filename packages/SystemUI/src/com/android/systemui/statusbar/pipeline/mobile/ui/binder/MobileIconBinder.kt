@@ -47,6 +47,7 @@ import com.android.systemui.utils.lifecycle.repeatOnLifecycle
 import com.android.systemui.utils.lifecycle.sysuiLifecycleScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 

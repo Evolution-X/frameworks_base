@@ -769,7 +769,7 @@ private fun ExpandedActions(
             ExpressivePillButton(
                 label = notification.replyAction!!.label.toString(),
                 icon = Icons.AutoMirrored.Filled.Reply,
-                contentColor = chipContentColorOn(accent),
+                contentColor = IslandTone.ACCENT.onTint,
                 backgroundColor = accent,
                 modifier = Modifier.weight(1f),
                 onClick = onReplyClick,

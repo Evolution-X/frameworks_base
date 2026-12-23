@@ -106,7 +106,7 @@ class QQSGestureListener @Inject constructor(
         // The legacy keyguard panel itself is expanded, so use normalized expansion rather
         // than isAnyExpanded. QS/shade contacts, including header taps, belong to their UI.
         return !statusBarStateController.isDozing && doubleTapToSleepEnabled &&
-            shade.shadeExpansion.value <= 0f && shade.qsExpansion.value <= 0f &&
+            shade.shadeExpansion <= 0f && shade.qsExpansion <= 0f &&
             (e.y < quickQsOffsetHeight ||
                 statusBarStateController.state == StatusBarState.KEYGUARD &&
                     !centralSurfaces.isBouncerShowing())

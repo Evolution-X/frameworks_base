@@ -108,7 +108,7 @@ constructor(
             connect(
                 R.id.clock_ls,
                 ConstraintSet.END,
-                if (keyguardSmartspaceViewModel.isFullWidthShade.value) {
+                if (keyguardSmartspaceViewModel.isFullWidthShade) {
                     ConstraintSet.PARENT_ID
                 } else {
                     R.id.split_shade_guideline
