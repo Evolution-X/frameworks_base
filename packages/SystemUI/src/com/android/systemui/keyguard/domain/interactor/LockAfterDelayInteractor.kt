@@ -357,11 +357,15 @@ constructor(
                 }
             }
 
+            // OTHER is a sleep the user asked for in some other way, such as our double tap to
+            // sleep or a key set to turn the screen off. Lock like the power button does.
+            WakeSleepReason.OTHER,
             WakeSleepReason.DOUBLE_TAP -> {
+                val reason = lastSleepReason.name.lowercase()
                 if (authenticationInteractor.getPowerButtonInstantlyLocks()) {
-                    return LockActionOnSleep(LockType.LOCK_IMMEDIATELY, "double tap")
+                    return LockActionOnSleep(LockType.LOCK_IMMEDIATELY, reason)
                 } else {
-                    return delayLock("double tap")
+                    return delayLock(reason)
                 }
             }
 
