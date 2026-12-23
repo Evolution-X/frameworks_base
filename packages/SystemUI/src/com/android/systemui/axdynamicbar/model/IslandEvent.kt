@@ -1,6 +1,7 @@
 package com.android.systemui.axdynamicbar.model
 
 import android.app.Notification
+import android.app.PendingIntent
 import android.app.RemoteInput
 import android.graphics.drawable.Drawable
 import android.net.Uri
@@ -187,6 +188,7 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
         val key: String,
         val sbn: StatusBarNotification? = null,
         val appIcon: Drawable? = null,
+        val contentIntent: PendingIntent? = null,
     ) : IslandEvent(priority = 73, id = "sports_$key") {
         override fun withoutDrawables() = copy(team1Icon = null, team2Icon = null, appIcon = null)
     }
@@ -202,6 +204,7 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
         /** Album cover when available (notif largeIcon or metadata fallback). */
         val albumArt: Drawable? = null,
         val actions: List<NotificationAction> = emptyList(),
+        val contentIntent: PendingIntent? = null,
     ) : IslandEvent(priority = 42, id = "now_playing") {
         override fun withoutDrawables() = copy(appIcon = null, albumArt = null)
     }

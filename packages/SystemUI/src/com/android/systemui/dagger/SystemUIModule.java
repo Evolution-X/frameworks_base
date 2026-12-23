@@ -43,6 +43,7 @@ import com.android.systemui.appops.dagger.AppOpsModule;
 import com.android.systemui.apps.data.AppsDataModule;
 import com.android.systemui.assist.AssistModule;
 import com.android.systemui.authentication.AuthenticationModule;
+import com.android.systemui.axdynamicbar.data.source.AmbientMusicSource;
 import com.android.systemui.biometrics.FingerprintInteractiveToAuthProvider;
 import com.android.systemui.biometrics.FingerprintReEnrollNotification;
 import com.android.systemui.auth.biometrics.fingerprint.udfps.UdfpsDisplayModeProvider;
@@ -393,6 +394,9 @@ public abstract class SystemUIModule {
     static BackupManager provideBackupManager(@Application Context context) {
         return new BackupManager(context);
     }
+
+    @BindsOptionalOf
+    abstract AmbientMusicSource optionalAmbientMusicSource();
 
     @BindsOptionalOf
     abstract ClockAssetManager optionalClockAssetManager();
