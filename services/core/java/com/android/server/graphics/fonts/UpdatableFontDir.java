@@ -1698,7 +1698,8 @@ final class UpdatableFontDir {
 
         if (!Flags.insertFontFamily() && !Flags.addSupplementalFont()) {
             return new FontConfig(
-                    config.getFontFamilies(), config.getAliases(), mergedFamilies,
+                    insertCustomEmoji(config.getFontFamilies(), includeCustomEmoji),
+                    config.getAliases(), mergedFamilies,
                     config.getLocaleFallbackCustomizations(), mLastModifiedMillis, mConfigVersion);
         }
 
