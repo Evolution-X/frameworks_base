@@ -360,6 +360,8 @@ public final class UsbPortHidl implements UsbPortHal {
         }
         if (success) {
             sUsbDataStatus = enable ? DATA_STATUS_UNKNOWN : DATA_STATUS_DISABLED_FORCE;
+            // The HAL does not report this change, and UsbManager acts on the cached status
+            queryPortStatus(transactionId);
         }
         try {
             callback.onOperationComplete(success
