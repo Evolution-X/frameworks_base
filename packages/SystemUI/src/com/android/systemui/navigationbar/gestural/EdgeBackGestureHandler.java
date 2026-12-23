@@ -761,7 +761,8 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
                             + displayId);
                     return;
                 }
-                if (!mDesktopState.isDesktopModeSupportedOnDisplay(display)) {
+                if (!isBuiltInDisplay(displayId)
+                        && !mDesktopState.isDesktopModeSupportedOnDisplay(display)) {
                     Log.w(TAG,
                             "onDisplayAddSystemDecorations: desktop mode not supported on display"
                                     + " with id=" + displayId);
@@ -1114,16 +1115,23 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
         return mDesktopModeExcludeRegion.contains(x, y);
     }
 
+    private boolean isBuiltInDisplay(int displayId) {
+        final Display display = mDisplayManager.getDisplay(displayId);
+        return display != null && display.getType() == Display.TYPE_INTERNAL;
+    }
+
     private boolean isWithinTouchRegion(MotionEvent ev) {
         // If the point is inside the PiP or desktop excluded bounds, then ignore the back gesture.
-        // gesture. Also ignore (for now) if it's not on the main display.
+        // gesture. Also ignore (for now) if it's not on a built-in display.
         // TODO(b/382130680): Implement back gesture handling on connected displays
         int x = (int) ev.getX();
         int y = (int) ev.getY();
-        final boolean isInsidePip = mIsInPip && mPipExcludedBounds.contains(x, y);
+        final boolean isInsidePip = mIsInPip && ev.getDisplayId() == mMainDisplayId
+                && mPipExcludedBounds.contains(x, y);
         final boolean isInDesktopExcludeRegion = desktopExcludeRegionContains(x, y)
                 && isEdgeResizePermitted(ev);
-        if (isInsidePip || isInDesktopExcludeRegion || ev.getDisplayId() != mMainDisplayId) {
+        if (isInsidePip || isInDesktopExcludeRegion || (ev.getDisplayId() != mMainDisplayId
+                && !isBuiltInDisplay(ev.getDisplayId()))) {
             return false;
         }
 
@@ -1159,7 +1167,7 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
             return withinRange;
         }
 
-        if (mExcludeRegion.contains(x, y)) {
+        if (mDisplayBackGestureHandlers.get(ev.getDisplayId()).getExcludeRegion().contains(x, y)) {
             if (withinRange) {
                 // We don't have the end point for logging purposes.
                 mEndPoint.x = -1;
@@ -1232,6 +1240,7 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
             // Verify if this is in within the touch region and we aren't in immersive mode, and
             // either the bouncer is showing or the notification panel is hidden
             displayBackGestureHandler.setBatchingEnabled(false);
+            mDisplaySize.set(displayBackGestureHandler.getDisplaySize());
             if (mIsTrackpadThreeFingerSwipe) {
                 // Since trackpad gestures don't have zones, this will be determined later by the
                 // direction of the gesture. {@code mIsOnLeftEdge} is set to false to begin with.
