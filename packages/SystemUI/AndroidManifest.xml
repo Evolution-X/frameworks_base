@@ -101,7 +101,8 @@
     <!-- Ambient indication (Now Playing) -->
     <permission
         android:name="com.google.android.ambientindication.permission.AMBIENT_INDICATION"
-        android:protectionLevel="signature|privileged" />
+        android:protectionLevel="signature|privileged"
+        android:permissionFlags="allowedInPrivateComputeCore" />
     <uses-permission android:name="com.google.android.ambientindication.permission.AMBIENT_INDICATION" />
 
     <!-- ActivityManager -->
