@@ -94,13 +94,17 @@ public final class AxDialogBlurController {
                 || !isSupported(window.getContext())) {
             return null;
         }
-        return new AxDialogBlurController(window.getContext(), decor, window, null,
-                window.getWindowManager());
+        final WindowManager wm = window.getWindowManager();
+        if (wm == null) {
+            return null;
+        }
+        return new AxDialogBlurController(window.getContext(), decor, window, null, wm);
     }
 
     public static AxDialogBlurController createToast(Context context, View view,
             WindowManager windowManager, WindowManager.LayoutParams params, String packageName) {
-        if (params.type != WindowManager.LayoutParams.TYPE_TOAST
+        if (windowManager == null
+                || params.type != WindowManager.LayoutParams.TYPE_TOAST
                 || ArrayUtils.contains(BLUR_EXCLUDED_PACKAGES, packageName)
                 || !isSupported(context)) {
             return null;
@@ -130,6 +134,7 @@ public final class AxDialogBlurController {
     }
 
     public void prepare() {
+        if (mWindowManager == null) return;
         mCrossWindowBlurEnabled = mWindowManager.isCrossWindowBlurEnabled();
         readSettings();
         updateBackgrounds();
@@ -145,7 +150,7 @@ public final class AxDialogBlurController {
 
     public void start() {
         final Handler handler = mRootView.getHandler();
-        if (mObservers != null || handler == null) return;
+        if (mObservers != null || handler == null || mWindowManager == null) return;
 
         final BlurObservers observers = new BlurObservers(handler);
         mObservers = observers;
