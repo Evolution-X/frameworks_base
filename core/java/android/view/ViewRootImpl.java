@@ -1725,6 +1725,9 @@ public final class ViewRootImpl implements ViewParent,
         setView(view, attrs, panelParentView, UserHandle.myUserId());
     }
 
+    /** Draws the bottom bar of an app as Liquid Glass, null when that is off. */
+    private com.android.internal.util.evolution.glass.LiquidTabBars mLiquidTabBars;
+
     /**
      * We have one child
      */
@@ -1734,6 +1737,11 @@ public final class ViewRootImpl implements ViewParent,
         synchronized (this) {
             if (mView == null) {
                 mView = view;
+                if (attrs.type >= WindowManager.LayoutParams.FIRST_APPLICATION_WINDOW
+                        && attrs.type <= WindowManager.LayoutParams.LAST_APPLICATION_WINDOW) {
+                    mLiquidTabBars =
+                            com.android.internal.util.evolution.glass.LiquidTabBars.create(mContext);
+                }
 
                 mViewLayoutDirectionInitial = mView.getRawLayoutDirection();
                 mFallbackEventHandler.setView(view);
@@ -5003,6 +5011,9 @@ public final class ViewRootImpl implements ViewParent,
                 || mAttachInfo.mRecomputeGlobalAttributes;
         if (didLayout) {
             performLayout(lp, mWidth, mHeight);
+            if (mLiquidTabBars != null) {
+                mLiquidTabBars.onLayout(host);
+            }
 
             // By this point all views have been sized and positioned
             // We can compute the transparent area
@@ -9246,7 +9257,10 @@ public final class ViewRootImpl implements ViewParent,
             mAttachInfo.mHandlingPointerEvent = true;
             // If the event was fully handled by the handwriting initiator, then don't dispatch it
             // to the view tree.
-            handled = handled || mView.dispatchPointerEvent(event);
+            final boolean glassOwned = mLiquidTabBars != null
+                    && event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)
+                    && mLiquidTabBars.onTouch(event);
+            handled = handled || glassOwned || mView.dispatchPointerEvent(event);
             maybeUpdatePointerIcon(event);
             maybeUpdateTooltip(event);
             mAttachInfo.mHandlingPointerEvent = false;
