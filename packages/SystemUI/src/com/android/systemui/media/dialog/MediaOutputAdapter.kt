@@ -17,6 +17,7 @@ package com.android.systemui.media.dialog
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.AnimatedVectorDrawable
 import android.graphics.drawable.Drawable
@@ -47,12 +48,18 @@ import com.android.systemui.media.dialog.MediaItem.GroupDividerMediaItem
 import com.android.systemui.media.dialog.MediaOutputAdapterBase.ConnectionState.CONNECTED
 import com.android.systemui.media.dialog.MediaOutputAdapterBase.ConnectionState.CONNECTING
 import com.android.systemui.media.dialog.MediaOutputAdapterBase.ConnectionState.DISCONNECTED
+import com.android.systemui.qs.shared.style.LiquidGlass
 import com.android.systemui.res.R
 import com.google.android.material.slider.Slider
 
 /** A RecyclerView adapter for the legacy UI media output dialog device list. */
 class MediaOutputAdapter(controller: MediaSwitchingController) :
     MediaOutputAdapterBase(controller) {
+    /** Rows show the Liquid Glass dialog through. */
+    private fun itemSurface(context: Context): Int =
+        if (LiquidGlass.isEnabled(context)) Color.TRANSPARENT
+        else mController.getColorScheme().getSurfaceContainer()
+
 
     private val mHandler = Handler(Looper.getMainLooper())
 
@@ -278,7 +285,7 @@ class MediaOutputAdapter(controller: MediaSwitchingController) :
         }
 
         private fun updateItemBackground() {
-            mItemLayout.setBackgroundColor(mController.getColorScheme().getSurfaceContainer())
+            mItemLayout.setBackgroundColor(itemSurface(mItemLayout.context))
         }
 
         private fun updateContentPadding(verticalPadding: Float) {
@@ -657,7 +664,7 @@ class MediaOutputAdapter(controller: MediaSwitchingController) :
             } else {
                 mTopSeparator.visibility = GONE
             }
-            mItemLayout.setBackgroundColor(mController.getColorScheme().getSurfaceContainer())
+            mItemLayout.setBackgroundColor(itemSurface(mItemLayout.context))
             updateExpandButton(isExpandableDivider)
         }
 

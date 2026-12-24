@@ -334,7 +334,8 @@ private fun SystemUIDialogFactory.create(
     // Set the content. Note that the background of the dialog is drawn on the DecorView of the
     // dialog directly, which makes it automatically work nicely with DialogTransitionAnimator.
     dialog.setContentView(
-        ComposeView(context).apply {
+        // Built from the dialog context, which carries the Liquid Glass dark theme.
+        ComposeView(dialog.context).apply {
             setContent {
                 PlatformTheme {
                     val defaultContentColor = MaterialTheme.colorScheme.onSurfaceVariant

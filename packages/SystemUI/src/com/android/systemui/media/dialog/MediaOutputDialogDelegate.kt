@@ -20,6 +20,7 @@ import android.app.WallpaperColors
 import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.drawable.Icon
 import android.os.Bundle
 import android.os.Handler
@@ -41,6 +42,7 @@ import com.android.internal.logging.InstanceId
 import com.android.internal.logging.UiEvent
 import com.android.internal.logging.UiEventLogger
 import com.android.systemui.broadcast.BroadcastSender
+import com.android.systemui.qs.shared.style.LiquidGlass
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.phone.SystemUIDialog
 import com.google.android.material.button.MaterialButton
@@ -154,6 +156,11 @@ constructor(
         mWarningSection = mDialogView.requireViewById(R.id.warning_section)
         mWarningTextView = mDialogView.requireViewById(R.id.warning_text)
         mWarningFixButton = mDialogView.requireViewById(R.id.warning_fix_button)
+        if (LiquidGlass.isEnabled(mContext)) {
+            // The dialog sits on dark glass: dark system colors, and no opaque footer over it.
+            mMediaSwitchingController.useSystemColorScheme(mContext)
+            mDialogFooter.background = null
+        }
 
         updateAppResourceIcon()
         mMediaMetadataSectionLayout.visibility =
@@ -366,6 +373,11 @@ constructor(
     }
 
     private fun updateDialogBackgroundColor() {
+        if (LiquidGlass.isEnabled(mContext)) {
+            // A tint would paint over the glass layers; the list shows the glass through.
+            mDeviceListLayout.setBackgroundColor(Color.TRANSPARENT)
+            return
+        }
         val backgroundColor = mMediaSwitchingController.getColorScheme().getSurfaceContainer()
         mDialogView.background?.setTint(backgroundColor)
         mDeviceListLayout.setBackgroundColor(backgroundColor)

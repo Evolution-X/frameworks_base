@@ -549,6 +549,11 @@ constructor(
 
     fun getColorScheme(): MediaOutputColorScheme = mMediaOutputColorScheme
 
+    /** Takes the system colors from [context], such as a dialog's Liquid Glass dark theme. */
+    fun useSystemColorScheme(context: Context) {
+        mMediaOutputColorScheme = fromSystemColors(context)
+    }
+
     fun refreshDataSetIfNeeded() {
         if (mNeedRefresh) {
             buildMediaItems(mCachedMediaDevices)
