@@ -118,6 +118,6 @@ constructor(
     }
 
     private companion object {
-        const val MAX_SIZE = 4096
+        const val MAX_SIZE = 256
     }
 }
