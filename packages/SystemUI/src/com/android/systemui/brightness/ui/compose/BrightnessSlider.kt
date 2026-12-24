@@ -51,7 +51,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalRippleThemeConfiguration
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RippleDefaults.InsetFocusRingRippleThemeConfiguration
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderColors
@@ -106,7 +105,6 @@ import com.android.compose.lifecycle.DisposableEffectWithLifecycle
 import com.android.compose.modifiers.padding
 import com.android.compose.modifiers.sliderPercentage
 import com.android.compose.modifiers.thenIf
-import com.android.compose.theme.LocalAndroidColorScheme
 import com.android.compose.ui.graphics.drawInOverlay
 import com.android.server.display.feature.flags.Flags
 import com.android.systemui.biometrics.Utils.toBitmap
@@ -125,6 +123,10 @@ import com.android.systemui.haptics.slider.SeekableSliderTrackerConfig
 import com.android.systemui.haptics.slider.SliderHapticFeedbackConfig
 import com.android.systemui.haptics.slider.compose.ui.SliderHapticsViewModel
 import com.android.systemui.lifecycle.rememberViewModel
+import com.android.systemui.qs.shared.style.LiquidGlassBrightness
+import com.android.systemui.qs.shared.style.shadeButtonColor
+import com.android.systemui.qs.shared.style.shadeButtonIconColor
+import com.android.systemui.qs.shared.style.shadeSliderColors
 import com.android.systemui.res.R
 import com.android.systemui.util.policy.PolicyRestriction
 import lineageos.providers.LineageSettings
@@ -180,7 +182,7 @@ fun BrightnessSlider(
         } else {
             null
         }
-    val colors = SystemUISliderColors.Defaults
+    val colors = shadeSliderColors(LiquidGlassBrightness)
 
     // The value state is recreated every time gammaValue changes, so we recreate this derivedState
     // We have to use value as that's the value that changes when the user is dragging (gammaValue
@@ -757,20 +759,8 @@ private fun drawAutoBrightnessButton(
 ) {
     val view = LocalView.current
     val coroutineScope = rememberCoroutineScope()
-    val backgroundColor by animateColorAsState(
-        targetValue = if (autoMode) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            LocalAndroidColorScheme.current.surfaceEffect1
-        }
-    )
-    val iconTint by animateColorAsState(
-        targetValue = if (autoMode) {
-            MaterialTheme.colorScheme.onPrimary
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        }
-    )
+    val backgroundColor by animateColorAsState(targetValue = shadeButtonColor(autoMode))
+    val iconTint by animateColorAsState(targetValue = shadeButtonIconColor(autoMode))
     val painterRes = if (autoMode) {
         R.drawable.ic_qs_brightness_auto_on
     } else {

@@ -211,6 +211,9 @@ import com.android.systemui.media.remedia.ui.viewmodel.MediaSecondaryActionViewM
 import com.android.systemui.media.remedia.ui.viewmodel.MediaSettingsButtonViewModel
 import com.android.systemui.media.remedia.ui.viewmodel.MediaViewModel
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.verticalSquish
+import com.android.systemui.qs.shared.style.LiquidGlassSurface
+import com.android.systemui.qs.shared.style.glassRim
+import com.android.systemui.qs.shared.style.shadeGlassOn
 import com.android.systemui.res.R
 import com.android.systemui.surfaceeffects.core.ripple.RippleAnimationConfig
 import com.android.systemui.surfaceeffects.core.ripple.RippleShader
@@ -733,11 +736,7 @@ private fun Card(
                                     .semantics { contentDescription = viewModel.contentDescription }
                             if (carouselStyle == MediaPresentationStyle.Compact) {
                                 thumbnailModifier =
-                                    thumbnailModifier.then(
-                                        Modifier.background(
-                                            MaterialTheme.colorScheme.surfaceContainer
-                                        )
-                                    )
+                                    thumbnailModifier.then(compactCardBackground(cornerShape))
                             }
                             Spacer(modifier = thumbnailModifier.fillMaxWidth())
                         }
@@ -1181,7 +1180,7 @@ private fun ContentScope.CompactCardForeground(
                     onClick = { viewModel.onClick(expandable) },
                 )
                 .semantics { contentDescription = viewModel.contentDescription }
-                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .then(compactCardBackground(cornerShape))
                 .padding(16.dp),
     ) {
         AppIcon(viewModel, MaterialTheme.colorScheme.onSurface)
@@ -1214,13 +1213,31 @@ private fun ContentScope.CompactCardForeground(
         AnimatedVisibility(visible = viewModel.playPauseAction != null) {
             PlayPauseAction(
                 viewModel = viewModel.playPauseAction,
-                buttonColor = MaterialTheme.colorScheme.primaryContainer,
-                iconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                buttonColor =
+                    if (shadeGlassOn) Color.White else MaterialTheme.colorScheme.primaryContainer,
+                iconColor =
+                    if (shadeGlassOn) LiquidGlassGlyph
+                    else MaterialTheme.colorScheme.onPrimaryContainer,
                 buttonCornerRadius = { isPlaying -> if (isPlaying) 16.dp else 24.dp },
             )
         }
     }
 }
+
+/**
+ * Background of the compact card. On Liquid Glass it blurs what is behind the shade, like the tiles,
+ * under a light glass tint; otherwise it is the stock surface color.
+ */
+@Composable
+private fun compactCardBackground(shape: RoundedCornerShape): Modifier =
+    if (shadeGlassOn) {
+        Modifier.glassRim(shape, clipSideways = true).background(LiquidGlassSurface, shape)
+    } else {
+        Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
+    }
+
+/** Dark glyph Liquid Glass puts on its white controls. */
+private val LiquidGlassGlyph = Color(0xFF1C1C1E)
 
 /** Renders the background of a card, loading the artwork and showing an overlay on top of it. */
 @Composable

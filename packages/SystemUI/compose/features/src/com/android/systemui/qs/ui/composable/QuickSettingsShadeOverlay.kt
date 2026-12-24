@@ -18,7 +18,9 @@ package com.android.systemui.qs.ui.composable
 
 import android.view.View
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.SeekableTransitionState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
@@ -89,7 +91,6 @@ import com.android.compose.gesture.gesturesDisabled
 import com.android.compose.lifecycle.DisposableEffectWithLifecycle
 import com.android.compose.lifecycle.LaunchedEffectWithLifecycle
 import com.android.compose.modifiers.thenIf
-import com.android.compose.theme.LocalAndroidColorScheme
 import com.android.internal.jank.Cuj
 import com.android.internal.jank.InteractionJankMonitor
 import com.android.systemui.Flags
@@ -117,6 +118,11 @@ import com.android.systemui.qs.panels.ui.compose.TileGrid
 import com.android.systemui.qs.panels.ui.compose.toolbar.Toolbar
 import com.android.systemui.qs.panels.ui.viewmodel.QsShadeComponentsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toolbar.ToolbarViewModel
+import com.android.systemui.qs.shared.style.GlassFade
+import com.android.systemui.qs.shared.style.LiquidGlassVolume
+import com.android.systemui.qs.shared.style.shadeButtonColor
+import com.android.systemui.qs.shared.style.shadeButtonIconColor
+import com.android.systemui.qs.shared.style.shadeSliderColors
 import com.android.systemui.qs.tiles.dialog.AudioDetailsViewModel
 import com.android.systemui.qs.ui.composable.QuickSettingsShade.systemGestureExclusionInShade
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
@@ -237,6 +243,7 @@ constructor(
                 enableTransparency = contentViewModel.isTransparencyEnabled,
                 addShadow = contentViewModel.addShadow,
                 onScrimClicked = contentViewModel::onScrimClicked,
+                glassAlpha = { contentAlphaFromBrightnessMirror },
                 onBackgroundPlaced = { bounds, topRadius, bottomRadius ->
                     contentViewModel.onShadeOverlayBoundsChanged(bounds)
                     contentViewModel.onPanelShapeInWindowChanged(
@@ -419,16 +426,25 @@ private fun ContentScope.QuickSettingsContainer(
             }
 
             ShadeBodyState.Default -> {
-                QuickSettingsLayout(
-                    qsContainerViewModel = containerViewModel,
-                    contentViewModel = contentViewModel,
-                    toolbarViewModelFactory = contentViewModel.toolbarViewModelFactory,
-                    buildNumberViewModelFactory = contentViewModel.buildNumberViewModelFactory,
-                    isTransparencyEnabled = contentViewModel.isTransparencyEnabled,
-                    volumeSliderViewModel = contentViewModel.volumeSliderViewModel,
-                    audioDetailsViewModelFactory = contentViewModel.audioDetailsViewModelFactory,
-                    modifier = Modifier.sysuiResTag("quick_settings_panel"),
-                )
+                val fade by
+                    transition.animateFloat(
+                        transitionSpec = { tween(fadeOutDuration) },
+                        label = "QuickSettingsGlassFade",
+                    ) {
+                        if (it == EnterExitState.Visible) 1f else 0f
+                    }
+                GlassFade({ fade }) {
+                    QuickSettingsLayout(
+                        qsContainerViewModel = containerViewModel,
+                        contentViewModel = contentViewModel,
+                        toolbarViewModelFactory = contentViewModel.toolbarViewModelFactory,
+                        buildNumberViewModelFactory = contentViewModel.buildNumberViewModelFactory,
+                        isTransparencyEnabled = contentViewModel.isTransparencyEnabled,
+                        volumeSliderViewModel = contentViewModel.volumeSliderViewModel,
+                        audioDetailsViewModelFactory = contentViewModel.audioDetailsViewModelFactory,
+                        modifier = Modifier.sysuiResTag("quick_settings_panel"),
+                    )
+                }
             }
         }
     }
@@ -574,6 +590,7 @@ private fun ContentScope.QuickSettingsLayout(
                                     volumeSliderViewModel.toggleMuted(volumeSliderState)
                                 },
                                 sliderColors = PlatformSliderDefaults.defaultPlatformSliderColors(),
+                                materialSliderColors = shadeSliderColors(LiquidGlassVolume),
                                 hapticsViewModelFactory =
                                     volumeSliderViewModel.getSliderHapticsViewModelFactory(),
                                 dimensions = QuickSettingsShade.Dimensions.VolumeSliderDimensions,
@@ -587,9 +604,8 @@ private fun ContentScope.QuickSettingsLayout(
                                     ),
                                 colors =
                                     IconButtonDefaults.iconButtonColors(
-                                        containerColor =
-                                            LocalAndroidColorScheme.current.surfaceEffect1,
-                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                        containerColor = shadeButtonColor(active = false),
+                                        contentColor = shadeButtonIconColor(active = false),
                                     ),
                                 onClick = {
                                     qsContainerViewModel.detailsViewModel
@@ -818,10 +834,10 @@ private fun NightLightButton(
             modifier.size(QuickSettingsShade.Dimensions.brightnessSliderDimensions.trackHeight),
         colors =
             IconButtonDefaults.iconToggleButtonColors(
-                containerColor = LocalAndroidColorScheme.current.surfaceEffect1,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                checkedContainerColor = MaterialTheme.colorScheme.primary,
-                checkedContentColor = MaterialTheme.colorScheme.onPrimary,
+                containerColor = shadeButtonColor(active = false),
+                contentColor = shadeButtonIconColor(active = false),
+                checkedContainerColor = shadeButtonColor(active = true),
+                checkedContentColor = shadeButtonIconColor(active = true),
             ),
     ) {
         Icon(

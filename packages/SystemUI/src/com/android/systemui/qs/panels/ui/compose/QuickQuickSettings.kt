@@ -33,6 +33,7 @@ import com.android.systemui.qs.composefragment.ui.GridAnchor
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.Tile
 import com.android.systemui.qs.panels.ui.viewmodel.BounceableTileViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.QuickQuickSettingsViewModel
+import com.android.systemui.qs.shared.style.GlassFade
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements.toElementKey
 import com.android.systemui.res.R
 
@@ -64,27 +65,31 @@ fun ContentScope.QuickQuickSettings(
             keys = { sizedTiles[it].tile.spec },
         ) { spanIndex, column, isFirstInColumn, isLastInColumn ->
             val it = sizedTiles[spanIndex]
-            Element(it.tile.spec.toElementKey(enableRevealEffect), Modifier) {
-                Tile(
-                    tile = it.tile,
-                    iconOnly = it.isIcon,
-                    squishiness = { squishiness },
-                    coroutineScope = scope,
-                    bounceableInfo =
-                        bounceables.bounceableInfo(
-                            it,
-                            index = spanIndex,
-                            column = column,
-                            columns = columns,
-                            isFirstInRow = isFirstInColumn,
-                            isLastInRow = isLastInColumn,
-                        ),
-                    tileHapticsViewModelFactory = viewModel.tileHapticsViewModelFactory,
-                    // There should be no QuickQuickSettings when the details view is enabled.
-                    detailsViewModel = null,
-                    isVisible = listening,
-                    enableRevealEffect = enableRevealEffect,
-                )
+            // The glass is a blur region of the window, which ignores the fade of the element.
+            val key = it.tile.spec.toElementKey(enableRevealEffect)
+            Element(key, Modifier) {
+                GlassFade({ key.currentAlpha() ?: 1f }) {
+                    Tile(
+                        tile = it.tile,
+                        iconOnly = it.isIcon,
+                        squishiness = { squishiness },
+                        coroutineScope = scope,
+                        bounceableInfo =
+                            bounceables.bounceableInfo(
+                                it,
+                                index = spanIndex,
+                                column = column,
+                                columns = columns,
+                                isFirstInRow = isFirstInColumn,
+                                isLastInRow = isLastInColumn,
+                            ),
+                        tileHapticsViewModelFactory = viewModel.tileHapticsViewModelFactory,
+                        // There should be no QuickQuickSettings when the details view is enabled.
+                        detailsViewModel = null,
+                        isVisible = listening,
+                        enableRevealEffect = enableRevealEffect,
+                    )
+                }
             }
         }
     }

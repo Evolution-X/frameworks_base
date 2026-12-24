@@ -113,6 +113,11 @@ import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toIconProvider
 import com.android.systemui.qs.panels.ui.viewmodel.toUiState
 import com.android.systemui.qs.pipeline.shared.TileSpec
+import com.android.systemui.qs.shared.style.LiquidGlassControl
+import com.android.systemui.qs.shared.style.LiquidGlassSurface
+import com.android.systemui.qs.shared.style.glassPress
+import com.android.systemui.qs.shared.style.glassRim
+import com.android.systemui.qs.shared.style.shadeGlassOn
 import com.android.systemui.qs.tileimpl.QSTileImpl
 import com.android.systemui.qs.tunable.qsTileRevealTunableAsState
 import com.android.systemui.res.R
@@ -178,7 +183,11 @@ fun ContentScope.Tile(
                 tile.state.collect { value = it.toIconProvider() }
             }
 
-        val colors = TileDefaults.getColorForState(uiState, iconOnly)
+        val onGlass = shadeGlassOn
+        val colors =
+            TileDefaults.getColorForState(uiState, iconOnly).let {
+                if (onGlass) it.onGlass(uiState.visualState) else it
+            }
         val hapticsViewModel: TileHapticsViewModel? =
             if (rememberTileHaptic()) {
                 rememberViewModel(traceName = "TileHapticsViewModel") {
@@ -265,6 +274,9 @@ fun ContentScope.Tile(
                             orientation = Orientation.Horizontal,
                             bounceEnd = currentBounceableInfo.bounceEnd,
                             interactionSource = interactionSource.takeIf { bounceContainer },
+                        )
+                        .then(
+                            if (onGlass) Modifier.glassPress().glassRim(tileShape) else Modifier
                         ),
             ) { expandable ->
                 // Use main click on long press for small, available dual target tiles.
@@ -606,6 +618,35 @@ data class TileColors(
 object TileMotionTestKeys {
     val Squishness = MotionTestValueKey<Float>("tile_squishiness")
 }
+
+/**
+ * The tile on Liquid Glass: a filled tile keeps its color, the others are a light glass. A tile that
+ * cannot be used only dims its content, as its stock colors disappear over the blurred shade.
+ */
+@Composable
+@ReadOnlyComposable
+private fun TileColors.onGlass(state: Int): TileColors {
+    if (state != STATE_ACTIVE && state != STATE_INACTIVE) {
+        val content = MaterialTheme.colorScheme.onSurface.copy(alpha = UnavailableGlassContentAlpha)
+        return TileColors(
+            background = LiquidGlassSurface,
+            iconBackground = Color.Transparent,
+            label = content,
+            secondaryLabel = content,
+            icon = content,
+        )
+    }
+    val filled = MaterialTheme.colorScheme.primary
+    return copy(
+        background = if (background == filled) background else LiquidGlassSurface,
+        iconBackground =
+            if (iconBackground == filled || iconBackground == Color.Transparent) iconBackground
+            else LiquidGlassControl,
+    )
+}
+
+/** How much of its content a tile that cannot be used keeps on Liquid Glass. */
+private const val UnavailableGlassContentAlpha = 0.55f
 
 private object TileDefaults {
     /** An active tile uses the active color as background */

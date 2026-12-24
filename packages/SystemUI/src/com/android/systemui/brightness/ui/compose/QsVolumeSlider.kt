@@ -41,7 +41,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -64,12 +63,15 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.compose.modifiers.sliderPercentage
-import com.android.compose.theme.LocalAndroidColorScheme
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.haptics.slider.SeekableSliderTrackerConfig
 import com.android.systemui.haptics.slider.SliderHapticFeedbackConfig
 import com.android.systemui.haptics.slider.compose.ui.SliderHapticsViewModel
 import com.android.systemui.lifecycle.rememberViewModel
+import com.android.systemui.qs.shared.style.LiquidGlassVolume
+import com.android.systemui.qs.shared.style.shadeButtonColor
+import com.android.systemui.qs.shared.style.shadeButtonIconColor
+import com.android.systemui.qs.shared.style.shadeSliderColors
 import com.android.systemui.res.R
 import kotlin.math.roundToInt
 
@@ -225,6 +227,7 @@ internal fun QsVolumeSlider(
                     },
             interactionSource = interactionSource,
             dimensions = dimensions,
+            colors = shadeSliderColors(LiquidGlassVolume),
             trackCornerSize = trackCornerSize,
         )
 
@@ -263,15 +266,8 @@ private fun RingerButton(hapticsEnabled: Boolean, buttonSize: Dp) {
     }
 
     val isOn = ringerMode != AudioManager.RINGER_MODE_SILENT
-    val backgroundColor by
-        animateColorAsState(
-            if (isOn) MaterialTheme.colorScheme.primary
-            else LocalAndroidColorScheme.current.surfaceEffect1
-        )
-    val iconTint by
-        animateColorAsState(
-            if (isOn) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-        )
+    val backgroundColor by animateColorAsState(shadeButtonColor(isOn))
+    val iconTint by animateColorAsState(shadeButtonIconColor(isOn))
     val animatedCornerRadius by animateDpAsState(if (isOn) 12.dp else buttonSize / 2)
     val shape =
         when (rememberSliderShapeMode()) {
