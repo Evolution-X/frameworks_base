@@ -31,10 +31,13 @@ import androidx.compose.ui.window.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.theme.PlatformTheme
 import com.android.systemui.axion.volume.ui.composable.*
+import com.android.systemui.axion.volume.ui.composable.moto.MotoPanelWidth
+import com.android.systemui.axion.volume.ui.composable.moto.MotoVolumeDialogContent
 import com.android.systemui.axion.volume.ui.viewmodel.*
 import com.android.systemui.dagger.qualifiers.*
 import com.android.systemui.res.R
 import com.android.systemui.volume.Events
+import com.android.systemui.volume.VolumePanelStyle
 import javax.inject.Inject
 
 class AxionVolumeDialog @Inject constructor(
@@ -45,6 +48,8 @@ class AxionVolumeDialog @Inject constructor(
     private var wakeLock: PowerManager.WakeLock? = null
     var isExpanded: Boolean = false
     var isLeftSide: Boolean = false
+    private val isMoto = VolumePanelStyle.current(context) == VolumePanelStyle.MOTOROLA
+    private var motoExpanded = false
 
     init {
         with(window!!) {
@@ -74,8 +79,17 @@ class AxionVolumeDialog @Inject constructor(
     }
 
     fun updateWindowGravity(isLeftSide: Boolean) {
-        val side = if (isLeftSide) Gravity.START else Gravity.END
-        window?.setGravity(side or Gravity.CENTER_VERTICAL)
+        val gravity = if (isMoto && motoExpanded) {
+            Gravity.CENTER
+        } else {
+            (if (isLeftSide) Gravity.START else Gravity.END) or Gravity.CENTER_VERTICAL
+        }
+        window?.setGravity(gravity)
+    }
+
+    private fun onMotoExpandedLayoutChanged(expanded: Boolean) {
+        motoExpanded = expanded
+        updateWindowGravity(isLeftSide)
     }
 
     private fun setupContent() {
@@ -126,7 +140,11 @@ class AxionVolumeDialog @Inject constructor(
                             modifier = Modifier.wrapContentSize().padding(12.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            AxionVolumeDialogContent(viewModel)
+                            if (isMoto) {
+                                MotoVolumeDialogContent(viewModel, ::onMotoExpandedLayoutChanged)
+                            } else {
+                                AxionVolumeDialogContent(viewModel)
+                            }
                         }
                     }
                 }
@@ -151,7 +169,11 @@ class AxionVolumeDialog @Inject constructor(
         private fun isTouchOutsidePanelBounds(x: Float, y: Float): Boolean {
             if (isExpanded) return false
             val density = resources.displayMetrics.density
-            val widthPx = 66 * density
+            val widthPx = if (isMoto) {
+                (MotoPanelWidth.value + 12) * density
+            } else {
+                66 * density
+            }
             val w = width.toFloat()
             val ls = isLeftSide
             return if (ls) x > widthPx else x < (w - widthPx)
