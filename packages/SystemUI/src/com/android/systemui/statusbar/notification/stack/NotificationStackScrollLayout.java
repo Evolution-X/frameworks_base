@@ -106,6 +106,8 @@ import com.android.systemui.dump.util.DumpUtilsKt;
 import com.android.systemui.headline.shared.StatusBarHeadline;
 import com.android.systemui.notifications.intelligence.rules.shared.NmContextualDisplayLaunch;
 import com.android.systemui.notifications.ui.YSpace;
+import com.android.systemui.qs.shared.style.LiquidGlass;
+import com.android.systemui.qs.shared.style.NotificationGlass;
 import com.android.systemui.res.R;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
 import com.android.systemui.shade.QSHeaderBoundsProvider;
@@ -294,6 +296,8 @@ public class NotificationStackScrollLayout
     private final ArrayList<AnimationEvent> mAnimationEvents = new ArrayList<>();
     private final ArrayList<View> mSwipedOutViews = new ArrayList<>();
     private NotificationStackSizeCalculator mNotificationStackSizeCalculator;
+    private final NotificationGlass.Listener mGlassLookListener =
+            textChanged -> onGlassLookChanged();
     private final StackStateAnimator mStateAnimator;
     private boolean mAnimationsEnabled;
     private boolean mChangePositionInProgress;
@@ -1022,8 +1026,10 @@ public class NotificationStackScrollLayout
         mStackScrollAlgorithm.initView(context);
         mStateAnimator.initView(context);
         mAmbientState.reload(context);
-        mPaddingBetweenElements = Math.max(1,
-                res.getDimensionPixelSize(R.dimen.notification_divider_height));
+        LiquidGlass.isEnabled(context);
+        mPaddingBetweenElements = Math.max(1, LiquidGlass.notificationGap(res,
+                res.getDimensionPixelSize(R.dimen.notification_divider_height)));
+        mNotificationStackSizeCalculator.updateResources();
         mMinimumSpacingBetweenChildren = Math.max(1,
                 res.getDimensionPixelSize(R.dimen.notification_minimum_spacing_between_children));
         mMinTopOverScrollToEscape = res.getDimensionPixelSize(
@@ -5641,9 +5647,11 @@ public class NotificationStackScrollLayout
      * Update colors of section headers, shade footer, and empty shade views.
      */
     void updateDecorViews() {
-        final @ColorInt int onSurface = mContext.getColor(
+        // Section headers and the empty shade lie on the glass of the shade, not on a card.
+        final Context colors = NotificationGlass.textContext(mContext);
+        final @ColorInt int onSurface = colors.getColor(
                 com.android.internal.R.color.materialColorOnSurface);
-        final @ColorInt int onSurfaceVariant = mContext.getColor(
+        final @ColorInt int onSurfaceVariant = colors.getColor(
                 com.android.internal.R.color.materialColorOnSurfaceVariant);
 
         ColorUpdateLogger colorUpdateLogger = ColorUpdateLogger.getInstance();
@@ -7277,7 +7285,25 @@ public class NotificationStackScrollLayout
     }
 
     @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        NotificationGlass.addListener(mContext, mGlassLookListener);
+    }
+
+    private void onGlassLookChanged() {
+        // Liquid Glass sets the cards further apart.
+        reinitView();
+        for (int i = 0; i < getChildCount(); i++) {
+            if (getChildAt(i) instanceof ActivatableNotificationView row) row.updateGlass();
+        }
+        updateDecorViews();
+        requestChildrenUpdate();
+        requestLayout();
+    }
+
+    @Override
     protected void onDetachedFromWindow() {
+        NotificationGlass.removeListener(mGlassLookListener);
         super.onDetachedFromWindow();
         if (mSectionOverlay != null) {
             mSectionOverlay.hide(/* animated= */ false);

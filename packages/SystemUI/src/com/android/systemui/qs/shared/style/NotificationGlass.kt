@@ -1,0 +1,189 @@
+/*
+ * Copyright (C) 2026 The PenguinOS Project
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+package com.android.systemui.qs.shared.style
+
+import android.content.Context
+import android.content.res.Configuration
+import android.database.ContentObserver
+import android.graphics.Color
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.UserHandle
+import android.provider.Settings
+import com.android.internal.graphics.drawable.AxBlurCustomization
+import com.android.systemui.cos.CosFeature
+import java.util.concurrent.CopyOnWriteArraySet
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/** The look of notifications on Liquid Glass: their cards, heads-ups and text. */
+object NotificationGlass {
+    /** Blur behind a heads-up, percent of the default. */
+    private const val BLUR = "liquid_glass_notif_blur"
+    /** Moves the cards towards black (-100) or white (100). */
+    private const val TINT = "liquid_glass_notif_tint"
+    private const val HEADER_SIZE = "liquid_glass_notif_header_size"
+    private const val HEADER_WEIGHT = "liquid_glass_notif_header_weight"
+    private const val TITLE_WEIGHT = "liquid_glass_notif_title_weight"
+
+    /** A light frost under the dark text of the light theme, as the glass itself is dark. */
+    private const val LIGHT_FROST = 0xA6F2F2F2.toInt()
+
+    private const val COS_HEADS_UP_BLUR_DP = 14f
+    private const val APPLY_DELAY_MS = 200L
+    /** The blur tint reaches the glass through its own listener first. */
+    private const val AX_TINT_DELAY_MS = 400L
+
+    fun interface Listener {
+        /** Called on the main thread once the look has changed and rests. */
+        fun onLookChanged(textChanged: Boolean)
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val listeners = CopyOnWriteArraySet<Listener>()
+    private var observing = false
+    private var textChanged = false
+    private val notify = Runnable {
+        val text = textChanged
+        textChanged = false
+        listeners.forEach { it.onLookChanged(text) }
+    }
+
+    /** Whether the shade can blur now, without which its panels are opaque. */
+    private var blurSupported = false
+
+    @JvmStatic
+    fun addListener(context: Context, listener: Listener) {
+        listeners.add(listener)
+        if (observing) return
+        observing = true
+        val axTint =
+            listOf(
+                    AxBlurCustomization.TINT_ENABLED,
+                    AxBlurCustomization.TINT_MODE,
+                    AxBlurCustomization.TINT_COLOR,
+                    AxBlurCustomization.TINT_ALPHA,
+                )
+                .map { Settings.Global.getUriFor(it) }
+        // These only change the background of a card, the rest needs its views again.
+        val cards = listOf(BLUR, TINT).map { Settings.Secure.getUriFor(it) } + axTint
+        val text =
+            listOf(
+                    "liquid_glass",
+                    CosFeature.Shade.key,
+                    CosFeature.ALL,
+                    HEADER_SIZE,
+                    HEADER_WEIGHT,
+                    TITLE_WEIGHT,
+                )
+                .map { Settings.Secure.getUriFor(it) }
+        val observer =
+            object : ContentObserver(handler) {
+                override fun onChange(selfChange: Boolean, uri: Uri?) {
+                    changed(
+                        text = uri !in cards,
+                        delay = if (uri in axTint) AX_TINT_DELAY_MS else APPLY_DELAY_MS,
+                    )
+                }
+            }
+        for (uri in cards + text) {
+            context.contentResolver.registerContentObserver(
+                uri,
+                false,
+                observer,
+                UserHandle.USER_ALL,
+            )
+        }
+    }
+
+    @JvmStatic
+    fun removeListener(listener: Listener) {
+        listeners.remove(listener)
+    }
+
+    @JvmStatic
+    fun setBlurSupported(supported: Boolean) {
+        if (blurSupported == supported) return
+        blurSupported = supported
+        changed(text = false, delay = 0L)
+    }
+
+    private fun changed(text: Boolean, delay: Long) {
+        textChanged = textChanged || text
+        // A slider writes on every step.
+        handler.removeCallbacks(notify)
+        handler.postDelayed(notify, delay)
+    }
+
+    /** Whether the notifications of the shade sit on glass. */
+    @JvmStatic
+    fun isShadeOnGlass(context: Context): Boolean =
+        blurSupported && LiquidGlassShade.ownsShade(context)
+
+    /** The context for text right on the glass, which is white in both themes. */
+    @JvmStatic
+    fun textContext(context: Context): Context =
+        if (isShadeOnGlass(context)) LiquidGlass.whiteShadeContext(context) else context
+
+    /** The fill of a see-through card. */
+    @JvmStatic
+    fun surface(context: Context, headsUp: Boolean): Int {
+        val fill =
+            when {
+                !isNight(context) -> LIGHT_FROST
+                // Darker than in the shade: what is behind may be a white app.
+                headsUp -> LiquidGlass.lockscreenSurface()
+                else -> LiquidGlass.viewSurface()
+            }
+        return tint(fill, get(context, TINT, 0).coerceIn(-100, 100) / 100f)
+    }
+
+    /** The material of the window blur behind a heads-up: the one of ColorOS, or plain glass. */
+    @JvmStatic
+    fun headsUpMaterial(context: Context, dark: Int, light: Int): Int =
+        if (!LiquidGlassShade.isCosStyle(context)) 0 else if (isNight(context)) dark else light
+
+    /** The radius of the window blur behind a heads-up, never 0 as that drops its glass. */
+    @JvmStatic
+    fun headsUpBlurRadius(context: Context, default: Int): Int {
+        val radius =
+            if (LiquidGlassShade.isCosStyle(context)) {
+                COS_HEADS_UP_BLUR_DP * context.resources.displayMetrics.density
+            } else {
+                default.toFloat()
+            }
+        return (radius * get(context, BLUR, 100).coerceIn(0, 200) / 100f)
+            .roundToInt()
+            .coerceAtLeast(1)
+    }
+
+    private fun isNight(context: Context): Boolean =
+        context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+            Configuration.UI_MODE_NIGHT_YES
+
+    private fun get(context: Context, key: String, default: Int): Int =
+        Settings.Secure.getIntForUser(
+            context.contentResolver,
+            key,
+            default,
+            UserHandle.USER_CURRENT,
+        )
+
+    private fun tint(color: Int, amount: Float): Int {
+        if (amount == 0f) return color
+        val target = if (amount > 0f) 255 else 0
+        val t = abs(amount)
+        fun mix(c: Int) = (c + (target - c) * t).roundToInt()
+        val alpha = Color.alpha(color)
+        return Color.argb(
+            (alpha + (255 - alpha) * t * 0.35f).roundToInt(),
+            mix(Color.red(color)),
+            mix(Color.green(color)),
+            mix(Color.blue(color)),
+        )
+    }
+}

@@ -384,6 +384,11 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
         }
     }
 
+    /** Draws the background anew after the look of Liquid Glass has changed. */
+    public void updateGlass() {
+        if (mBackgroundNormal != null) mBackgroundNormal.updateGlass();
+    }
+
     protected void setShouldBlurBehind() {
         mBackgroundNormal.setShouldBlurBehind(shouldBlurBehind());
     }

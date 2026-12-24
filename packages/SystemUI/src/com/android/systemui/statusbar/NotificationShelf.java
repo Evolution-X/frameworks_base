@@ -42,6 +42,8 @@ import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.policy.SystemBarUtils;
 import com.android.systemui.animation.ShadeInterpolation;
 import com.android.systemui.dump.util.DumpUtilsKt;
+import com.android.systemui.qs.shared.style.LiquidGlass;
+import com.android.systemui.qs.shared.style.NotificationGlass;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.notification.shared.DualShadePinnedHunFix;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
@@ -144,10 +146,24 @@ public class NotificationShelf extends ActivatableNotificationView {
         mRoundnessManager = roundnessManager;
     }
 
+    @Override
+    public void setIsBlurSupported(boolean isBlurSupported) {
+        super.setIsBlurSupported(isBlurSupported);
+        NotificationGlass.setBlurSupported(isBlurSupported);
+    }
+
+    @Override
+    public void updateGlass() {
+        super.updateGlass();
+        updateResources();
+    }
+
     private void updateResources() {
         Resources res = getResources();
         mStatusBarHeight = SystemBarUtils.getStatusBarHeight(mContext);
-        mPaddingBetweenElements = res.getDimensionPixelSize(R.dimen.notification_divider_height);
+        LiquidGlass.isEnabled(mContext);
+        mPaddingBetweenElements = LiquidGlass.notificationGap(res,
+                res.getDimensionPixelSize(R.dimen.notification_divider_height));
         mMaxIconsOnLockscreen = res.getInteger(R.integer.max_notif_icons_on_lockscreen);
 
         ViewGroup.LayoutParams layoutParams = getLayoutParams();

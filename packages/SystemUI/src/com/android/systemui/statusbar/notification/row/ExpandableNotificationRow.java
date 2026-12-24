@@ -104,6 +104,7 @@ import com.android.systemui.plugins.PluginListener;
 import com.android.systemui.plugins.statusbar.NotificationMenuRowPlugin;
 import com.android.systemui.plugins.statusbar.NotificationMenuRowPlugin.MenuItem;
 import com.android.systemui.plugins.statusbar.StatusBarStateController;
+import com.android.systemui.qs.shared.style.LiquidGlass;
 import com.android.systemui.res.R;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
 import com.android.systemui.statusbar.NotificationLockscreenUserManager.RedactionType;
@@ -326,6 +327,8 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
     private boolean mJustClicked;
     private boolean mAnimationRunning;
     private boolean mShowNoBackground;
+    /** Whether this is a heads-up on Liquid Glass, over the blurred app. */
+    private boolean mHeadsUpGlass;
     private ExpandableNotificationRow mNotificationParent;
     private OnExpandClickListener mOnExpandClickListener;
     private Path mExpandingClipPath;
@@ -1588,6 +1591,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         if (mIsBlurSupported) {
             updateColors();
         }
+        updateIfNeeded();
         setChronometerRunning(mLastChronometerRunning);
         if (isAboveShelf() != wasAboveShelf) {
             mAboveShelfChangedListener.onAboveShelfStateChanged(!wasAboveShelf);
@@ -1957,6 +1961,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
             NotificationContentView notificationContentView) {
         if (getShowingLayout() == notificationContentView) {
             setTintColor(customBackgroundColor, animate);
+            updateHeadsUpGlass();
         }
     }
 
@@ -2146,6 +2151,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         if (mIsBlurSupported) {
             updateColors();
         }
+        updateIfNeeded();
     }
 
     public void setHeadsUpAnimatingAwayListener(Consumer<Boolean> listener) {
@@ -4703,7 +4709,9 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
             mShowNoBackground = true;
             mChildrenContainer.updateHeaderForExpansion(mShowNoBackground);
         } else if (mIsSummaryWithChildren) {
-            mShowNoBackground = !mShowGroupBackgroundWhenExpanded && isGroupExpanded()
+            // On Liquid Glass an expanded group stays one card.
+            mShowNoBackground = !mShowGroupBackgroundWhenExpanded
+                    && !LiquidGlass.isEnabled(mContext) && isGroupExpanded()
                     && !isGroupExpansionChanging() && !isUserSwipingToExpandRow();
             mChildrenContainer.updateHeaderForExpansion(mShowNoBackground);
             List<ExpandableNotificationRow> children = mChildrenContainer.getAttachedChildren();
@@ -5065,7 +5073,44 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
 
     @Override
     protected boolean shouldBlurBehind() {
+        if (mHeadsUpGlass) return true;
         return super.shouldBlurBehind() && !isInShelf();
+    }
+
+    /**
+     * Whether this is a heads-up that Liquid Glass draws as glass: it lies over an app, and has no
+     * color of its own.
+     */
+    private boolean isHeadsUpOnGlass() {
+        return (isPinned() || mHeadsupDisappearRunning) && mIsBlurSupported && !mOnKeyguard
+                && !isDozing() && mBgTint == NO_COLOR && LiquidGlass.isEnabled(mContext);
+    }
+
+    private void updateHeadsUpGlass() {
+        if (mHeadsUpGlass != isHeadsUpOnGlass()) updateIfNeeded();
+    }
+
+    @Override
+    public void updateIfNeeded() {
+        final boolean changed = mHeadsUpGlass != isHeadsUpOnGlass();
+        mHeadsUpGlass = isHeadsUpOnGlass();
+        super.updateIfNeeded();
+        if (changed && mBackgroundNormal != null) {
+            mBackgroundNormal.setHeadsUpGlass(mHeadsUpGlass);
+            setShouldBlurBehind();
+        }
+    }
+
+    @Override
+    public void updateGlass() {
+        updateIfNeeded();
+        super.updateGlass();
+        updateBackgroundForGroupState();
+        if (mIsSummaryWithChildren) {
+            for (ExpandableNotificationRow child : mChildrenContainer.getAttachedChildren()) {
+                child.updateGlass();
+            }
+        }
     }
 
     @Override
@@ -5515,6 +5560,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
 
     @Override
     protected boolean usesTransparentBackground() {
+        if (mHeadsUpGlass) return true;
         if (mOnKeyguard) return mIsLockscreenBlurSupported;
         // If the parent check determines that the background is opaque, it should be opaque.
         if (!super.usesTransparentBackground()) {

@@ -22,9 +22,11 @@ import static com.android.systemui.util.ColorUtilKt.hexColorString;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.DrawableWrapper;
 import android.graphics.drawable.GradientDrawable;
@@ -41,6 +43,9 @@ import com.android.internal.graphics.drawable.BackgroundBlurDrawable;
 import com.android.internal.util.ContrastColorUtil;
 import com.android.systemui.Dumpable;
 import com.android.systemui.common.shared.colors.SurfaceEffectColors;
+import com.android.systemui.qs.shared.style.LiquidGlass;
+import com.android.systemui.qs.shared.style.LiquidGlassShade;
+import com.android.systemui.qs.shared.style.NotificationGlass;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.notification.shared.AlphaPropagationHelper;
 import com.android.systemui.statusbar.notification.shared.ParentAlphaListener;
@@ -118,6 +123,12 @@ public class NotificationBackgroundView extends View implements Dumpable,
 
     private boolean mIsBlurSupported = false;
 
+    // Liquid Glass
+    private boolean mHeadsUpGlass;
+    private boolean mGlassCard;
+    private int mHeadsUpMaterial = BackgroundBlurDrawable.MATERIAL_NONE;
+    private final RectF mGlassBounds = new RectF();
+
     public NotificationBackgroundView(Context context, AttributeSet attrs) {
         super(context, attrs);
         mDontModifyCorners = getResources().getBoolean(R.bool.config_clipNotificationsToOutline);
@@ -190,13 +201,13 @@ public class NotificationBackgroundView extends View implements Dumpable,
             if (!NotificationAddXOnHoverToDismiss.isEnabled()) {
                 if (mBackground != null) {
                     Rect bounds = calculateBackgroundBoundsInLegacyMode();
-                    if (isLockscreenBlurForNotificationsEnabled() && mBlurDrawable != null
-                            && mShouldBlurBehind) {
+                    if (isBlurBehindEnabled() && mBlurDrawable != null && mShouldBlurBehind) {
                         drawLockscreenBlur(canvas, bounds);
                     }
 
                     mBackground.setBounds(bounds);
                     mBackground.draw(canvas);
+                    drawGlassRim(canvas, bounds);
                 }
                 canvas.restore();
                 return;
@@ -210,17 +221,68 @@ public class NotificationBackgroundView extends View implements Dumpable,
             if (mDrawDismissButtonCutout) {
                 canvas.clipPath(calculateDismissButtonCutoutPath(backgroundBounds));
             }
-            if (isLockscreenBlurForNotificationsEnabled() && mBlurDrawable != null
-                    && mShouldBlurBehind) {
+            if (isBlurBehindEnabled() && mBlurDrawable != null && mShouldBlurBehind) {
                 drawLockscreenBlur(canvas, backgroundBounds);
             }
             if (mBackground != null) {
                 mBackground.setBounds(backgroundBounds);
                 mBackground.draw(canvas);
+                drawGlassRim(canvas, backgroundBounds);
             }
 
             canvas.restore();
         }
+    }
+
+    /** Whether the row may blur what is behind the window: on the lock screen, or a heads-up. */
+    private boolean isBlurBehindEnabled() {
+        return mHeadsUpGlass || isLockscreenBlurForNotificationsEnabled();
+    }
+
+    /**
+     * Whether the card shows the plain see-through color, which turns into glass. A card with a
+     * color of its own keeps that.
+     */
+    private boolean isGlassCard() {
+        return mIsBlurSupported
+                && mTintColor == SurfaceEffectColors.surfaceEffect1(getContext())
+                && (mHeadsUpGlass || LiquidGlassShade.ownsShade(getContext()));
+    }
+
+    private void drawGlassRim(Canvas canvas, Rect bounds) {
+        // The material of the heads-up draws its own edge.
+        if (bounds.isEmpty() || !mGlassCard
+                || mHeadsUpMaterial != BackgroundBlurDrawable.MATERIAL_NONE) {
+            return;
+        }
+        mGlassBounds.set(bounds);
+        LiquidGlass.drawRim(canvas, mGlassBounds, mCornerRadii,
+                getResources().getDisplayMetrics().density);
+    }
+
+    /** Sets whether the card is a heads-up on Liquid Glass, which blurs the app behind it. */
+    public void setHeadsUpGlass(boolean headsUpGlass) {
+        if (mHeadsUpGlass == headsUpGlass) return;
+        mHeadsUpGlass = headsUpGlass;
+        updateGlass();
+    }
+
+    /** Draws the card anew after the look of the glass has changed. */
+    public void updateGlass() {
+        updateBlurDrawableLook();
+        if (mBackground != null) setTint(mTintColor);
+    }
+
+    private void updateBlurDrawableLook() {
+        mHeadsUpMaterial = mHeadsUpGlass
+                ? NotificationGlass.headsUpMaterial(getContext(),
+                        BackgroundBlurDrawable.MATERIAL_HEADS_UP_DARK,
+                        BackgroundBlurDrawable.MATERIAL_HEADS_UP_LIGHT)
+                : BackgroundBlurDrawable.MATERIAL_NONE;
+        if (mBlurDrawable == null) return;
+        mBlurDrawable.setMaterial(mHeadsUpMaterial);
+        mBlurDrawable.setBlurRadius(mHeadsUpGlass
+                ? NotificationGlass.headsUpBlurRadius(getContext(), mBlurRadius) : mBlurRadius);
     }
 
     @Override
@@ -337,7 +399,8 @@ public class NotificationBackgroundView extends View implements Dumpable,
     }
 
     public void setShouldBlurBehind(boolean shouldBlurBehind) {
-        if (!isLockscreenBlurForNotificationsEnabled() || mShouldBlurBehind == shouldBlurBehind) {
+        if (mShouldBlurBehind == shouldBlurBehind
+                || (shouldBlurBehind && !isBlurBehindEnabled())) {
             return;
         }
 
@@ -361,7 +424,9 @@ public class NotificationBackgroundView extends View implements Dumpable,
             bounds.bottom = Math.min(bounds.bottom,
                     getActualHeight() - Math.max(mClipBottomAmount, mBottomOverlap));
         }
-        if (bounds.isEmpty()) {
+        // A heads-up unfolds within its clip bounds.
+        final Rect clip = mHeadsUpGlass ? getClipBounds() : null;
+        if (bounds.isEmpty() || (clip != null && !bounds.intersect(clip))) {
             return;
         }
         mBlurDrawable.setBounds(bounds);
@@ -384,7 +449,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
     private void createBlurDrawableIfNull() {
         if (mShouldBlurBehind && mBlurDrawable == null) {
             mBlurDrawable = getViewRootImpl().createBackgroundBlurDrawable();
-            mBlurDrawable.setBlurRadius(mBlurRadius);
+            updateBlurDrawableLook();
             mBlurDrawable.setXfermode(null);
             updateBackgroundRadii();
             mBlurDrawable.setVisible(false, false);
@@ -474,13 +539,23 @@ public class NotificationBackgroundView extends View implements Dumpable,
 
     public void setTint(int tintColor) {
         Drawable baseLayer = getBaseBackgroundLayer();
+        mTintColor = tintColor;
+        mGlassCard = isGlassCard();
         if (mIsBlurSupported) {
-            ((GradientDrawable) baseLayer.mutate()).setColor(tintColor);
+            final int color;
+            if (!mGlassCard) {
+                color = tintColor;
+            } else if (mHeadsUpMaterial != BackgroundBlurDrawable.MATERIAL_NONE) {
+                // The material frosts the card itself.
+                color = Color.TRANSPARENT;
+            } else {
+                color = NotificationGlass.surface(getContext(), mHeadsUpGlass);
+            }
+            ((GradientDrawable) baseLayer.mutate()).setColor(color);
         } else {
             baseLayer.mutate().setTintMode(PorterDuff.Mode.SRC_ATOP);
             baseLayer.setTint(tintColor);
         }
-        mTintColor = tintColor;
         setStatefulColors();
         invalidate();
     }
