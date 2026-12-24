@@ -41,6 +41,7 @@ import com.android.systemui.res.R
 import com.android.systemui.statusbar.NetworkTraffic
 import com.android.systemui.statusbar.pipeline.mobile.ui.compose.MobileIcons
 import com.android.systemui.statusbar.pipeline.wifi.ui.compose.WifiIcon
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.fadeUnderIsland
 import com.android.systemui.statusbar.shared.ui.compose.StatusBarIcon
 import com.android.systemui.statusbar.systemstatusicons.domain.interactor.SystemStatusIconBlocklistInteractor
 import com.android.systemui.statusbar.systemstatusicons.shared.LocalSharedSystemStatusIconCache
@@ -76,25 +77,28 @@ fun SystemStatusIcons(
             ) {
                 visibleIcons.forEach { iconViewModel ->
                     item(key = iconViewModel.slotName) {
+                        val iconModifier = Modifier.fadeUnderIsland()
                         when (iconViewModel) {
                             is SystemStatusIconViewModel.Default ->
                                 iconViewModel.icon?.let {
                                     StatusBarIcon(
                                         icon = it,
+                                        modifier = iconModifier,
                                         iconHeightDp =
                                             dimensionResource(iconViewModel.iconSpecs.heightRes),
                                     )
                                 }
                             is SystemStatusIconViewModel.External ->
-                                ExternalSystemStatusIcon(iconViewModel)
-                            is SystemStatusIconViewModel.Wifi -> WifiIcon(iconViewModel)
+                                ExternalSystemStatusIcon(iconViewModel, iconModifier)
+                            is SystemStatusIconViewModel.Wifi ->
+                                WifiIcon(iconViewModel, iconModifier)
                             is SystemStatusIconViewModel.NetworkTraffic ->
                                 AndroidView(
                                     factory = {
                                         NetworkTraffic.forCompose(it, iconViewModel.slotName)
                                     },
                                     modifier =
-                                        Modifier.height(
+                                        iconModifier.height(
                                             dimensionResource(
                                                 R.dimen.status_bar_icon_container_height
                                             )
@@ -106,6 +110,7 @@ fun SystemStatusIcons(
                                     state = iconViewModel.mobileIcons,
                                     stackedMobileIconViewModel =
                                         iconViewModel.stackedMobileIconViewModel,
+                                    modifier = iconModifier,
                                     iconHeight =
                                         dimensionResource(iconViewModel.iconSpecs.heightRes),
                                 )

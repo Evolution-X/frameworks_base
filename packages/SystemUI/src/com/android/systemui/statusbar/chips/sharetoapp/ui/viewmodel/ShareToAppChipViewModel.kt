@@ -37,6 +37,8 @@ import com.android.systemui.statusbar.chips.mediaprojection.domain.interactor.Me
 import com.android.systemui.statusbar.chips.mediaprojection.domain.model.MediaProjectionStopDialogModel
 import com.android.systemui.statusbar.chips.mediaprojection.domain.model.ProjectionChipModel
 import com.android.systemui.statusbar.chips.mediaprojection.ui.view.EndMediaProjectionDialogHelper
+import com.android.systemui.statusbar.chips.screenrecord.domain.interactor.ScreenRecordChipInteractor
+import com.android.systemui.statusbar.chips.screenrecord.domain.model.ScreenRecordChipModel
 import com.android.systemui.statusbar.chips.sharetoapp.ui.view.EndGenericShareToAppDialogDelegate
 import com.android.systemui.statusbar.chips.sharetoapp.ui.view.EndShareScreenToAppDialogDelegate
 import com.android.systemui.statusbar.chips.ui.model.Chronometer
@@ -47,6 +49,7 @@ import com.android.systemui.statusbar.chips.ui.viewmodel.ChipTransitionHelper
 import com.android.systemui.statusbar.chips.ui.viewmodel.OngoingActivityChipViewModel
 import com.android.systemui.statusbar.chips.ui.viewmodel.OngoingActivityChipViewModel.Companion.createDialogLaunchOnClickCallback
 import com.android.systemui.statusbar.chips.uievents.StatusBarChipsUiEventLogger
+import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings
 import com.android.systemui.util.kotlin.sample
 import com.android.systemui.util.time.SystemClock
 import javax.inject.Inject
@@ -56,7 +59,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -71,6 +73,7 @@ constructor(
     @Application private val scope: CoroutineScope,
     private val context: Context,
     private val mediaProjectionChipInteractor: MediaProjectionChipInteractor,
+    private val screenRecordChipInteractor: ScreenRecordChipInteractor,
     private val systemClock: SystemClock,
     private val endMediaProjectionDialogHelper: EndMediaProjectionDialogHelper,
     private val dialogTransitionAnimator: DialogTransitionAnimator,
@@ -135,8 +138,20 @@ constructor(
     }
 
     private val internalChip =
-        mediaProjectionChipInteractor.projection
-            .map { projectionModel ->
+        combine(
+                mediaProjectionChipInteractor.projection,
+                screenRecordChipInteractor.screenRecordState,
+                DynamicIslandFeatureSettings.observeShownByIsland(
+                    context,
+                    DynamicIslandFeatureSettings.SCREEN_RECORDING,
+                ),
+            ) { projectionModel, recordState, islandShowsRecording ->
+                // A screen recording also counts as sharing to an app. The screen record chip
+                // normally takes precedence over this chip, but it is hidden while the island
+                // shows the recording, so hide this chip too.
+                if (islandShowsRecording && recordState is ScreenRecordChipModel.Recording) {
+                    return@combine OngoingActivityChipModel.Inactive()
+                }
                 when (projectionModel) {
                     is ProjectionChipModel.NotProjecting -> OngoingActivityChipModel.Inactive()
                     is ProjectionChipModel.Projecting -> {

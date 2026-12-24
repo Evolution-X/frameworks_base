@@ -51,12 +51,14 @@ import com.android.systemui.statusbar.chips.ui.viewmodel.ChipTransitionHelper
 import com.android.systemui.statusbar.chips.ui.viewmodel.OngoingActivityChipViewModel
 import com.android.systemui.statusbar.chips.ui.viewmodel.OngoingActivityChipViewModel.Companion.createDialogLaunchOnClickCallback
 import com.android.systemui.statusbar.chips.uievents.StatusBarChipsUiEventLogger
+import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings
 import com.android.systemui.util.kotlin.pairwise
 import com.android.systemui.util.time.SystemClock
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
@@ -65,6 +67,7 @@ import kotlinx.coroutines.flow.stateIn
 class ScreenRecordChipViewModel
 @Inject
 constructor(
+    @Application private val context: Context,
     @Application private val scope: CoroutineScope,
     private val interactor: ScreenRecordChipInteractor,
     private val shareToAppChipViewModel: ShareToAppChipViewModel,
@@ -84,8 +87,14 @@ constructor(
 
     /** A direct mapping from [ScreenRecordChipModel] to [OngoingActivityChipModel]. */
     private val simpleChip: StateFlow<OngoingActivityChipModel> =
-        interactor.screenRecordState
-            .map { state ->
+        combine(
+                interactor.screenRecordState,
+                DynamicIslandFeatureSettings.observeShownByIsland(
+                    context,
+                    DynamicIslandFeatureSettings.SCREEN_RECORDING,
+                ),
+            ) { state, shownByIsland ->
+                if (shownByIsland) return@combine OngoingActivityChipModel.Inactive()
                 when (state) {
                     is ScreenRecordChipModel.DoingNothing -> OngoingActivityChipModel.Inactive()
                     is ScreenRecordChipModel.Starting -> state.toOngoingActivityChipModel()

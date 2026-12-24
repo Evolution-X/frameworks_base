@@ -22,7 +22,9 @@ import com.android.systemui.statusbar.quickactions.assistant.data.repository.Ass
 import com.android.systemui.statusbar.quickactions.assistant.data.repository.AssistantRepositoryImpl
 import com.android.systemui.statusbar.quickactions.assistant.domain.interactor.AssistantIconInteractor
 import com.android.systemui.statusbar.quickactions.assistant.domain.interactor.AssistantIconInteractorImpl
+import com.android.systemui.statusbar.quickactions.dynamicisland.media.MediaControlChipStartable as IslandMediaStartable
 import com.android.systemui.statusbar.quickactions.media.MediaControlChipStartable
+import com.android.systemui.statusbar.quickactions.popups.domain.IslandCallHeadsUpStartable
 import com.android.systemui.statusbar.quickactions.sharescreen.domain.interactor.ShareScreenPrivacyIndicatorInteractor
 import dagger.Binds
 import dagger.Module
@@ -53,4 +55,14 @@ interface StatusBarFeaturePodsModule {
     fun bindMediaControlChipStartable(
         impl: MediaControlChipStartable
     ): CoreStartable
+
+    @Binds
+    @IntoMap
+    @ClassKey(IslandMediaStartable::class)
+    fun bindIslandMediaStartable(impl: IslandMediaStartable): CoreStartable
+
+    @Binds
+    @IntoMap
+    @ClassKey(IslandCallHeadsUpStartable::class)
+    fun bindIslandCallHeadsUpStartable(impl: IslandCallHeadsUpStartable): CoreStartable
 }

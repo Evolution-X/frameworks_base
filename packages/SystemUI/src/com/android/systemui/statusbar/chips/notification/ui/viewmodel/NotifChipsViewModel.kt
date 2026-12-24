@@ -34,6 +34,7 @@ import com.android.systemui.dagger.qualifiers.Main
 import com.android.systemui.headline.shared.StatusBarHeadline
 import com.android.systemui.log.LogBuffer
 import com.android.systemui.log.core.Logger
+import com.android.systemui.notifications.content.shared.model.PromotedNotificationContentModel
 import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.chips.StatusBarChipLogTags.pad
@@ -53,6 +54,7 @@ import com.android.systemui.statusbar.chips.ui.viewmodel.OngoingActivityChipView
 import com.android.systemui.statusbar.chips.ui.viewmodel.OngoingActivityChipViewModel.Companion.isShowingHeadsUpFromChipTap
 import com.android.systemui.statusbar.notification.domain.interactor.HeadsUpNotificationInteractor
 import com.android.systemui.statusbar.notification.domain.model.TopPinnedState
+import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings
 import com.android.systemui.util.kotlin.pairwise
 import com.android.systemui.util.time.SystemClock
 import javax.inject.Inject
@@ -108,12 +110,32 @@ constructor(
         mutableMapOf()
 
     /**
+     * Whether the island already shows this notification as a live update card. Calls and screen
+     * shares have their own chips and are left to them.
+     */
+    private fun NotificationChipModel.isShownByIsland(): Boolean {
+        val style = promotedContent.privateVersion.style
+        return !isScreenShareNotification &&
+            style != PromotedNotificationContentModel.Style.Call &&
+            style != PromotedNotificationContentModel.Style.CollapsedCall
+    }
+
+    /**
      * A flow that prunes the incoming [NotificationChipModel] instances to just the information
      * each status bar chip needs.
      */
     private val notificationChipsWithPrunedContent: Flow<List<PrunedNotificationChipModel>> =
         combine(
-                notifChipsInteractor.allNotificationChips.pairwise(initialValue = emptyList()),
+                combine(
+                        notifChipsInteractor.allNotificationChips,
+                        DynamicIslandFeatureSettings.observeShownByIsland(
+                            context,
+                            DynamicIslandFeatureSettings.LIVE_UPDATES,
+                        ),
+                    ) { chips, islandShows ->
+                        if (islandShows) chips.filterNot { it.isShownByIsland() } else chips
+                    }
+                    .pairwise(initialValue = emptyList()),
                 expandables,
                 ::Pair,
             )

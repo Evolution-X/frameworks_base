@@ -57,6 +57,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -166,6 +167,10 @@ import com.android.systemui.statusbar.pipeline.shared.ui.binder.HomeStatusBarIco
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.HomeStatusBarTouchExclusionRegionBinder
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.HomeStatusBarViewBinder
 import com.android.systemui.statusbar.pipeline.shared.ui.model.VisibilityModel
+import com.android.systemui.statusbar.quickactions.popups.ui.binder.DynamicIslandHost
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.LocalIslandBounds
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.endBeforeIsland
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.fadeUnderIsland
 import com.android.systemui.statusbar.quickactions.ui.compose.QuickActionChipsContainer
 import com.android.systemui.statusbar.pipeline.shared.ui.view.SystemStatusIconsLayoutHelper
 import com.android.systemui.statusbar.pipeline.shared.ui.viewmodel.HomeStatusBarViewModel
@@ -177,6 +182,7 @@ import com.android.systemui.statusbar.systemstatusicons.domain.interactor.System
 import com.android.systemui.statusbar.systemstatusicons.ui.compose.SystemStatusIcons
 import com.android.systemui.statusbar.systemstatusicons.ui.viewmodel.SystemStatusIconsViewModel
 import com.android.systemui.statusbar.ui.viewmodel.StatusBarRegionSamplingViewModel
+import com.android.systemui.statusbar.window.StatusBarWindowStateController
 import com.android.systemui.util.boundsOnScreen
 import com.android.wm.shell.shared.bubbles.ContextUtils.isRtl
 import java.util.concurrent.atomic.AtomicReference
@@ -211,6 +217,7 @@ constructor(
     @DisplayAware private val statusBarContentInsetsViewModel: StatusBarContentInsetsViewModel,
     private val shadeWindowRootView: WindowRootView,
     private val axDynamicBarChipViewModel: AxDynamicBarChipViewModel,
+    @DisplayAware private val statusBarWindowStateController: StatusBarWindowStateController,
 ) {
     fun create(root: ViewGroup, andThen: (ViewGroup) -> Unit): ComposeView {
         val composeView = ComposeView(root.context)
@@ -255,6 +262,7 @@ constructor(
                                 statusBarRegionSamplingViewModelFactory =
                                     statusBarRegionSamplingViewModelFactory,
                                 axDynamicBarChipViewModel = axDynamicBarChipViewModel,
+                                statusBarWindowStateController = statusBarWindowStateController,
                                 onViewCreated = andThen,
                                 modifier = Modifier.sysUiResTagContainer(),
                             )
@@ -309,6 +317,7 @@ fun StatusBarRoot(
     eventAnimationInteractor: SystemStatusEventAnimationInteractor,
     statusBarRegionSamplingViewModelFactory: StatusBarRegionSamplingViewModel.Factory,
     axDynamicBarChipViewModel: AxDynamicBarChipViewModel,
+    statusBarWindowStateController: StatusBarWindowStateController,
     onViewCreated: (ViewGroup) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -402,6 +411,15 @@ fun StatusBarRoot(
                 val phoneStatusBarView =
                     inflater.inflate(R.layout.status_bar, parent, false) as PhoneStatusBarView
 
+                val islandHost =
+                    DynamicIslandHost(
+                        context,
+                        phoneStatusBarView,
+                        statusBarViewModel,
+                        appHandlesViewModel,
+                        statusBarWindowStateController,
+                    )
+
                 addStartSideComposable(
                     phoneStatusBarView = phoneStatusBarView,
                     clockViewModelFactory = clockViewModelFactory,
@@ -414,6 +432,7 @@ fun StatusBarRoot(
                     headlineComposer = headlineComposer,
                     headlineViewModel = headlineViewModel,
                     agentIconViewModel = agentIconViewModel,
+                    islandBounds = islandHost.boundsState,
                 )
                 addDynamicBarIsland(phoneStatusBarView, axDynamicBarChipViewModel, context)
 
@@ -492,10 +511,18 @@ fun StatusBarRoot(
                 if (SystemStatusIconsInCompose.isEnabled) {
                     phoneStatusBarView.requireViewById<View>(R.id.system_icons).visibility =
                         View.GONE
-                    addEndSideComposable(phoneStatusBarView, statusBarViewModel)
+                    addEndSideComposable(
+                        phoneStatusBarView,
+                        statusBarViewModel,
+                        islandHost.boundsState,
+                    )
                 } else {
                     val statusIconContainer =
                         phoneStatusBarView.requireViewById<StatusIconContainer>(R.id.statusIcons)
+                    islandHost.bindStatusIcons(
+                        statusIconContainer,
+                        phoneStatusBarView.requireViewById(R.id.status_bar_end_side_content),
+                    )
                     val darkIconManager =
                         darkIconManagerFactory.create(
                             statusIconContainer,
@@ -563,6 +590,7 @@ fun StatusBarRoot(
                         }
                     }
                 centeredArea.addView(composeView)
+                islandHost.attach()
 
                 // This binder handles everything else
                 statusBarViewBinder.bind(
@@ -687,6 +715,7 @@ private fun addStartSideComposable(
     headlineComposer: Headline,
     headlineViewModel: HeadlineViewModel?,
     agentIconViewModel: AgentIconViewModel?,
+    islandBounds: State<Rect>,
 ) {
     val startSideExceptHeadsUp =
         phoneStatusBarView.requireViewById<LinearLayout>(R.id.status_bar_start_side_except_heads_up)
@@ -766,7 +795,9 @@ private fun addStartSideComposable(
                                     iconViewStore = iconViewStore,
                                     onChipBoundsChanged = statusBarViewModel::onChipBoundsChanged,
                                     modifier =
-                                        Modifier.sysUiResTagContainer().widthIn(max = chipsMaxWidth),
+                                        Modifier.sysUiResTagContainer()
+                                            .widthIn(max = chipsMaxWidth)
+                                            .fadeUnderIsland(islandBounds),
                                 )
                             }
                         }
@@ -846,7 +877,10 @@ private fun addStartSideComposable(
                                     statusBarViewModel.areaDark.isDarkTheme(bounds)
                                 }
                             ) { tint ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    modifier = Modifier.endBeforeIsland(islandBounds),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
                                     NotificationIconContainer(
                                         viewModel = notificationIconsViewModel,
                                         visibility =
@@ -1135,6 +1169,7 @@ private fun addBatteryComposable(
 private fun addEndSideComposable(
     phoneStatusBarView: PhoneStatusBarView,
     statusBarViewModel: HomeStatusBarViewModel,
+    islandBounds: State<Rect>,
 ) {
     val endSideContainerView =
         phoneStatusBarView.requireViewById<View>(R.id.status_bar_end_side_container)
@@ -1151,18 +1186,20 @@ private fun addEndSideComposable(
                         initialValue = true
                     )
 
-                SystemStatusIconsContainer(
-                    viewModelFactory = statusBarViewModel.systemStatusIconsViewModelFactory,
-                    isDark = statusBarViewModel.areaDark,
-                    systemStatusIconBlockListInteractor =
-                        statusBarViewModel.systemStatusIconBlockListInteractor,
-                    batteryViewModel = batteryViewModel,
-                    isBatteryVisible = isBatteryVisible,
-                    modifier =
-                        Modifier.widthIn(max = with(LocalDensity.current) { endSideWidth.toDp() })
-                            .sysUiResTagContainer()
-                            .sysuiResTag("system_icons"),
-                )
+                CompositionLocalProvider(LocalIslandBounds provides islandBounds) {
+                    SystemStatusIconsContainer(
+                        viewModelFactory = statusBarViewModel.systemStatusIconsViewModelFactory,
+                        isDark = statusBarViewModel.areaDark,
+                        systemStatusIconBlockListInteractor =
+                            statusBarViewModel.systemStatusIconBlockListInteractor,
+                        batteryViewModel = batteryViewModel,
+                        isBatteryVisible = isBatteryVisible,
+                        modifier =
+                            Modifier.widthIn(max = with(LocalDensity.current) { endSideWidth.toDp() })
+                                .sysUiResTagContainer()
+                                .sysuiResTag("system_icons"),
+                    )
+                }
             }
         }
 
@@ -1204,7 +1241,7 @@ fun SystemStatusIconsContainer(
             BatteryWithPercent(
                 viewModel = batteryViewModel,
                 isDarkProvider = { isDark },
-                modifier = Modifier.wrapContentSize(),
+                modifier = Modifier.wrapContentSize().fadeUnderIsland(),
                 showPercent = batteryViewModel.isBatteryPercentSettingEnabled,
             )
         }

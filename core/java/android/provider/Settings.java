@@ -7322,6 +7322,13 @@ public final class Settings {
         public static final String STATUS_BAR_SHOW_MUSIC_TICKER = "status_bar_show_music_ticker";
 
         /**
+         * Whether to show the Dynamic Island in the status bar
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String STATUS_BAR_SHOW_DYNAMIC_ISLAND = "status_bar_show_dynamic_island";
+
+        /**
          * Lockscreen Media Art
          * @hide
          */

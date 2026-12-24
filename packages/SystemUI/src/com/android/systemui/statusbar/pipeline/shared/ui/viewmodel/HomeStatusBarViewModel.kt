@@ -25,6 +25,7 @@ import android.view.View
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.app.tracing.FlowTracing.traceEach
@@ -103,6 +104,8 @@ import com.android.systemui.statusbar.pipeline.shared.ui.model.SystemInfoCombine
 import com.android.systemui.statusbar.pipeline.shared.ui.model.VisibilityModel
 import com.android.systemui.statusbar.policy.domain.interactor.DeviceProvisioningInteractor
 import com.android.systemui.statusbar.quickactions.ime.domain.interactor.ImeIndicatorChipInteractor
+import com.android.systemui.statusbar.quickactions.popups.ui.viewmodel.StatusBarPopupChipsViewModel
+import com.android.systemui.statusbar.quickactions.shared.model.QuickActionChipId
 import com.android.systemui.statusbar.quickactions.shared.model.QuickActionChipModel
 import com.android.systemui.statusbar.quickactions.ui.viewmodel.QuickActionChipsViewModel
 import com.android.systemui.statusbar.systemstatusicons.domain.interactor.SystemStatusIconBlocklistInteractor
@@ -228,6 +231,9 @@ interface HomeStatusBarViewModel : Activatable {
 
     /** The quick action chips that should be shown on the right-hand side of the status bar. */
     val quickActionChips: List<QuickActionChipModel>
+
+    /** View model of the Dynamic Island in this status bar. */
+    val islandViewModel: StatusBarPopupChipsViewModel
 
     /**
      * True if the status bar should be visible.
@@ -378,6 +384,7 @@ constructor(
     shareToAppChipViewModel: ShareToAppChipViewModel,
     @DisplayAware private val ongoingActivityChipsViewModel: OngoingActivityChipsViewModel,
     quickActionChipsViewModelFactory: QuickActionChipsViewModel.Factory,
+    islandViewModelFactory: StatusBarPopupChipsViewModel.Factory,
     @DisplayAware animations: SystemStatusEventAnimationInteractor,
     @DisplayAware private val statusBarContentInsetsViewModel: StatusBarContentInsetsViewModel,
     @DisplayAware bgDisplayScope: CoroutineScope,
@@ -407,6 +414,8 @@ constructor(
     private val quickActionChipsViewModel by lazy {
         quickActionChipsViewModelFactory.create(thisDisplayId)
     }
+
+    override val islandViewModel by lazy { islandViewModelFactory.create(thisDisplayId) }
 
     private var agentIconWidth by mutableStateOf(0.dp)
 
@@ -439,7 +448,12 @@ constructor(
         shareToAppChipViewModel.stopDialogToShow
 
     override val quickActionChips
-        get() = quickActionChipsViewModel.shownQuickActionChips
+        get() =
+            quickActionChipsViewModel.shownQuickActionChips.filterNot {
+                // The island shows the player itself.
+                it.chipId == QuickActionChipId.MediaControl &&
+                    islandViewModel.isDynamicIslandEnabled
+            }
 
     override val areNotificationsLightsOut: Flow<Boolean> =
         combine(
@@ -714,10 +728,12 @@ constructor(
             .distinctUntilChanged()
 
     override val clockPosition: Flow<ClockPosition> =
-        combine(clockPositionInteractor.clockPosition, hasCenteredCutout) {
-                position,
-                hasCenteredCutout ->
-                if (position == ClockPosition.Center && hasCenteredCutout) {
+        combine(
+                clockPositionInteractor.clockPosition,
+                hasCenteredCutout,
+                snapshotFlow { islandViewModel.isDynamicIslandEnabled },
+            ) { position, hasCenteredCutout, isIslandEnabled ->
+                if (position == ClockPosition.Center && (hasCenteredCutout || isIslandEnabled)) {
                     ClockPosition.Start
                 } else {
                     position
@@ -939,6 +955,7 @@ constructor(
     override suspend fun onActivated() {
         coroutineScope {
             launch { quickActionChipsViewModel.activate() }
+            launch { islandViewModel.activate() }
             if (StatusBarAgentIcon.isEnabled) {
                 launch { statusBarContentInsetsViewModel.activate() }
             }
