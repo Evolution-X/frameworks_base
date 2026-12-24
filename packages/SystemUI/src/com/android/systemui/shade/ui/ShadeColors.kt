@@ -31,12 +31,18 @@ import android.provider.Settings
 import com.android.internal.graphics.ColorUtils
 import com.android.internal.graphics.cam.Cam
 import com.android.systemui.common.shared.colors.BlurPanelColors.panelColor
+import com.android.systemui.qs.shared.style.LiquidGlass
+import com.android.systemui.qs.shared.style.LiquidGlassTune
 import com.android.systemui.res.R
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 object ShadeColors {
+
+    private val LIQUID_GLASS_DIM get() = LiquidGlassTune.color("dim", 0x52000000)
+    private val LIQUID_GLASS_SCRIM get() = LiquidGlassTune.color("scrim", 0x8C000000.toInt())
+    private val LIQUID_GLASS_PANEL get() = LiquidGlassTune.color("panel", 0x14000000)
 
     enum class Style { AOSP, GLASS, TINTED }
 
@@ -72,8 +78,18 @@ object ShadeColors {
             else Spec(93f, 22f, 0.62f, 0.88f, 92f, 14f, -6f, 0.50f, true, true)
     }
 
+    /**
+     * Whether Liquid Glass owns the shade. It draws its own surfaces, so the shade color style
+     * steps aside while the shade blurs. Without blur the opaque panel of the style stays.
+     */
+    private fun glassShade(context: Context, blurSupported: Boolean): Boolean =
+        blurSupported && LiquidGlass.isEnabled(context)
+
     @JvmStatic
     fun shadePanel(context: Context, blurSupported: Boolean, withScrim: Boolean): Int {
+        if (glassShade(context, blurSupported)) {
+            return if (withScrim) LIQUID_GLASS_DIM else LIQUID_GLASS_PANEL
+        }
         val s = spec(style(context), isNight(context))
             ?: return aospShadePanel(context, blurSupported, withScrim)
 
@@ -89,6 +105,8 @@ object ShadeColors {
 
     @JvmStatic
     fun notificationScrim(context: Context, blurSupported: Boolean): Int {
+        // One clear layer over the glass, so the shade has no seam where a card color starts.
+        if (glassShade(context, blurSupported)) return Color.TRANSPARENT
         val s = spec(style(context), isNight(context))
             ?: return if (blurSupported) notificationScrimStandard(context)
             else notificationScrimFallback(context)
@@ -105,10 +123,13 @@ object ShadeColors {
 
     @JvmStatic
     fun shadePanelScrimBehind(context: Context): Int =
-        context.resources.getColor(com.android.internal.R.color.shade_panel_scrim, context.theme)
+        if (glassShade(context, blurSupported = true)) LIQUID_GLASS_SCRIM
+        else context.resources.getColor(com.android.internal.R.color.shade_panel_scrim, context.theme)
 
     @JvmStatic
     fun glassEdge(context: Context): Int {
+        // The glass draws its own rim.
+        if (glassShade(context, blurSupported = true)) return 0
         val night = isNight(context)
         return when (style(context)) {
             Style.AOSP -> 0

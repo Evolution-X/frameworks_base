@@ -75,6 +75,7 @@ import com.android.systemui.keyguard.ui.viewmodel.AlternateBouncerToGoneTransiti
 import com.android.systemui.keyguard.ui.viewmodel.LockscreenToDreamingTransitionViewModel;
 import com.android.systemui.keyguard.ui.viewmodel.PrimaryBouncerToDreamingTransitionViewModel;
 import com.android.systemui.keyguard.ui.viewmodel.PrimaryBouncerToGoneTransitionViewModel;
+import com.android.systemui.qs.shared.style.ShadeGlassState;
 import com.android.systemui.res.R;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
 import com.android.systemui.scene.shared.model.Scenes;
@@ -570,6 +571,9 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
             collectFlow(behindScrim,
                     mWindowRootViewBlurInteractor.get().isShadeBlurCurrentlySupported(),
                     supported -> updateShadeScrimColors());
+            // Liquid Glass has shade scrims of its own.
+            collectFlow(behindScrim, ShadeGlassState.changes(mContext),
+                    enabled -> updateShadeScrimColors());
         }
     }
 

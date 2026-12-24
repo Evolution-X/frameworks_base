@@ -99,6 +99,8 @@ import com.android.systemui.Flags
 import com.android.systemui.Flags.enableShortContentOverscrollUnconditionally
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.notifications.ui.YSpace
+import com.android.systemui.qs.shared.style.shadeGlassOn
+import com.android.systemui.qs.shared.style.shadeNotificationTint
 import com.android.systemui.res.R
 import com.android.systemui.scene.session.ui.composable.SaveableSession
 import com.android.systemui.scene.session.ui.composable.sessionCoroutineScope
@@ -640,7 +642,9 @@ fun ContentScope.NestedScrollingNotificationPanel(
         },
         background = {
             // NotificationPanel background
-            val scrimBackgroundColor = LocalAndroidColorScheme.current.surfaceEffect0
+            val scrimBackgroundColor =
+                if (shadeGlassOn) shadeNotificationTint()
+                else LocalAndroidColorScheme.current.surfaceEffect0
             val scrimCornerRadius = dimensionResource(R.dimen.notification_scrim_corner_radius)
             Box(
                 modifier =

@@ -61,6 +61,7 @@ import com.android.mechanics.behavior.VerticalExpandContainerSpec
 import com.android.mechanics.behavior.verticalExpandContainerBackground
 import com.android.mechanics.compose.modifier.motionDriver
 import com.android.mechanics.compose.modifier.rememberMotionDriverState
+import com.android.systemui.qs.shared.style.ShadeGlass
 import com.android.systemui.qs.ui.composable.TileRevealFlag
 import com.android.systemui.res.R
 import com.android.systemui.scene.ui.composable.OverlayPanel.Colors
@@ -85,6 +86,7 @@ fun ContentScope.OverlayPanel(
     modifier: Modifier = Modifier,
     onBackgroundPlaced: (bounds: Rect, topRadius: Float, bottomRadius: Float) -> Unit = { _, _, _ ->
     },
+    glassAlpha: () -> Float = { 1f },
     header: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -105,27 +107,37 @@ fun ContentScope.OverlayPanel(
                 statusBarHeightPx,
             )
 
-    Box(modifier) {
-        OverlayScrim(showBackgroundColor = enableTransparency, onClicked = onScrimClicked)
+    val panelBottom = remember { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
+    ShadeGlass(
+        blurSupported = enableTransparency,
+        alpha = { glassAlpha() * (panelElement.currentAlpha() ?: 1f) },
+        clipBottom = { panelBottom.floatValue },
+    ) {
+        Box(modifier) {
+            OverlayScrim(showBackgroundColor = enableTransparency, onClicked = onScrimClicked)
 
-        Box(
-            modifier = Modifier.fillMaxSize().then(panelMargins),
-            contentAlignment = panelAlignment,
-        ) {
-            VerticalExpandContainer(
-                panelElement = panelElement,
-                panelSpec = panelSpec,
-                panelWidth = dimensions?.width ?: dimensionResource(R.dimen.overlay_panel_width),
-                enableTransparency = enableTransparency,
-                addShadow = addShadow,
-                onBackgroundPlaced = onBackgroundPlaced,
-                header = header.takeIf { isFullWidth },
-                content = content,
-            )
-        }
+            Box(
+                modifier = Modifier.fillMaxSize().then(panelMargins),
+                contentAlignment = panelAlignment,
+            ) {
+                VerticalExpandContainer(
+                    panelElement = panelElement,
+                    panelSpec = panelSpec,
+                    panelWidth = dimensions?.width ?: dimensionResource(R.dimen.overlay_panel_width),
+                    enableTransparency = enableTransparency,
+                    addShadow = addShadow,
+                    onBackgroundPlaced = { bounds, topRadius, bottomRadius ->
+                        panelBottom.floatValue = bounds.bottom
+                        onBackgroundPlaced(bounds, topRadius, bottomRadius)
+                    },
+                    header = header.takeIf { isFullWidth },
+                    content = content,
+                )
+            }
 
-        if (!isFullWidth) {
-            header()
+            if (!isFullWidth) {
+                header()
+            }
         }
     }
 }
