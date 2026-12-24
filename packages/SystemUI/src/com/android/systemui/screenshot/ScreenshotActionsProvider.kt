@@ -126,8 +126,9 @@ constructor(
                 // before showing the open button.
                 actionsCallback.provideActionButton(actions.openButton())
             }
+        }
+        if (!isClipboardOnly) {
             actionsCallback.provideActionButton(actions.deleteButton(applicationScope))
-        } else {
         }
 
         if (LensScreenshotReceiver.isGSAEnabled(context)) {
