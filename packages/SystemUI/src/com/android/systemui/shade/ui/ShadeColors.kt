@@ -206,7 +206,9 @@ object ShadeColors {
      */
     private var nothingFlatPanel by mutableStateOf(false)
 
-    private fun isNothingFlatPanel(context: Context): Boolean {
+    /** Whether the panel is flat and opaque, with nothing on it that is made for glass. */
+    @JvmStatic
+    fun isNothingFlatPanel(context: Context): Boolean {
         ensureObservingStyle(context)
         return nothingFlatPanel
     }

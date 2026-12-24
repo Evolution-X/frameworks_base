@@ -92,7 +92,7 @@ import com.android.systemui.qs.panels.shared.model.AxQsLayout
 import com.android.systemui.qs.panels.shared.model.AxQsSpan
 import com.android.systemui.qs.panels.shared.model.AxQsVerticalSliderStyle
 import com.android.systemui.qs.panels.ui.compose.AxInteractiveTileContainer
-import com.android.systemui.qs.panels.ui.compose.AxQsControlCornerRadius
+import com.android.systemui.qs.panels.ui.compose.LocalModularQsLook
 import com.android.systemui.qs.panels.ui.compose.AxQsGrid
 import com.android.systemui.qs.panels.ui.compose.AxTileDefaults
 import com.android.systemui.qs.panels.ui.compose.LocalTileScale
@@ -712,7 +712,7 @@ private fun AxEditableGridSection(
                             if (item.span.columns > 1 && item.span.rows == 1) {
                                 RoundedCornerShape(percent = 50)
                             } else if (item.span.rows > 1) {
-                                RoundedCornerShape(AxQsControlCornerRadius)
+                                LocalModularQsLook.current.cardShape
                             } else {
                                 RoundedCornerShape(AxTileDefaults.InactiveCornerRadius)
                             }

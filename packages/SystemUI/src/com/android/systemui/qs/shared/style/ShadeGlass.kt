@@ -24,6 +24,7 @@ import com.android.compose.theme.LocalAndroidColorScheme
 import com.android.compose.theme.PlatformTheme
 import com.android.systemui.common.shared.colors.SystemUISliderColors
 import com.android.systemui.res.R
+import com.android.systemui.shade.ui.ShadeColors
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -56,7 +57,8 @@ fun ShadeGlass(
     clipBottom: () -> Float = { Float.POSITIVE_INFINITY },
     content: @Composable () -> Unit,
 ) {
-    if (!blurSupported || !liquidGlassEnabled()) {
+    val isFlat = ShadeColors.isNothingFlatPanel(LocalContext.current)
+    if (!blurSupported || isFlat || !liquidGlassEnabled()) {
         content()
         return
     }

@@ -367,4 +367,8 @@
     <string name="dynamic_island_alarm_in_days">in <xliff:g id="days" example="2">%1$d</xliff:g>d</string>
     <!-- Accessibility action of the Quick Settings editor of the modular styles -->
     <string name="accessibility_qs_edit_toggle_tile_size_action">toggle the tile\'s size</string>
+    <string name="modular_qs_connectivity">Connections</string>
+    <string name="modular_qs_devices">My devices</string>
+    <string name="modular_qs_tiles">Tiles</string>
+    <string name="harmony_control_centre">Control Centre</string>
 </resources>

@@ -19,6 +19,7 @@ import com.android.systemui.qs.panels.shared.model.AxQsGridSection
 import com.android.systemui.qs.panels.shared.model.AxQsLayout
 import com.android.systemui.qs.panels.shared.model.AxQsSpan
 import com.android.systemui.qs.panels.shared.model.AxQsVerticalSliderStyle
+import com.android.systemui.qs.panels.shared.model.CONNECTIVITY_TILE_SPECS
 import com.android.systemui.qs.panels.shared.model.ModularQsConfig
 import com.android.systemui.qs.panels.shared.model.ModularQsStyle
 import com.android.systemui.qs.panels.shared.model.NothingQsPalette
@@ -78,19 +79,20 @@ constructor(
         defaultIds: List<String>,
     ): List<String> {
         val available = availableIds.toSet()
-        if (layout == AxQsLayout.QQS && section == AxQsGridSection.TILES) return emptyList()
         order(section)?.let { order ->
             return order.filter(available::contains)
         }
-        if (layout == AxQsLayout.QQS) return style.compactControls.available(available)
+        if (layout == AxQsLayout.QQS && section == AxQsGridSection.CONTROLS) {
+            return style.compactControls.available(available)
+        }
         // Everything that is not a control by default is a tile, also when only the tiles were
         // never changed.
         val controls = config.controls ?: style.controls
-        return if (section == AxQsGridSection.CONTROLS) {
-            controls.available(available)
-        } else {
-            (defaultIds + defaultTileIds).distinct().filter { it in available && it !in controls }
-        }
+        if (section == AxQsGridSection.CONTROLS) return controls.available(available)
+        val taken =
+            if (AxQsControl.CONNECTIVITY.id in controls) controls + CONNECTIVITY_TILE_SPECS
+            else controls
+        return (defaultIds + defaultTileIds).distinct().filter { it in available && it !in taken }
     }
 
     private fun List<String>.available(ids: Set<String>): List<String> {

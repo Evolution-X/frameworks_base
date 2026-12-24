@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -47,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.compose.modifiers.thenIf
 import com.android.systemui.Flags
@@ -82,19 +84,21 @@ object AxTileDefaults {
     val LargeIconContainerSize = 48.dp
     val IconSize = 24.dp
     val TileHeight = 72.dp
-    val TileSpacing = 22.dp
+    val TileSpacing: Dp
+        @Composable @ReadOnlyComposable get() = LocalModularQsLook.current.spacing
     val InactiveCornerRadius = 50.dp
     val DividerWidth = 1.dp
     val DividerHeight = 16.dp
     val IconDividerSpacing = 11.dp
     val DividerLabelSpacing = 11.dp
     val LargeTilePadding = 14.dp
-    val PillIconContainerSize = 55.dp
-    val PillStartPadding = 8.dp
-    val PillLabelSpacing = 10.dp
+    val PillIconContainerSize: Dp
+        @Composable @ReadOnlyComposable get() = LocalModularQsLook.current.pillIconContainer
 
-    /** The space at each side of the grid, as a part of the width of the panel. */
-    const val SIDE_PADDING_FRACTION = 0.0777f
+    val PillStartPadding: Dp
+        @Composable @ReadOnlyComposable get() = LocalModularQsLook.current.pillStartPadding
+
+    val PillLabelSpacing = 10.dp
     val LargeTileEndPadding = 16.dp
 
     @Composable

@@ -15,6 +15,7 @@ package com.android.systemui.qs.panels.shared.model
  * @property controls the default controls of the open panel, in the order they are packed in
  * @property compactControls the default controls above the notifications in the combined shade
  * @property spans the default sizes of the controls that take more than one cell
+ * @property tileRows the rows of a page of the tile grid, null to show all tiles at once
  */
 enum class ModularQsStyle(
     val settingValue: Int,
@@ -24,6 +25,7 @@ enum class ModularQsStyle(
     val spans: Map<String, AxQsSpan>,
     val sliderStyle: AxQsVerticalSliderStyle,
     val showTileLabels: Boolean,
+    val tileRows: Int? = null,
 ) {
     NOTHING_OS(
         settingValue = 3,
@@ -56,6 +58,110 @@ enum class ModularQsStyle(
                 AxQsControl.VOLUME.id to AxQsSpan(1, 2),
                 AxQsControl.BRIGHTNESS.id to AxQsSpan(1, 2),
                 AxQsControl.RINGER.id to AxQsSpan(2, 1),
+            ),
+        sliderStyle = AxQsVerticalSliderStyle.FLAT,
+        showTileLabels = false,
+    ),
+    COLOR_OS(
+        settingValue = 2,
+        id = "coloros",
+        controls =
+            listOf(
+                "wifi",
+                "internet",
+                "bt",
+                AxQsControl.MEDIA.id,
+                AxQsControl.BRIGHTNESS.id,
+                AxQsControl.VOLUME.id,
+                AxQsControl.DEVICES.id,
+                AxQsControl.RINGER.id,
+            ),
+        compactControls =
+            listOf("wifi", "internet", "bt", "flashlight", "rotation", "dnd", "airplane"),
+        spans =
+            mapOf(
+                "wifi" to AxQsSpan(2, 1),
+                "internet" to AxQsSpan(2, 1),
+                "bt" to AxQsSpan(2, 1),
+                AxQsControl.RINGER.id to AxQsSpan(2, 1),
+            ),
+        sliderStyle = AxQsVerticalSliderStyle.FLAT,
+        showTileLabels = true,
+        tileRows = 3,
+    ),
+    MY_UI(
+        settingValue = 5,
+        id = "myui",
+        controls =
+            listOf(
+                AxQsControl.CONNECTIVITY.id,
+                AxQsControl.VOLUME.id,
+                AxQsControl.BRIGHTNESS.id,
+                AxQsControl.MEDIA.id,
+            ),
+        compactControls =
+            listOf(
+                AxQsControl.CONNECTIVITY.id,
+                AxQsControl.VOLUME.id,
+                AxQsControl.BRIGHTNESS.id,
+            ),
+        spans = mapOf(AxQsControl.MEDIA.id to AxQsSpan(4, 1)),
+        sliderStyle = AxQsVerticalSliderStyle.FLAT,
+        showTileLabels = false,
+        tileRows = 3,
+    ),
+    HARMONY(
+        settingValue = 6,
+        id = "harmony",
+        controls =
+            listOf(
+                AxQsControl.MEDIA.id,
+                "wifi",
+                "internet",
+                "bt",
+                "dnd",
+                AxQsControl.BRIGHTNESS.id,
+                AxQsControl.VOLUME.id,
+                "flashlight",
+                AxQsControl.TILES.id,
+            ),
+        compactControls = listOf(AxQsControl.MEDIA.id, "wifi", "internet", "bt"),
+        spans =
+            mapOf(
+                "wifi" to AxQsSpan(2, 1),
+                "internet" to AxQsSpan(2, 1),
+                "bt" to AxQsSpan(2, 1),
+                "dnd" to AxQsSpan(2, 1),
+                "flashlight" to AxQsSpan(2, 1),
+            ),
+        sliderStyle = AxQsVerticalSliderStyle.FLAT,
+        showTileLabels = false,
+    ),
+    ONE_UI(
+        settingValue = 7,
+        id = "oneui",
+        controls =
+            listOf(
+                "wifi",
+                "internet",
+                "bt",
+                AxQsControl.TILES.id,
+                AxQsControl.BRIGHTNESS_HORIZONTAL.id,
+                AxQsControl.DARK_MODE.id,
+                AxQsControl.VOLUME_HORIZONTAL.id,
+                AxQsControl.SOUND_MODE.id,
+                AxQsControl.MEDIA.id,
+            ),
+        compactControls =
+            listOf("wifi", "internet", "bt", "flashlight", "rotation", "dnd", "airplane"),
+        spans =
+            mapOf(
+                "wifi" to AxQsSpan(2, 1),
+                "internet" to AxQsSpan(2, 1),
+                "bt" to AxQsSpan(2, 1),
+                AxQsControl.BRIGHTNESS_HORIZONTAL.id to AxQsSpan(3, 1),
+                AxQsControl.VOLUME_HORIZONTAL.id to AxQsSpan(3, 1),
+                AxQsControl.MEDIA.id to AxQsSpan(4, 1),
             ),
         sliderStyle = AxQsVerticalSliderStyle.FLAT,
         showTileLabels = false,
@@ -96,3 +202,6 @@ data class ModularQsConfig(
     val tileColumns: Int? = null,
     val showTileLabels: Boolean? = null,
 )
+
+/** The tiles [AxQsControl.CONNECTIVITY] has a row for, the first three that are there. */
+val CONNECTIVITY_TILE_SPECS = listOf("wifi", "internet", "cell", "bt")

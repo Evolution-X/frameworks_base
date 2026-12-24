@@ -122,6 +122,40 @@ enum class AxQsControl(
         defaultSpan = AxQsSpan.MediaDefault,
         minSpan = AxQsSpan.MediaMin,
         maxSpan = AxQsSpan(4, 2),
+    ),
+    /** Steps through ring, vibrate and silent. */
+    SOUND_MODE(
+        id = "control:sound_mode",
+        defaultSpan = AxQsSpan.TileDefault,
+        minSpan = AxQsSpan.TileDefault,
+        maxSpan = AxQsSpan.TileDefault,
+    ),
+    DARK_MODE(
+        id = "control:dark_mode",
+        defaultSpan = AxQsSpan.TileDefault,
+        minSpan = AxQsSpan.TileDefault,
+        maxSpan = AxQsSpan.TileDefault,
+    ),
+    /** A card with a row for each of the network and Bluetooth tiles. */
+    CONNECTIVITY(
+        id = "control:connectivity",
+        defaultSpan = AxQsSpan(2, 2),
+        minSpan = AxQsSpan(2, 2),
+        maxSpan = AxQsSpan(4, 3),
+    ),
+    /** Opens the Bluetooth devices. */
+    DEVICES(
+        id = "control:devices",
+        defaultSpan = AxQsSpan.TileWideDefault,
+        minSpan = AxQsSpan.TileWideDefault,
+        maxSpan = AxQsSpan(4, 1),
+    ),
+    /** The tiles of the tile grid as pages of small circles, in place of that grid. */
+    TILES(
+        id = "control:tiles",
+        defaultSpan = AxQsSpan(4, 2),
+        minSpan = AxQsSpan(4, 1),
+        maxSpan = AxQsSpan.Max,
     );
 
     fun spans(columns: Int): AxQsControlSpans {

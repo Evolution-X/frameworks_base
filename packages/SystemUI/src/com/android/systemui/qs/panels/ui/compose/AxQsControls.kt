@@ -16,13 +16,18 @@
 
 package com.android.systemui.qs.panels.ui.compose
 
+import android.app.UiModeManager
+import android.media.AudioManager
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon as MaterialIcon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -47,6 +52,7 @@ import com.android.systemui.qs.panels.shared.model.AxQsSpan
 import com.android.systemui.qs.panels.shared.model.AxQsVerticalSliderStyle
 import com.android.systemui.qs.panels.ui.media.AxMediaPanel
 import com.android.systemui.qs.panels.ui.viewmodel.AxMediaViewModel
+import com.android.systemui.qs.tiles.ringer.LocalRingerSliderViewModel
 import com.android.systemui.qs.tiles.ringer.RingerSliderTileContent
 import com.android.systemui.res.R
 import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.AudioStreamSliderViewModel
@@ -136,12 +142,61 @@ private fun AxQsButtonControl(
         modifier =
             modifier
                 .fillMaxSize()
-                .clip(CircleShape)
+                .modularSurface(LocalModularQsLook.current.pillShape)
+                .clip(LocalModularQsLook.current.pillShape)
                 .background(background)
                 .clickable(enabled = interactive, role = Role.Switch, onClick = onClick)
                 .semantics { contentDescription = description },
     ) {
         icon(foreground)
+    }
+}
+
+@Composable
+internal fun AxQsDarkModeButton(interactive: Boolean = true, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    // Not the configuration of the panel, which is dark in both themes on Liquid Glass.
+    val isDark = context.applicationContext.resources.configuration.isNightModeActive
+    AxQsButtonControl(
+        description = stringResource(R.string.quick_settings_ui_mode_night_label),
+        active = isDark,
+        interactive = interactive,
+        onClick = {
+            context.getSystemService(UiModeManager::class.java)?.setNightModeActivated(!isDark)
+        },
+        modifier = modifier,
+    ) { tint ->
+        MaterialIcon(
+            imageVector = Icons.Rounded.DarkMode,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(AxButtonControlIconSize),
+        )
+    }
+}
+
+/** Steps through the sound modes. It is on while the phone doesn't ring. */
+@Composable
+internal fun AxQsSoundModeButton(interactive: Boolean = true, modifier: Modifier = Modifier) {
+    val viewModel = LocalRingerSliderViewModel.current
+    val mode by viewModel.ringerModeChanges.collectAsStateWithLifecycle(viewModel.currentMode)
+    val index = viewModel.availableModes.indexOfFirst { it.mode == mode }.coerceAtLeast(0)
+    AxQsButtonControl(
+        description = stringResource(R.string.volume_ringer_mode),
+        active = mode != AudioManager.RINGER_MODE_NORMAL,
+        interactive = interactive,
+        onClick = {
+            val modes = viewModel.availableModes
+            viewModel.setRingerMode(modes[(index + 1) % modes.size].mode)
+        },
+        modifier = modifier,
+    ) { tint ->
+        MaterialIcon(
+            imageVector = viewModel.availableModes[index].icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(AxButtonControlIconSize),
+        )
     }
 }
 
@@ -188,6 +243,25 @@ fun AxQsControlPreview(
                     )
                 }
             }
+        AxQsControl.DARK_MODE ->
+            AxQsDarkModeButton(interactive = false, modifier = modifier.fillMaxSize())
+        AxQsControl.SOUND_MODE ->
+            AxQsSoundModeButton(interactive = false, modifier = modifier.fillMaxSize())
+        AxQsControl.CONNECTIVITY ->
+            ModularControlLabel(
+                Icons.Rounded.Wifi,
+                stringResource(R.string.modular_qs_connectivity),
+                axQsControlShape(control, span),
+                modifier,
+            )
+        AxQsControl.TILES ->
+            ModularControlLabel(
+                Icons.Rounded.GridView,
+                stringResource(R.string.modular_qs_tiles),
+                axQsControlShape(control, span),
+                modifier,
+            )
+        AxQsControl.DEVICES -> ModularDevicesPill(onClick = null, modifier = modifier)
         AxQsControl.RINGER ->
             RingerSliderTileContent(
                 interactable = false,

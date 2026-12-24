@@ -71,7 +71,7 @@ import com.android.systemui.qs.panels.shared.model.AxQsControl
 import com.android.systemui.qs.panels.shared.model.AxQsSpan
 import com.android.systemui.qs.panels.shared.model.AxQsVerticalSliderStyle
 import com.android.systemui.qs.panels.ui.compose.AxLargeTileContent
-import com.android.systemui.qs.panels.ui.compose.AxQsControlCornerRadius
+import com.android.systemui.qs.panels.ui.compose.LocalModularQsLook
 import com.android.systemui.common.ui.compose.PagerDots
 import com.android.systemui.qs.panels.ui.compose.AxTileDefaults
 import com.android.systemui.qs.panels.ui.compose.AxTileColorsDefaults
@@ -153,6 +153,12 @@ internal fun AxAvailableControls(
                     axString("ax_qs_volume_vertical", "Volume"),
                 AxQsControl.MEDIA to
                     axString("ax_qs_media", "Media player"),
+                AxQsControl.DARK_MODE to
+                    stringResource(R.string.quick_settings_ui_mode_night_label),
+                AxQsControl.SOUND_MODE to stringResource(R.string.volume_ringer_mode),
+                AxQsControl.CONNECTIVITY to stringResource(R.string.modular_qs_connectivity),
+                AxQsControl.DEVICES to stringResource(R.string.modular_qs_devices),
+                AxQsControl.TILES to stringResource(R.string.modular_qs_tiles),
             )
             .map { (control, label) -> AxAddItem.Control(control, label, control.id in currentIds) }
     val tiles: List<AxAddItem> = allTiles.map { AxAddItem.Tile(it, it.tileSpec.spec in currentIds) }
@@ -584,7 +590,7 @@ fun AxQsEditTile(
         when {
             circleCells && span == AxQsSpan.TileDefault -> CircleShape
             span.columns > 1 && span.rows == 1 -> CircleShape
-            span.rows > 1 -> RoundedCornerShape(AxQsControlCornerRadius)
+            span.rows > 1 -> LocalModularQsLook.current.cardShape
             else -> RoundedCornerShape(CommonTileDefaults.InactiveTileCornerRadius)
         }
     BoxWithConstraints(

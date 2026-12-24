@@ -24,8 +24,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height as layoutHeight
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,6 +51,7 @@ import com.android.systemui.qs.panels.shared.model.AxQsGridValue
 import com.android.systemui.qs.panels.shared.model.AxQsLayout
 import com.android.systemui.qs.panels.shared.model.AxQsSpan
 import com.android.systemui.qs.panels.shared.model.AxQsVerticalSliderStyle
+import com.android.systemui.qs.panels.shared.model.CONNECTIVITY_TILE_SPECS
 import com.android.systemui.qs.panels.ui.media.AxMediaPanel
 import com.android.systemui.qs.panels.ui.media.nonQsGridMediaHeight
 import com.android.systemui.qs.panels.ui.viewmodel.AxMediaViewModel
@@ -60,6 +59,7 @@ import com.android.systemui.qs.panels.ui.viewmodel.AxQsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.DetailsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toolbar.ToolbarViewModel
+import com.android.systemui.qs.shared.style.GlassFade
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements.toElementKey
 import com.android.systemui.qs.tiles.ringer.RingerSliderTileContent
@@ -105,10 +105,11 @@ internal fun ContentScope.AxQsMixedGrid(
             availableIds = values.keys.toList(),
             defaultIds = tileSpecs,
         )
+    val hasTilesCard = AxQsControl.TILES.id in controlIds
     val tileIds =
         axQsViewModel
             .orderedIds(
-                layout = layout,
+                layout = AxQsLayout.QS,
                 section = AxQsGridSection.TILES,
                 availableIds =
                     tileSpecs +
@@ -116,6 +117,8 @@ internal fun ContentScope.AxQsMixedGrid(
                 defaultIds = tileSpecs,
             )
             .filterNot(controlIds.toSet()::contains)
+            .takeIf { !compact || hasTilesCard }
+            .orEmpty()
     val controlItems: List<AxQsGridItem<AxQsGridValue>> =
         fitAxQsGridItems(
             controlIds.map { id ->
@@ -162,18 +165,26 @@ internal fun ContentScope.AxQsMixedGrid(
                 value = values.getValue(id),
             )
         }
+    val connectivityTiles =
+        tiles
+            .filter { it.spec.spec in CONNECTIVITY_TILE_SPECS }
+            .sortedBy { CONNECTIVITY_TILE_SPECS.indexOf(it.spec.spec) }
+            .take(3)
+            .takeIf { AxQsControl.CONNECTIVITY.id in controlIds }
+            .orEmpty()
+    val bluetoothTile = tiles.firstOrNull { it.spec.spec == BLUETOOTH_TILE_SPEC }
     val visibleTiles =
-        (controlItems + tileItems).mapNotNull { (it.value as? AxQsGridValue.Tile)?.viewModel }
+        ((controlItems + tileItems).mapNotNull { (it.value as? AxQsGridValue.Tile)?.viewModel } +
+                connectivityTiles)
+            .distinct()
 
-    val itemContent: @Composable (AxQsGridItem<AxQsGridValue>) -> Unit = { item ->
-        when (val value = item.value) {
-            is AxQsGridValue.Tile ->
-                // The same element in both panels of the combined shade, so that a tile moves from
-                // its place in one to its place in the other.
-                Element(
-                    value.viewModel.spec.toElementKey(enableRevealEffect = false),
-                    Modifier.fillMaxSize(),
-                ) {
+    val tileContent: @Composable (AxQsGridItem<AxQsGridValue>) -> Unit = { item ->
+        (item.value as? AxQsGridValue.Tile)?.let { value ->
+            // The same element in both panels of the combined shade, so that a tile moves from its
+            // place in one to its place in the other.
+            val key = value.viewModel.spec.toElementKey(enableRevealEffect = false)
+            Element(key, Modifier.fillMaxSize()) {
+                GlassFade({ key.currentAlpha() ?: 1f }) {
                     this@AxQsMixedGrid.AxLiveTile(
                         tile = value.viewModel,
                         item = item,
@@ -183,29 +194,40 @@ internal fun ContentScope.AxQsMixedGrid(
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
-            is AxQsGridValue.Control ->
-                Element(CONTROL_ELEMENTS.getValue(value.control), Modifier.fillMaxSize()) {
-                    AxLiveControl(
-                        control = value.control,
-                        span = item.span,
-                        mediaViewModel = mediaViewModel,
-                        mediaViewModelFactory = mediaViewModelFactory,
-                        brightnessSliderViewModel = brightnessSliderViewModel,
-                        volumeSliderViewModel = volumeSliderViewModel,
-                        verticalSliderStyle = axQsViewModel.verticalSliderStyle(value.control),
-                        modifier = Modifier.fillMaxSize(),
-                    )
+            }
+        }
+    }
+    val itemContent: @Composable (AxQsGridItem<AxQsGridValue>) -> Unit = { item ->
+        when (val value = item.value) {
+            is AxQsGridValue.Tile -> tileContent(item)
+            is AxQsGridValue.Control -> {
+                val key = CONTROL_ELEMENTS.getValue(value.control)
+                Element(key, Modifier.fillMaxSize()) {
+                    GlassFade({ key.currentAlpha() ?: 1f }) {
+                        AxLiveControl(
+                            control = value.control,
+                            span = item.span,
+                            mediaViewModel = mediaViewModel,
+                            mediaViewModelFactory = mediaViewModelFactory,
+                            brightnessSliderViewModel = brightnessSliderViewModel,
+                            volumeSliderViewModel = volumeSliderViewModel,
+                            verticalSliderStyle = axQsViewModel.verticalSliderStyle(value.control),
+                            connectivityTiles = connectivityTiles,
+                            onDevicesClick = { bluetoothTile?.mainClick(null) },
+                            tilesCard = { ModularTilesCard(tileItems, content = tileContent) },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
+            }
         }
     }
 
+    val look = LocalModularQsLook.current
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val sidePadding =
-            ((maxWidth + inset * 2) * AxTileDefaults.SIDE_PADDING_FRACTION - inset).coerceAtLeast(
-                0.dp
-            )
+            ((maxWidth + inset * 2) * look.sidePaddingFraction - inset).coerceAtLeast(0.dp)
         val gridWidth = (maxWidth - sidePadding * 2).coerceAtLeast(0.dp)
-        val rowHeight = AxTileDefaults.TileHeight * LocalTileScale.current
         val spacing = AxTileDefaults.TileSpacing * LocalTileScale.current
         val circleCells =
             useAxQsCircleCells(
@@ -214,6 +236,9 @@ internal fun ContentScope.AxQsMixedGrid(
                 spacing = spacing,
                 allowCircles = controlColumns == tileColumns,
             )
+        val rowHeight =
+            if (circleCells) axQsGridCellWidth(gridWidth, controlColumns, spacing) / look.cellAspect
+            else AxTileDefaults.TileHeight * LocalTileScale.current
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = sidePadding),
             verticalArrangement = Arrangement.spacedBy(spacing),
@@ -240,15 +265,15 @@ internal fun ContentScope.AxQsMixedGrid(
                     columns = controlColumns,
                     rowHeight = rowHeight,
                     spacing = spacing,
-                    squareCells = circleCells,
                     modifier = Modifier.fillMaxWidth(),
                     content = itemContent,
                 )
             }
-            if (tileItems.isNotEmpty()) {
+            if (tileItems.isNotEmpty() && !hasTilesCard) {
                 AxQsTileGrid(
                     items = tileItems,
                     columns = tileColumns,
+                    rows = axQsViewModel.style.tileRows,
                     spacing = spacing,
                     showLabels = showTileLabels,
                     circleCells = circleCells,
@@ -289,9 +314,8 @@ private fun ContentScope.AxLiveTile(
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val shapeOverride =
             when {
-                item.span.columns == 1 && item.span.rows == 1 -> CircleShape
-                item.span.columns > 1 && item.span.rows == 1 -> RoundedCornerShape(percent = 50)
-                else -> RoundedCornerShape(AxQsControlCornerRadius)
+                item.span.rows == 1 -> LocalModularQsLook.current.pillShape
+                else -> LocalModularQsLook.current.cardShape
             }
         this@AxLiveTile.AxTile(
             tile = tile,
@@ -321,6 +345,9 @@ private fun AxLiveControl(
     brightnessSliderViewModel: BrightnessSliderViewModel,
     volumeSliderViewModel: AudioStreamSliderViewModel,
     verticalSliderStyle: AxQsVerticalSliderStyle,
+    connectivityTiles: List<TileViewModel>,
+    onDevicesClick: () -> Unit,
+    tilesCard: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier, contentAlignment = Alignment.Center) {
@@ -353,6 +380,12 @@ private fun AxLiveControl(
                     viewModel = volumeSliderViewModel,
                     modifier = Modifier.fillMaxSize(),
                 )
+            AxQsControl.DARK_MODE -> AxQsDarkModeButton(modifier = Modifier.fillMaxSize())
+            AxQsControl.SOUND_MODE -> AxQsSoundModeButton(modifier = Modifier.fillMaxSize())
+            AxQsControl.CONNECTIVITY ->
+                ModularConnectivityCard(connectivityTiles, Modifier.fillMaxSize())
+            AxQsControl.DEVICES -> ModularDevicesPill(onDevicesClick, Modifier.fillMaxSize())
+            AxQsControl.TILES -> tilesCard()
             AxQsControl.RINGER ->
                 RingerSliderTileContent(
                     shape = axQsControlShape(AxQsControl.RINGER, span),
@@ -363,7 +396,8 @@ private fun AxLiveControl(
                     viewModel = mediaViewModel,
                     span = span,
                     mediaViewModelFactory = mediaViewModelFactory,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier =
+                        Modifier.fillMaxSize().modularSurface(axQsControlShape(control, span)),
                     showPlaceholder = true,
                 )
         }

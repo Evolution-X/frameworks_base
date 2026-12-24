@@ -24,6 +24,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -35,6 +38,7 @@ import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.android.systemui.common.ui.compose.PagerDots
 import com.android.systemui.qs.panels.shared.model.AxQsGridItem
 import com.android.systemui.qs.panels.shared.model.AxQsGridPosition
 import com.android.systemui.qs.panels.shared.model.AxQsSpan
@@ -46,6 +50,7 @@ fun <T> AxQsGrid(
     columns: Int,
     rowHeight: Dp,
     spacing: Dp,
+    rowSpacing: Dp = spacing,
     modifier: Modifier = Modifier,
     maxRows: Int? = null,
     squareCells: Boolean = false,
@@ -80,7 +85,7 @@ fun <T> AxQsGrid(
         ) { measurables, constraints ->
             val width = constraints.maxWidth
             val horizontalSpacingPx = spacing.roundToPx()
-            val verticalSpacingPx = horizontalSpacingPx
+            val verticalSpacingPx = rowSpacing.roundToPx()
             val availableWidth = (width - horizontalSpacingPx * (columns - 1)).coerceAtLeast(0)
             val rowHeightPx = if (squareCells) availableWidth / columns else rowHeight.roundToPx()
 
@@ -238,10 +243,12 @@ fun <T> axQsGridRowCount(
     maxRows: Int?,
 ): Int = packItems(items, columns, maxRows).maxOfOrNull { it.row + it.item.span.rows } ?: 0
 
+/** The tiles that are not controls, in pages of [rows] rows, or all at once without it. */
 @Composable
 fun <T> AxQsTileGrid(
     items: List<AxQsGridItem<T>>,
     columns: Int,
+    rows: Int?,
     spacing: Dp,
     showLabels: Boolean,
     circleCells: Boolean,
@@ -249,35 +256,66 @@ fun <T> AxQsTileGrid(
     content: @Composable (AxQsGridItem<T>) -> Unit,
     label: @Composable (AxQsGridItem<T>) -> Unit = {},
 ) {
+    val look = LocalModularQsLook.current
+    val pages =
+        remember(items, columns, rows) {
+            if (rows == null) listOf(items) else items.chunked(columns * rows)
+        }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val tileHeight =
-            if (circleCells) axQsGridCellWidth(maxWidth, columns, spacing)
+            if (circleCells) axQsGridCellWidth(maxWidth, columns, spacing) / look.cellAspect
             else AxTileDefaults.TileHeight * LocalTileScale.current
-        AxQsGrid(
-            items = items,
-            columns = columns,
-            rowHeight = tileHeight + if (showLabels) AX_TILE_LABEL_HEIGHT else 0.dp,
-            spacing = spacing,
-            modifier = Modifier.fillMaxWidth(),
-        ) { item ->
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(
-                    Modifier.fillMaxWidth().height(tileHeight),
-                    contentAlignment = Alignment.Center,
+        val rowSpacing = look.labelRowGap?.takeIf { showLabels } ?: spacing
+        val page: @Composable (List<AxQsGridItem<T>>) -> Unit = { pageItems ->
+            AxQsGrid(
+                items = pageItems,
+                columns = columns,
+                rowHeight = tileHeight + if (showLabels) AX_TILE_LABEL_HEIGHT else 0.dp,
+                spacing = spacing,
+                rowSpacing = rowSpacing,
+                modifier = Modifier.fillMaxWidth(),
+            ) { item ->
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    content(item)
-                }
-                if (showLabels) {
                     Box(
-                        modifier = Modifier.fillMaxWidth().height(AX_TILE_LABEL_HEIGHT),
+                        Modifier.fillMaxWidth().height(tileHeight),
                         contentAlignment = Alignment.Center,
                     ) {
-                        label(item)
+                        content(item)
+                    }
+                    if (showLabels) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().height(AX_TILE_LABEL_HEIGHT),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            label(item)
+                        }
                     }
                 }
+            }
+        }
+        if (pages.size <= 1) {
+            page(items)
+        } else {
+            val pagerState = rememberPagerState { pages.size }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                HorizontalPager(
+                    state = pagerState,
+                    pageSpacing = spacing,
+                    beyondViewportPageCount = 1,
+                    verticalAlignment = Alignment.Top,
+                ) { index ->
+                    pages.getOrNull(index)?.let { page(it) }
+                }
+                PagerDots(
+                    pagerState = pagerState,
+                    activeColor = ModularQsColors.onPanel(),
+                    nonActiveColor = ModularQsColors.onPanel().copy(alpha = 0.3f),
+                    showArrows = false,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
             }
         }
     }
@@ -297,4 +335,4 @@ fun useAxQsCircleCells(
 fun axQsTileIconSize(tileSize: Dp): Dp =
     AxTileDefaults.IconSize * (tileSize / AxTileDefaults.TileHeight).coerceAtLeast(1f)
 
-val AX_TILE_MAX_SIZE = 85.dp
+val AX_TILE_MAX_SIZE = 100.dp

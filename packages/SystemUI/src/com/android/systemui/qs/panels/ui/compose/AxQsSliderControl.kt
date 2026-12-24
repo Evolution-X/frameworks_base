@@ -32,6 +32,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,6 +40,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,6 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -67,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -140,6 +144,7 @@ private fun AxQsSliderControl(
     modifier: Modifier = Modifier,
     interceptParentScroll: Boolean = true,
     mirrorInOverlay: Boolean = false,
+    fillHeight: Boolean = false,
     entranceProgress: () -> Float = { 1f },
     content: @Composable (sliderHeight: Dp, vertical: Boolean) -> Unit,
 ) {
@@ -149,8 +154,11 @@ private fun AxQsSliderControl(
         } else {
             Modifier
         }
+    // The other slider styles draw a track that is smaller than the control.
+    val surfaceModifier =
+        if (fillHeight) Modifier.modularSurface(LocalModularQsLook.current.pillShape) else Modifier
     Box(
-        modifier = modifier.then(mirrorModifier),
+        modifier = modifier.then(surfaceModifier).then(mirrorModifier),
         contentAlignment = Alignment.Center,
     ) {
         val view = LocalView.current
@@ -166,7 +174,12 @@ private fun AxQsSliderControl(
             contentAlignment = Alignment.Center,
         ) {
             val sliderWidth = if (vertical) maxHeight else maxWidth
-            val availableHeight = if (vertical) maxWidth else HorizontalSliderThumbHeight
+            val availableHeight =
+                when {
+                    vertical -> maxWidth
+                    fillHeight -> maxHeight
+                    else -> HorizontalSliderThumbHeight
+                }
             val sliderHeight = axQsSliderTrackHeight(availableHeight, vertical)
             val sliderLayoutDirection = if (vertical) LayoutDirection.Ltr else layoutDirection
             Box(
@@ -203,28 +216,31 @@ private fun Modifier.interceptParentScroll(enabled: Boolean, view: View): Modifi
     }
 }
 
+@Composable
+@ReadOnlyComposable
 internal fun axQsControlShape(
     control: AxQsControl,
     span: AxQsSpan,
     verticalStyle: AxQsVerticalSliderStyle = AxQsVerticalSliderStyle.M3_EXPRESSIVE,
 ): Shape {
+    val look = LocalModularQsLook.current
     return when {
-        control == AxQsControl.RINGER -> CircleShape
+        control == AxQsControl.RINGER || control == AxQsControl.DEVICES -> look.pillShape
+        control == AxQsControl.MEDIA && span.rows == 1 -> look.pillShape
         control.isVerticalSlider ->
             when (verticalStyle) {
                 AxQsVerticalSliderStyle.M3_EXPRESSIVE -> VerticalSliderShape
-                AxQsVerticalSliderStyle.PLATFORM,
-                AxQsVerticalSliderStyle.FLAT -> CircleShape
+                AxQsVerticalSliderStyle.PLATFORM -> CircleShape
+                AxQsVerticalSliderStyle.FLAT -> look.pillShape
             }
         control.isHorizontalSlider ->
-            if (verticalStyle == AxQsVerticalSliderStyle.FLAT) CircleShape
+            if (verticalStyle == AxQsVerticalSliderStyle.FLAT) look.pillShape
             else HorizontalSliderShape
         span == AxQsSpan.TileDefault && control != AxQsControl.MEDIA -> CircleShape
-        else -> RoundedCornerShape(AxQsControlCornerRadius)
+        else -> LocalModularQsLook.current.cardShape
     }
 }
 
-internal val AxQsControlCornerRadius = 20.dp
 private val HorizontalSliderCornerRadius = 12.dp
 private val VerticalSliderShape = RoundedCornerShape(30)
 private val HorizontalSliderShape = RoundedCornerShape(HorizontalSliderCornerRadius)
@@ -260,6 +276,7 @@ private fun AxQsSlider(
     vertical: Boolean,
     verticalStyle: AxQsVerticalSliderStyle,
     trackBackgroundColor: Color = Color.Transparent,
+    iconOnFill: Color = ModularQsColors.palette.sliderIconOnFill,
     icon: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -274,9 +291,7 @@ private fun AxQsSlider(
             valueRange = valueRange,
             enabled = enabled,
             interactionSource = interactionSource,
-            height =
-                if (vertical) AxTileDefaults.TileHeight * sliderScale
-                else HorizontalSliderThumbHeight,
+            iconOnFill = iconOnFill,
             icon = { icon(Modifier.size(FlatSliderIconSize).rotate(if (vertical) 90f else 0f)) },
             modifier = modifier,
         )
@@ -425,13 +440,14 @@ private fun AxQsFlatSlider(
     valueRange: ClosedFloatingPointRange<Float>,
     enabled: Boolean,
     interactionSource: MutableInteractionSource,
-    height: Dp,
+    iconOnFill: Color,
     icon: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val trackColor = ModularQsColors.sliderTrack()
     val fillColor = ModularQsColors.sliderFill()
-    val iconOnFill = ModularQsColors.sliderIconOnFill()
+    val look = LocalModularQsLook.current
+    val shape = look.pillShape
     val iconOnTrack = MaterialTheme.colorScheme.onSurface
     val range = valueRange.endInclusive - valueRange.start
     val fraction =
@@ -444,25 +460,39 @@ private fun AxQsFlatSlider(
         enabled = enabled,
         interactionSource = interactionSource,
         modifier = modifier,
-        thumb = { Spacer(Modifier.size(width = 0.dp, height = height)) },
+        thumb = { Spacer(Modifier.width(0.dp).fillMaxHeight()) },
         track = {
             BoxWithConstraints(
                 contentAlignment = Alignment.CenterStart,
                 modifier =
                     Modifier.fillMaxWidth()
-                        .height(height)
+                        .fillMaxHeight()
                         .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
-                        .clip(CircleShape)
+                        .clip(shape)
                         .background(trackColor)
                         .drawBehind {
                             val width = size.width * fraction
                             val left =
                                 if (layoutDirection == LayoutDirection.Rtl) size.width - width
                                 else 0f
-                            drawRect(fillColor, Offset(left, 0f), Size(width, size.height))
+                            if (look.roundSliderFill && width > 0f) {
+                                // Never narrower than a circle, so that its ends stay round.
+                                val round = maxOf(width, minOf(size.height, size.width))
+                                val start =
+                                    if (layoutDirection == LayoutDirection.Rtl) size.width - round
+                                    else 0f
+                                drawRoundRect(
+                                    fillColor,
+                                    Offset(start, 0f),
+                                    Size(round, size.height),
+                                    CornerRadius(size.height / 2),
+                                )
+                            } else {
+                                drawRect(fillColor, Offset(left, 0f), Size(width, size.height))
+                            }
                         },
             ) {
-                val iconCenter = height / 2
+                val iconCenter = maxHeight / 2
                 val tint = if (maxWidth * fraction >= iconCenter) iconOnFill else iconOnTrack
                 CompositionLocalProvider(LocalContentColor provides tint) {
                     Box(
@@ -501,6 +531,7 @@ internal fun AxQsSliderPreview(
         vertical = control.isVerticalSlider,
         modifier = modifier,
         interceptParentScroll = false,
+        fillHeight = verticalStyle == AxQsVerticalSliderStyle.FLAT,
     ) { sliderHeight, vertical ->
         Box(Modifier.fillMaxSize().gesturesDisabled().clearAndSetSemantics {}) {
             when (control) {
@@ -526,10 +557,7 @@ internal fun AxQsSliderPreview(
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
-                AxQsControl.AUTO_BRIGHTNESS,
-                AxQsControl.VOLUME_MUTE,
-                AxQsControl.RINGER,
-                AxQsControl.MEDIA -> Unit
+                else -> Unit
             }
         }
     }
@@ -550,6 +578,7 @@ internal fun AxQsBrightnessControl(
         mirrorInOverlay = mirrorInOverlay,
         entranceProgress = entranceProgress,
         modifier = modifier,
+        fillHeight = verticalStyle == AxQsVerticalSliderStyle.FLAT,
     ) { sliderHeight, verticalSlider ->
         AxBrightnessSlider(
             viewModel = viewModel,
@@ -587,8 +616,11 @@ private fun AxBrightnessSlider(
             0f,
             100f,
         )
+    val lookIcon = LocalModularQsLook.current.brightnessIcon
     val iconRes =
-        if (viewModel.autoMode) {
+        if (lookIcon != null) {
+            lookIcon
+        } else if (viewModel.autoMode) {
             R.drawable.ic_qs_brightness_auto_on
         } else {
             BrightnessSliderViewModel.getIconForPercentage(percentage)
@@ -722,6 +754,7 @@ internal fun AxQsVolumeControl(
     AxQsSliderControl(
         vertical = vertical,
         modifier = modifier,
+        fillHeight = verticalStyle == AxQsVerticalSliderStyle.FLAT,
     ) { sliderHeight, rotated ->
         AxVolumeSliderContent(
             state = state,
@@ -791,9 +824,19 @@ private fun AxVolumeSliderContent(
         sliderHeight = sliderHeight,
         vertical = vertical,
         verticalStyle = verticalStyle,
+        iconOnFill = ModularQsColors.palette.volumeIconOnFill,
         icon = { iconModifier ->
+            val look = LocalModularQsLook.current
+            val lookIcon =
+                if (state.value <= state.valueRange.start) look.volumeMutedIcon else look.volumeIcon
             val icon = state.icon
-            if (icon != null) {
+            if (lookIcon != null) {
+                Icon(
+                    painter = painterResource(lookIcon),
+                    contentDescription = null,
+                    modifier = iconModifier,
+                )
+            } else if (icon != null) {
                 SystemUiIcon(icon = icon, modifier = iconModifier)
             } else {
                 Icon(

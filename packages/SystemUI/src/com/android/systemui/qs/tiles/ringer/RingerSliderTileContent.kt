@@ -46,6 +46,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.android.systemui.qs.panels.ui.compose.AxTileDefaults
+import com.android.systemui.qs.panels.ui.compose.LocalModularQsLook
+import com.android.systemui.qs.panels.ui.compose.ModularQsColors
+import com.android.systemui.qs.panels.ui.compose.modularSurface
 import kotlin.math.roundToInt
 
 @Composable
@@ -78,7 +81,8 @@ fun RingerSliderTileContent(
     }
 
     val activeBg = MaterialTheme.colorScheme.primary
-    val activeIcon = MaterialTheme.colorScheme.onPrimary
+    val activeIcon = ModularQsColors.palette.ringerIcon
+    val showIcons = LocalModularQsLook.current.ringerIcons
 
     val neutralBg = AxTileDefaults.backgroundColor()
 
@@ -106,6 +110,7 @@ fun RingerSliderTileContent(
 
     BoxWithConstraints(
         modifier = modifier
+            .modularSurface(shape)
             .graphicsLayer { alpha = zenAlpha }
             .background(neutralBg, shape)
             .clip(shape)
@@ -141,15 +146,27 @@ fun RingerSliderTileContent(
                         animationSpec = tween(durationMillis = 200),
                         label = "RingerModeDotAlpha",
                     )
-                val dotOffset = (minCenter + dotStep * index - RINGER_DOT_SIZE / 2).coerceAtLeast(0.dp)
-                Box(
-                    modifier =
-                        Modifier.offset(x = dotOffset)
-                            .size(RINGER_DOT_SIZE)
-                            .align(Alignment.CenterStart)
-                            .graphicsLayer { alpha = dotAlpha }
-                            .background(neutralDot, CircleShape)
-                )
+                if (showIcons) {
+                    Icon(
+                        imageVector = option.icon,
+                        contentDescription = null,
+                        tint = neutralDot,
+                        modifier =
+                            Modifier.offset(x = minCenter + dotStep * index - iconSize / 2)
+                                .size(iconSize),
+                    )
+                } else {
+                    val dotOffset =
+                        (minCenter + dotStep * index - RINGER_DOT_SIZE / 2).coerceAtLeast(0.dp)
+                    Box(
+                        modifier =
+                            Modifier.offset(x = dotOffset)
+                                .size(RINGER_DOT_SIZE)
+                                .align(Alignment.CenterStart)
+                                .graphicsLayer { alpha = dotAlpha }
+                                .background(neutralDot, CircleShape)
+                    )
+                }
             }
         }
 
