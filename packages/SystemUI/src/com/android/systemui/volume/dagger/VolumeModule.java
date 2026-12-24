@@ -19,6 +19,7 @@ package com.android.systemui.volume.dagger;
 import android.content.BroadcastReceiver;
 
 import com.android.systemui.CoreStartable;
+import com.android.systemui.axion.volume.dagger.AxionVolumeSubcomponentModule;
 import com.android.systemui.cos.CosVolumeModule;
 import com.android.systemui.plugins.VolumeDialog;
 import com.android.systemui.statusbar.policy.ConfigurationController;
@@ -43,6 +44,7 @@ import dagger.multibindings.IntoSet;
         includes = {
                 AudioModule.class,
                 AudioSharingModule.class,
+                AxionVolumeSubcomponentModule.class,
                 AncModule.class,
                 CaptioningModule.class,
                 CosVolumeModule.class,

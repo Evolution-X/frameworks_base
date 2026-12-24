@@ -19,12 +19,14 @@ package com.android.systemui.volume.dialog.ui.viewmodel
 import android.content.Context
 import android.content.IntentFilter
 import com.android.internal.logging.UiEventLogger
+import com.android.systemui.axion.volume.AxionVolumeDialogLauncher
 import com.android.systemui.broadcast.BroadcastDispatcher
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.res.R
 import com.android.systemui.settings.brightness.BrightnessDialog.ACTION_BRIGHTNESS_DIALOG_SHOWING
 import com.android.systemui.settings.brightness.BrightnessDialog.PERMISSION_SELF
 import com.android.systemui.volume.Events
+import com.android.systemui.volume.VolumePanelStyle
 import com.android.systemui.volume.dialog.VolumeDialog
 import com.android.systemui.volume.dialog.VolumeDialogAnimation
 import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogPlugin
@@ -56,6 +58,7 @@ constructor(
     private val dialogSafetyWarningInteractor: VolumeDialogSafetyWarningInteractor,
     private val dialogCsdWarningInteractor: VolumeDialogCsdWarningInteractor,
     private val volumeDialogFactory: VolumeDialog.Factory,
+    private val axionVolumeDialogLauncher: AxionVolumeDialogLauncher,
     private val logger: VolumeDialogLogger,
     val csdWarningConfigModel: CsdWarningConfigModel,
     private val uiEventLogger: UiEventLogger,
@@ -112,7 +115,15 @@ constructor(
         dialogCsdWarningInteractor.onCsdWarningDismissed()
     }
 
-    private suspend fun showDialog(): Unit = suspendCoroutine { continuation ->
+    private suspend fun showDialog() {
+        if (VolumePanelStyle.current(context).isCompose) {
+            axionVolumeDialogLauncher.show()
+        } else {
+            showStockDialog()
+        }
+    }
+
+    private suspend fun showStockDialog(): Unit = suspendCoroutine { continuation ->
         volumeDialogFactory
             .create(isVolumeDialogVertical, volumeDialogAnimation)
             .apply {

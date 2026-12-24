@@ -29,10 +29,16 @@ enum class VolumePanelStyle(val value: Int) {
 
     MYUI(3),
 
-    COLOR_OS(4);
+    COLOR_OS(4),
+
+    NOTHING_OS(5);
 
     val isCard: Boolean
         get() = this == ONE_UI || this == MYUI
+
+    /** Whether the style is a panel of its own made in Compose, not a look of the stock one. */
+    val isCompose: Boolean
+        get() = this == NOTHING_OS
 
     companion object {
         const val SETTING_NAME = "volume_panel_style"
