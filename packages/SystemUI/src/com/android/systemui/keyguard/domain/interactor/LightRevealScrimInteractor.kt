@@ -24,8 +24,10 @@ import com.android.systemui.keyguard.data.repository.DEFAULT_REVEAL_DURATION
 import com.android.systemui.keyguard.data.repository.LightRevealScrimRepository
 import com.android.systemui.keyguard.data.repository.MINMODE_REVEAL_DURATION
 import com.android.systemui.keyguard.shared.model.BiometricUnlockMode
+import com.android.systemui.keyguard.shared.model.DozeStateModel
 import com.android.systemui.keyguard.shared.model.Edge
 import com.android.systemui.keyguard.shared.model.KeyguardState
+import com.android.systemui.keyguard.shared.model.isPulsing
 import com.android.systemui.minmode.MinModeManager
 import com.android.systemui.power.domain.interactor.ControlScreenOffInteractor
 import com.android.systemui.power.domain.interactor.PowerInteractor
@@ -43,6 +45,8 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -62,6 +66,7 @@ constructor(
     private val minModeManagerOptional: Optional<MinModeManager>,
     private val controlScreenOffInteractor: Lazy<ControlScreenOffInteractor>,
     private val biometricUnlockInteractor: Lazy<BiometricUnlockInteractor>,
+    private val keyguardInteractor: Lazy<KeyguardInteractor>,
     private val sceneInteractor: Lazy<SceneInteractor>,
 ) {
     private val minModeManager = minModeManagerOptional.orElse(null)
@@ -194,21 +199,35 @@ constructor(
                 if (!wallpaperSupportsAmbientMode) {
                     flowOf(1f)
                 } else {
-                    anyOf(
-                            transitionInteractor.isInTransition(
-                                edge = Edge.create(Scenes.Gone, KeyguardState.AOD),
-                                edgeWithoutSceneContainer =
-                                    Edge.create(KeyguardState.GONE, KeyguardState.AOD),
+                    combine(
+                            anyOf(
+                                transitionInteractor.isInTransition(
+                                    edge = Edge.create(Scenes.Gone, KeyguardState.AOD),
+                                    edgeWithoutSceneContainer =
+                                        Edge.create(KeyguardState.GONE, KeyguardState.AOD),
+                                ),
+                                transitionInteractor.isInTransition(
+                                    Edge.create(KeyguardState.OCCLUDED, KeyguardState.AOD)
+                                ),
                             ),
-                            transitionInteractor.isInTransition(
-                                Edge.create(KeyguardState.OCCLUDED, KeyguardState.AOD)
-                            ),
-                        )
-                        .flatMapLatest { isInTransition ->
+                            keyguardInteractor.get().isAodAvailable,
+                            keyguardInteractor.get().dozeTransitionModel,
+                        ) { isInTransition, isAodAvailable, dozeTransition ->
+                            val allowAmbientScrimAlpha =
+                                isAodAvailable ||
+                                    dozeTransition.to == DozeStateModel.DOZE_REQUEST_PULSE ||
+                                    dozeTransition.to.isPulsing() ||
+                                    (dozeTransition.to == DozeStateModel.FINISH &&
+                                        dozeTransition.from.isPulsing())
+                            isInTransition || !allowAmbientScrimAlpha
+                        }
+                        .distinctUntilChanged()
+                        .flatMapLatest { forceOpaque ->
                             // During transitions like GONE->AOD, surfaces like the launcher may be
                             // visible until WM is told to hide them, which occurs at the end of the
-                            // animation. Use an opaque scrim until this transition is complete.
-                            if (isInTransition) {
+                            // animation. Use an opaque scrim until this transition is complete, and
+                            // while not pulsing with AOD off, so waking reveals from solid black.
+                            if (forceOpaque) {
                                 flowOf(1f)
                             } else {
                                 repository.useDarkWallpaperScrim.map { useDarkScrim ->

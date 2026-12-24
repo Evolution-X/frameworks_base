@@ -50,13 +50,17 @@ constructor(
         // Lockscreen scene) to the Occluded scene. The flicker was caused by the behind scrim
         !sceneInteractor.transitionState.isTransitioning(to = Scenes.Occluded) &&
             !sceneInteractor.transitionState.isIdle(Overlays.Bouncer) &&
-            // Hide during unlocked screen off, the LightRevealScrim is visible during this time.
-            // Check wakefulness so we don't hide it during lockdown.
+            // Hide during unlocked or occluded screen off, the LightRevealScrim is visible during
+            // this time. Check wakefulness so we don't hide it during lockdown.
             !(powerInteractor.detailedWakefulnessState.isAsleep() &&
-                sceneInteractor.transitionState.isTransitioning(
+                (sceneInteractor.transitionState.isTransitioning(
                     from = Scenes.Gone,
                     to = Scenes.Lockscreen,
-                ))
+                ) ||
+                    sceneInteractor.transitionState.isTransitioning(
+                        from = Scenes.Occluded,
+                        to = Scenes.Lockscreen,
+                    )))
     }
 
     /**
