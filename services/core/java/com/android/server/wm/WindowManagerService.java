@@ -348,6 +348,7 @@ import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.annotations.VisibleForTesting.Visibility;
 import com.android.internal.os.IResultReceiver;
 import com.android.internal.os.TransferPipe;
+import com.android.internal.graphics.drawable.AxBlurCustomization;
 import com.android.internal.policy.IKeyguardDismissCallback;
 import com.android.internal.policy.IKeyguardLockedStateListener;
 import com.android.internal.policy.IShortcutService;
@@ -904,6 +905,16 @@ public class WindowManagerService extends IWindowManager.Stub
                 HIDE_SCREEN_CAPTURE_STATUS);
         private final Uri mWindowIgnoreSecureUri = Settings.Global.getUriFor(
                 Settings.Global.WINDOW_IGNORE_SECURE);
+        private final Uri mLiquidGlassUri = Settings.Secure.getUriFor(LIQUID_GLASS_SETTING);
+        private final Uri mLiquidGlassStyleUri =
+                Settings.Secure.getUriFor(LIQUID_GLASS_STYLE_SETTING);
+        private final Uri mLiquidGlassRefractionUri =
+                Settings.Secure.getUriFor(LIQUID_GLASS_REFRACTION_SETTING);
+        private final Uri mLiquidGlassTintUri =
+                Settings.Secure.getUriFor(LIQUID_GLASS_TINT_SETTING);
+        private final Uri mLiquidGlassHighlightUri =
+                Settings.Secure.getUriFor(LIQUID_GLASS_HIGHLIGHT_SETTING);
+        private AxBlurCustomization mGlassCustomization;
 
         public SettingsObserver() {
             super(new Handler());
@@ -956,11 +967,28 @@ public class WindowManagerService extends IWindowManager.Stub
                     UserHandle.USER_ALL);
             resolver.registerContentObserver(mWindowIgnoreSecureUri, false, this,
                     UserHandle.USER_ALL);
+            resolver.registerContentObserver(mLiquidGlassUri, false, this, UserHandle.USER_ALL);
+            resolver.registerContentObserver(mLiquidGlassStyleUri, false, this,
+                    UserHandle.USER_ALL);
+            resolver.registerContentObserver(mLiquidGlassRefractionUri, false, this,
+                    UserHandle.USER_ALL);
+            resolver.registerContentObserver(mLiquidGlassTintUri, false, this,
+                    UserHandle.USER_ALL);
+            resolver.registerContentObserver(mLiquidGlassHighlightUri, false, this,
+                    UserHandle.USER_ALL);
         }
 
         @Override
         public void onChange(boolean selfChange, Uri uri) {
             if (uri == null) {
+                return;
+            }
+
+            if (mLiquidGlassUri.equals(uri) || mLiquidGlassStyleUri.equals(uri)
+                    || mLiquidGlassRefractionUri.equals(uri)
+                    || mLiquidGlassTintUri.equals(uri)
+                    || mLiquidGlassHighlightUri.equals(uri)) {
+                syncLiquidGlass(mContext.getContentResolver());
                 return;
             }
 
@@ -1049,6 +1077,11 @@ public class WindowManagerService extends IWindowManager.Stub
             updateMagnifyIme();
             updateEvolutionBlockScreenCaptureDetection();
             updateWallpaperZoomEnabled();
+            syncLiquidGlass(mContext.getContentResolver());
+            if (mGlassCustomization == null) {
+                mGlassCustomization = AxBlurCustomization.getInstance(mContext);
+                mGlassCustomization.addListener(() -> syncGlassCustomization(mGlassCustomization));
+            }
         }
 
         void updateWallpaperZoomEnabled() {
@@ -8164,6 +8197,78 @@ public class WindowManagerService extends IWindowManager.Stub
     @Override
     public int getDockedStackSide() {
         return 0;
+    }
+
+    // The Liquid Glass switches of Evolver, handed to SurfaceFlinger as properties.
+    private static final String LIQUID_GLASS_SETTING = "liquid_glass";
+    private static final String LIQUID_GLASS_PROPERTY = "persist.sys.evolution.liquid_glass";
+
+    private static final String LIQUID_GLASS_STYLE_SETTING = "liquid_glass_style";
+    private static final String LIQUID_GLASS_STYLE_PROPERTY =
+            "persist.sys.evolution.liquid_glass_style";
+
+    // How strongly the iOS style's glass rims refract, 0-100% of the strongest bend.
+    private static final String LIQUID_GLASS_REFRACTION_SETTING = "liquid_glass_refraction";
+    private static final String LIQUID_GLASS_REFRACTION_PROPERTY =
+            "persist.sys.evolution.liquid_glass_refraction";
+    private static final int LIQUID_GLASS_REFRACTION_DEFAULT = 60;
+
+    // Darkens (-100) or lightens (100) the glass.
+    private static final String LIQUID_GLASS_TINT_SETTING = "liquid_glass_tint";
+    private static final String LIQUID_GLASS_TINT_PROPERTY =
+            "persist.sys.evolution.liquid_glass_tint";
+
+    // The light on the rims, in percent of the default.
+    private static final String LIQUID_GLASS_HIGHLIGHT_SETTING = "liquid_glass_highlight";
+    private static final String LIQUID_GLASS_HIGHLIGHT_PROPERTY =
+            "persist.sys.evolution.liquid_glass_highlight";
+
+    private static void syncLiquidGlass(ContentResolver resolver) {
+        final boolean on = Settings.Secure.getIntForUser(resolver, LIQUID_GLASS_SETTING, 0,
+                UserHandle.USER_CURRENT) != 0;
+        SystemProperties.set(LIQUID_GLASS_PROPERTY, on ? "1" : "0");
+        final int style = Settings.Secure.getIntForUser(resolver, LIQUID_GLASS_STYLE_SETTING, 0,
+                UserHandle.USER_CURRENT);
+        SystemProperties.set(LIQUID_GLASS_STYLE_PROPERTY, style == 1 ? "cos" : "ios");
+        final int refraction = Settings.Secure.getIntForUser(resolver,
+                LIQUID_GLASS_REFRACTION_SETTING, LIQUID_GLASS_REFRACTION_DEFAULT,
+                UserHandle.USER_CURRENT);
+        SystemProperties.set(LIQUID_GLASS_REFRACTION_PROPERTY,
+                Integer.toString(Math.max(0, Math.min(100, refraction))));
+        final int tint = Settings.Secure.getIntForUser(resolver, LIQUID_GLASS_TINT_SETTING, 0,
+                UserHandle.USER_CURRENT);
+        SystemProperties.set(LIQUID_GLASS_TINT_PROPERTY,
+                Integer.toString(Math.max(-100, Math.min(100, tint))));
+        final int highlight = Settings.Secure.getIntForUser(resolver,
+                LIQUID_GLASS_HIGHLIGHT_SETTING, 100, UserHandle.USER_CURRENT);
+        SystemProperties.set(LIQUID_GLASS_HIGHLIGHT_PROPERTY,
+                Integer.toString(Math.max(0, Math.min(200, highlight))));
+    }
+
+    // Evolver's edge highlight and blur tint (Settings.Global ax_blur_*), which
+    // SurfaceFlinger draws on the glass cards it composites. See BlurFilter.cpp.
+    private static final String LIQUID_GLASS_RIM_PROPERTY = "persist.sys.evolution.liquid_glass_rim";
+    private static final String LIQUID_GLASS_AX_TINT_PROPERTY =
+            "persist.sys.evolution.liquid_glass_ax_tint";
+
+    private void syncGlassCustomization(AxBlurCustomization customization) {
+        final AxBlurCustomization.State state = customization.getState();
+        final AxBlurCustomization.Rim rim = state.rim;
+        final String value = !rim.enabled ? "" : String.format(java.util.Locale.ROOT,
+                "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%08x",
+                rim.style, Math.round(rim.strength * 100), Math.round(rim.lightAngleDeg),
+                Math.round(rim.lightIntensity * 100), Math.round(rim.oppositeLightIntensity * 100),
+                Math.round(rim.lightAngleRange * 100), Math.round(rim.glassEdgeWidthDp * 10),
+                Math.round(rim.glassEdgePower * 10), Math.round(rim.topAlpha * 100),
+                Math.round(rim.bottomAlpha * 100), Math.round(rim.sideAlpha * 100),
+                Math.round(rim.edgeWidthDp * 10), Math.round(rim.glowDepthDp * 10),
+                Math.round(rim.glowAlpha * 100), Math.round(rim.cornerWidthScale * 100),
+                Math.round(rim.cornerAlphaScale * 100), Math.round(rim.cornerTaperPower * 10),
+                rim.color);
+        SystemProperties.set(LIQUID_GLASS_RIM_PROPERTY, value);
+        final int tint = state.resolveTint(mContext, 0);
+        SystemProperties.set(LIQUID_GLASS_AX_TINT_PROPERTY,
+                (tint >>> 24) == 0 ? "" : String.format(java.util.Locale.ROOT, "%08x", tint));
     }
 
     void setForceDesktopModeOnExternalDisplays(boolean forceDesktopModeOnExternalDisplays) {
