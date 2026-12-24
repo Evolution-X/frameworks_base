@@ -4,7 +4,6 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.Context
-import android.content.Intent
 import android.graphics.ImageDecoder
 import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
@@ -71,7 +70,10 @@ constructor(
                     BluetoothDevice.METADATA_MAIN_ICON -> loadDeviceImage(device, force = true)
                     BluetoothDevice.METADATA_UNTETHERED_LEFT_BATTERY,
                     BluetoothDevice.METADATA_UNTETHERED_RIGHT_BATTERY,
-                    BluetoothDevice.METADATA_UNTETHERED_CASE_BATTERY -> refreshDeviceBatteries(device)
+                    BluetoothDevice.METADATA_UNTETHERED_CASE_BATTERY,
+                    BluetoothDevice.METADATA_UNTETHERED_LEFT_CHARGING,
+                    BluetoothDevice.METADATA_UNTETHERED_RIGHT_CHARGING,
+                    BluetoothDevice.METADATA_UNTETHERED_CASE_CHARGING -> refreshDeviceBatteries(device)
                 }
             }
         }
@@ -159,8 +161,28 @@ constructor(
                     readBatteryMetadata(device, BluetoothDevice.METADATA_UNTETHERED_RIGHT_BATTERY),
                 caseBatteryLevel =
                     readBatteryMetadata(device, BluetoothDevice.METADATA_UNTETHERED_CASE_BATTERY),
+                leftCharging =
+                    readChargingMetadata(device, BluetoothDevice.METADATA_UNTETHERED_LEFT_CHARGING),
+                rightCharging =
+                    readChargingMetadata(
+                        device,
+                        BluetoothDevice.METADATA_UNTETHERED_RIGHT_CHARGING,
+                    ),
+                caseCharging =
+                    readChargingMetadata(device, BluetoothDevice.METADATA_UNTETHERED_CASE_CHARGING),
             )
     }
+
+    private fun readChargingMetadata(device: BluetoothDevice, key: Int): Boolean =
+        try {
+            device
+                .getMetadata(key)
+                ?.toString(Charsets.UTF_8)
+                ?.trim()
+                .equals("true", ignoreCase = true)
+        } catch (_: RuntimeException) {
+            false
+        }
 
     private fun readBatteryMetadata(device: BluetoothDevice, key: Int): Int? =
         try {
@@ -203,14 +225,6 @@ constructor(
                 val artwork =
                     withContext(backgroundDispatcher) {
                         try {
-                            if (uri.scheme == "content") {
-                                try {
-                                    context.contentResolver.takePersistableUriPermission(
-                                        uri,
-                                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                                    )
-                                } catch (_: SecurityException) {}
-                            }
                             val source = ImageDecoder.createSource(context.contentResolver, uri)
                             val bitmap =
                                 ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
@@ -263,6 +277,7 @@ constructor(
     private val hotspotCallback =
         object : HotspotController.Callback {
             override fun onHotspotChanged(enabled: Boolean, numDevices: Int) {
+                if (!hotspotListening) return
                 if (enabled) {
                     if (!hotspotDismissed) {
                         _hotspotEvent.value = IslandEvent.Hotspot(numDevices = numDevices)
@@ -279,6 +294,7 @@ constructor(
         vpnJob =
             applicationScope.launch(backgroundDispatcher) {
                 vpnInteractor.vpnState.collect { state ->
+                    if (!vpnListening) return@collect
                     if (state.isEnabled) {
                         if (vpnDismissed) return@collect
                         val existing = _vpnEvent.value
@@ -303,9 +319,9 @@ constructor(
             }
     }
 
-    private var btListening = false
-    private var hotspotListening = false
-    private var vpnListening = false
+    @Volatile private var btListening = false
+    @Volatile private var hotspotListening = false
+    @Volatile private var vpnListening = false
 
     fun startBluetooth() {
         if (btListening) return
@@ -349,10 +365,11 @@ constructor(
     }
 
     fun stopVpn() {
-        if (!vpnListening) return
+        if (!vpnListening && vpnJob == null) return
         vpnListening = false
         vpnJob?.cancel()
         vpnJob = null
+        wasVpnEnabled = false
         _vpnEvent.value = null
     }
 
@@ -365,7 +382,6 @@ constructor(
     }
 
     fun stopListening() {
-        if (!listening) return
         listening = false
         stopBluetooth()
         stopHotspot()

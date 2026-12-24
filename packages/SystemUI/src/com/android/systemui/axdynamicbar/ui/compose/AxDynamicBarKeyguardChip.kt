@@ -10,13 +10,14 @@ import com.android.systemui.animation.Expandable as SystemUiExpandable
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.keyframes
 import kotlin.math.abs
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -24,6 +25,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.animation.fadeIn
@@ -35,10 +37,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -64,46 +63,35 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.drop
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.android.systemui.axdynamicbar.model.IslandEvent
 import com.android.systemui.axdynamicbar.model.RecordingState
 import com.android.systemui.axdynamicbar.shared.*
@@ -118,12 +106,6 @@ import java.util.Calendar
 private val ChipHeight = 36.dp
 private val ChipShape = ShapeChip
 private val ChipIconSize = ChipHeight - SpaceLg
-private val MusicChipHeight = 58.dp
-private val MusicChipMinWidth = 130.dp
-private val MusicActionSize = MusicChipHeight - 16.dp
-private val MusicActionIconSize = MusicChipHeight - 26.dp
-private val MusicPlayPauseSize = MusicChipHeight - 24.dp
-private val MusicPlayPauseIconSize = MusicChipHeight - 34.dp
 private val ActionSize = SpacePanel
 private val ActionIconSize = SizeBadge
 private val BatteryIconSize = ChipHeight - SpaceXxl
@@ -139,7 +121,7 @@ private val MultiLineChipHeight = 48.dp
 @Composable
 private fun chipFillColor(): Color = CardBg.copy(alpha = AlphaGlass)
 
-/** Shared frosted shell for every keyguard chip: blur + glass fill + hairline, pill-shaped. */
+/** Shared frosted shell for every keyguard chip: surface-tinted frost with a rim, pill-shaped. */
 @Composable
 private fun GlassChip(
     height: Dp,
@@ -149,7 +131,13 @@ private fun GlassChip(
 ) {
     Box(
         // ShapeChip is a 50 % pill; the blur needs the matching radius explicitly.
-        modifier = modifier.islandBlur(cornerRadius = height / 2, fallbackColor = CardBg, alpha = blurAlpha),
+        modifier = modifier.islandBlur(
+            cornerRadius = height / 2,
+            fallbackColor = CardBg,
+            tint = chipFillColor(),
+            alpha = blurAlpha,
+            highlightWidth = ChipHighlightWidth,
+        ),
         contentAlignment = Alignment.Center,
     ) {
         content()
@@ -172,80 +160,143 @@ fun AxDynamicBarKeyguardChip(
     val isOnKeyguard by viewModel.isOnKeyguard.collectAsStateWithLifecycle()
     val isEnabled by viewModel.isEnabled.collectAsStateWithLifecycle()
     val isKeyguardEnabled by viewModel.isKeyguardEnabled.collectAsStateWithLifecycle()
-    val isKeyguardMusicPillEnabled by viewModel.isKeyguardMusicPillEnabled.collectAsStateWithLifecycle()
     val keyguardBatteryChipMode by viewModel.keyguardBatteryChipMode.collectAsStateWithLifecycle()
     val batteryInfo by viewModel.keyguardBatteryInfo.collectAsStateWithLifecycle()
     val isKeyguardExpanded by viewModel.isKeyguardExpanded.collectAsStateWithLifecycle()
+    val focusedEventId by viewModel.focusedEventId.collectAsStateWithLifecycle()
     val touchSlop = LocalViewConfiguration.current.touchSlop
     val batteryString by viewModel.batteryString.collectAsStateWithLifecycle()
+    val morphEnabled by viewModel.chipMorphEnabled.collectAsStateWithLifecycle()
+    val view = LocalView.current
 
     val motionScheme = MaterialTheme.motionScheme
     val expandableController = rememberExpandableController(color = Color.Transparent, shape = ChipShape)
 
     Box(modifier = modifier) {
 
-        val expandedVisibleState = remember { MutableTransitionState(false) }
-        expandedVisibleState.targetState = isKeyguardExpanded && state != null
-        LaunchedEffect(expandedVisibleState.isIdle, expandedVisibleState.currentState) {
-            if (expandedVisibleState.isIdle && !expandedVisibleState.currentState) {
-                viewModel.keyguardExpansion.notifyCollapseSettled()
+        val panelTarget = isKeyguardExpanded && state != null
+        // Chip bounds frozen at expand time; the view is relaid out while the panel is open.
+        var chipBounds by remember { mutableStateOf<Rect?>(null) }
+        var liveChipBounds by remember { mutableStateOf<Rect?>(null) }
+        // Keeps the chip back until the panel has shrunk into it.
+        var panelHold by remember { mutableStateOf(false) }
+        // Keeps the pill transition until the chip has settled back in.
+        var chipMorphHold by remember { mutableStateOf(false) }
+        LaunchedEffect(panelTarget, morphEnabled) {
+            if (panelTarget && morphEnabled) {
+                panelHold = true
+                chipMorphHold = true
             }
         }
-        val panelBlurAlpha by animateFloatAsState(
-            targetValue = if (expandedVisibleState.targetState) 1f else 0f,
-            animationSpec = motionScheme.fastEffectsSpec(),
-            label = "kg_panel_blur_alpha",
-        )
-        CompositionLocalProvider(LocalBlurAlpha provides panelBlurAlpha) {
-            AnimatedVisibility(
-                visibleState = expandedVisibleState,
-                enter = fadeIn(motionScheme.defaultEffectsSpec()),
-                exit = fadeOut(motionScheme.defaultEffectsSpec()),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.Center),
-            ) {
-                state?.let {
+        val morphDriven = morphEnabled && (panelTarget || chipMorphHold)
+
+        val expandedContent: @Composable (Modifier) -> Unit = { panelModifier ->
+            state?.let {
+                val focused = it.allEvents.firstOrNull { e -> e.id == focusedEventId }
+                IslandCardTheme {
+                  ProvideLyricsKeepScreenOn(viewModel.lyricsKeepScreenOn) {
                     KeyguardExpandedContent(
-                        event = it.event,
+                        event = focused ?: it.event,
                         allEvents = it.allEvents,
                         interactor = viewModel.interactor,
                         onCollapse = { viewModel.keyguardExpansion.collapse() },
                         hapticsViewModelFactory = viewModel.interactor.sliderHapticsViewModelFactory,
+                        panelModifier = panelModifier,
                     )
+                  }
                 }
             }
         }
 
+        if (morphEnabled) {
+            ChipMorphContainer(
+                visible = panelTarget,
+                chipBounds = chipBounds,
+                onHidden = {
+                    panelHold = false
+                    viewModel.keyguardExpansion.notifyCollapseSettled()
+                },
+                content = expandedContent,
+            )
+        } else {
+            val expandedVisibleState = remember { MutableTransitionState(false) }
+            expandedVisibleState.targetState = panelTarget
+            LaunchedEffect(expandedVisibleState.isIdle, expandedVisibleState.currentState) {
+                if (expandedVisibleState.isIdle && !expandedVisibleState.currentState) {
+                    viewModel.keyguardExpansion.notifyCollapseSettled()
+                }
+            }
+            val panelBlurAlpha by animateFloatAsState(
+                targetValue = if (expandedVisibleState.targetState) 1f else 0f,
+                animationSpec = motionScheme.fastEffectsSpec(),
+                label = "kg_panel_blur_alpha",
+            )
+            CompositionLocalProvider(LocalBlurAlpha provides panelBlurAlpha) {
+                AnimatedVisibility(
+                    visibleState = expandedVisibleState,
+                    enter = fadeIn(motionScheme.defaultEffectsSpec()),
+                    exit = fadeOut(motionScheme.defaultEffectsSpec()),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.Center),
+                ) {
+                    expandedContent(Modifier)
+                }
+            }
+        }
+
+        val chipVisible = isOnKeyguard && isEnabled && isKeyguardEnabled && !isKeyguardExpanded &&
+            !(morphEnabled && panelHold)
+        val chipVisibleState = remember { MutableTransitionState(chipVisible) }
+        chipVisibleState.targetState = chipVisible
+        LaunchedEffect(chipVisibleState.isIdle, chipVisibleState.currentState, isOnKeyguard) {
+            if (!isOnKeyguard || (chipVisibleState.isIdle && chipVisibleState.currentState)) {
+                chipMorphHold = false
+            }
+        }
+
         AnimatedVisibility(
-            visible = isOnKeyguard && isEnabled && isKeyguardEnabled && !isKeyguardExpanded,
-            enter = fadeIn(tween(durationMillis = 200, delayMillis = 300)) +
-                scaleIn(
-                    initialScale = 0.9f,
-                    animationSpec = tween(durationMillis = 200, delayMillis = 300),
-                ),
-            exit = fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(targetScale = 0.9f, animationSpec = motionScheme.fastSpatialSpec()),
+            visibleState = chipVisibleState,
+            enter = if (morphDriven) EnterTransition.None else
+                fadeIn(tween(durationMillis = 200, delayMillis = 300)) +
+                    scaleIn(
+                        initialScale = 0.9f,
+                        animationSpec = tween(durationMillis = 200, delayMillis = 300),
+                    ),
+            exit = if (morphDriven) ExitTransition.None else
+                fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(targetScale = 0.9f, animationSpec = motionScheme.fastSpatialSpec()),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .pointerInput(viewModel) {
+                .onGloballyPositioned {
+                    if (it.size.width > 0 && it.size.height > 0) {
+                        val bounds = it.boundsOnScreen(view)
+                        liveChipBounds = bounds
+                        if (!isKeyguardExpanded) chipBounds = bounds
+                    }
+                }
+                .pointerInput(viewModel, state?.event?.id) {
                     awaitEachGesture {
                         val down = awaitFirstDown(pass = PointerEventPass.Initial)
-                        val startX = down.position.x
+                        val start = down.position
                         var dragging = false
                         var totalDx = 0f
+                        var canceled = false
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val change = event.changes.firstOrNull() ?: break
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            val dx = change.position.x - start.x
+                            val dy = change.position.y - start.y
                             if (!change.pressed) {
-                                if (dragging) {
+                                if (dragging && !canceled && !change.isConsumed) {
                                     change.consume()
-                                    if (totalDx > 0) viewModel.cyclePrev()
+                                    if (totalDx > 0f) viewModel.cyclePrev()
                                     else viewModel.cycleNext()
                                 }
                                 break
                             }
-                            val dx = change.position.x - startX
-                            if (!dragging && abs(dx) > touchSlop) {
+                            if (change.isConsumed && !dragging) { canceled = true; break }
+                            if (!dragging && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
+                                if (abs(dy) >= abs(dx)) break
                                 dragging = true
                             }
                             if (dragging) {
@@ -259,105 +310,112 @@ fun AxDynamicBarKeyguardChip(
             // Captured before AnimatedContent shadows `transition`; mirrors the delayed enter above.
             val chipBlurAlpha by transition.animateFloat(
                 transitionSpec = {
-                    if (targetState == EnterExitState.Visible) {
-                        tween<Float>(durationMillis = 200, delayMillis = 300)
-                    } else {
-                        motionScheme.fastEffectsSpec<Float>()
+                    when {
+                        morphDriven -> snap<Float>()
+                        targetState == EnterExitState.Visible ->
+                            tween<Float>(durationMillis = 200, delayMillis = 300)
+                        else -> motionScheme.fastEffectsSpec<Float>()
                     }
                 },
                 label = "kg_chip_blur_visibility",
-            ) { if (it == EnterExitState.Visible) 1f else 0f }
-
-            val chipState = state
-            if (chipState != null) {
-                val rawEvent = chipState.notificationAlert ?: chipState.event
-                val displayEvent: com.android.systemui.axdynamicbar.model.IslandEvent? =
+            ) { if (it == EnterExitState.Visible || morphDriven) 1f else 0f }
+            val morphScale by transition.animateFloat(
+                transitionSpec = {
                     when {
-                        isKeyguardMusicPillEnabled -> rawEvent
-                        rawEvent is com.android.systemui.axdynamicbar.model.IslandEvent.Media -> {
-                            chipState.allEvents.firstOrNull { it !is com.android.systemui.axdynamicbar.model.IslandEvent.Media }
-                        }
-                        else -> rawEvent
+                        !morphDriven -> snap<Float>()
+                        targetState == EnterExitState.Visible -> IslandMorphMotion.PillRestore
+                        else -> IslandMorphMotion.PillShrink
                     }
+                },
+                label = "kg_chip_morph",
+            ) { if (it == EnterExitState.Visible || !morphDriven) 1f else 0f }
+            val morphAlpha = pillMorphAlpha(morphScale)
 
-                if (displayEvent == null) {
+            Box(
+                modifier = Modifier.graphicsLayer {
+                    scaleX = morphScale
+                    alpha = morphAlpha
+                    val frozen = chipBounds
+                    val live = liveChipBounds
+                    if (morphDriven && frozen != null && live != null) {
+                        translationX = frozen.left - live.left
+                        translationY = frozen.top - live.top
+                    }
+                },
+            ) {
+                val chipState = state
+                if (chipState != null) {
+                    val displayEvent = chipState.notificationAlert ?: chipState.event
+
+                    AnimatedContent(
+                        targetState = displayEvent,
+                        transitionSpec = {
+                            (fadeIn(motionScheme.defaultEffectsSpec()) + scaleIn(
+                                initialScale = 0.95f,
+                                animationSpec = motionScheme.defaultSpatialSpec(),
+                            )) togetherWith (fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(
+                                targetScale = 0.95f,
+                                animationSpec = motionScheme.fastSpatialSpec(),
+                            )) using SizeTransform(clip = false, sizeAnimationSpec = { _, _ -> motionScheme.defaultSpatialSpec() })
+                        },
+                        contentKey = { it::class.simpleName },
+                        label = "keyguard_chip_event",
+                    ) { event ->
+                        val contentBlurAlpha by transition.animateFloat(
+                            transitionSpec = { motionScheme.fastEffectsSpec() },
+                            label = "kg_chip_blur_content",
+                        ) { if (it == EnterExitState.Visible) 1f else 0f }
+                        // The saturated tint, not the container: these chips sit on a neutral glass
+                        // surface, where the pale container role would barely show.
+                        val accent by animateColorAsState(
+                            accentColorFor(event),
+                            motionScheme.fastEffectsSpec(),
+                            label = "kg_accent",
+                        )
+                        val contentColor by animateColorAsState(
+                            OnCardText,
+                            motionScheme.fastEffectsSpec(),
+                            label = "kg_content",
+                        )
+                        val rawProgress = chipProgressFor(event)
+                        val progressTarget = rawProgress ?: 0f
+                        val progressAnim = remember { Animatable(progressTarget) }
+                        val progressSpec = motionScheme.defaultEffectsSpec<Float>()
+                        LaunchedEffect(progressTarget) {
+                            if (abs(progressTarget - progressAnim.value) > 0.05f) {
+                                progressAnim.animateTo(progressTarget, progressSpec)
+                            } else {
+                                progressAnim.snapTo(progressTarget)
+                            }
+                        }
+                        val progress = if (rawProgress != null) progressAnim.value else null
+
+                        Expandable(
+                            controller = expandableController,
+                            onClick = null,
+                            defaultMinSize = false,
+                        ) { expandable ->
+                            KeyguardChipBody(
+                                event = event,
+                                accent = accent,
+                                contentColor = contentColor,
+                                progress = progress,
+                                eventCount = chipState.eventCount,
+                                viewModel = viewModel,
+                                batteryString = batteryString,
+                                aospChipExpandable = expandable,
+                                blurAlpha = chipBlurAlpha * contentBlurAlpha * morphAlpha,
+                            )
+                        }
+                    }
+                } else {
                     KeyguardBatteryChip(
                         batteryInfo,
                         keyguardBatteryChipMode,
                         batteryString,
-                        blurAlpha = chipBlurAlpha,
+                        blurAlpha = chipBlurAlpha * morphAlpha,
                     )
-                    return@AnimatedVisibility
                 }
-
-                AnimatedContent(
-                    targetState = displayEvent,
-                    transitionSpec = {
-                        (fadeIn(motionScheme.defaultEffectsSpec()) + scaleIn(
-                            initialScale = 0.95f,
-                            animationSpec = motionScheme.defaultSpatialSpec(),
-                        )) togetherWith (fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(
-                            targetScale = 0.95f,
-                            animationSpec = motionScheme.fastSpatialSpec(),
-                        )) using SizeTransform(clip = false, sizeAnimationSpec = { _, _ -> motionScheme.defaultSpatialSpec() })
-                    },
-                    contentKey = { it::class.simpleName },
-                    label = "keyguard_chip_event",
-                ) { event ->
-                    val contentBlurAlpha by transition.animateFloat(
-                        transitionSpec = { motionScheme.fastEffectsSpec() },
-                        label = "kg_chip_blur_content",
-                    ) { if (it == EnterExitState.Visible) 1f else 0f }
-                    // The saturated tint, not the container: these chips sit on a neutral glass
-                    // surface, where the pale container role would barely show.
-                    val accent by animateColorAsState(
-                        accentColorFor(event),
-                        motionScheme.fastEffectsSpec(),
-                        label = "kg_accent",
-                    )
-                    val contentColor by animateColorAsState(
-                        OnCardText,
-                        motionScheme.fastEffectsSpec(),
-                        label = "kg_content",
-                    )
-                    val rawProgress = chipProgressFor(event)
-                    val progressTarget = rawProgress ?: 0f
-                    val progressAnim = remember { Animatable(progressTarget) }
-                    val progressSpec = motionScheme.defaultEffectsSpec<Float>()
-                    LaunchedEffect(progressTarget) {
-                        if (abs(progressTarget - progressAnim.value) > 0.05f) {
-                            progressAnim.animateTo(progressTarget, progressSpec)
-                        } else {
-                            progressAnim.snapTo(progressTarget)
-                        }
-                    }
-                    val progress = if (rawProgress != null) progressAnim.value else null
-
-                    Expandable(
-                        controller = expandableController,
-                        onClick = null,
-                        defaultMinSize = false,
-                    ) { expandable ->
-                        KeyguardChipBody(
-                            event = event,
-                            accent = accent,
-                            contentColor = contentColor,
-                            progress = progress,
-                            eventCount = chipState.eventCount,
-                            viewModel = viewModel,
-                            batteryString = batteryString,
-                            aospChipExpandable = expandable,
-                            blurAlpha = chipBlurAlpha * contentBlurAlpha,
-                        )
-                    }
-                }
-            } else {
-                KeyguardBatteryChip(
-                    batteryInfo,
-                    keyguardBatteryChipMode,
-                    batteryString,
-                    blurAlpha = chipBlurAlpha,
-                )
             }
         }
     }
@@ -376,30 +434,20 @@ private fun KeyguardChipBody(
     blurAlpha: Float,
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
     val motionScheme = MaterialTheme.motionScheme
-    var toggleCount by remember { mutableIntStateOf(0) }
-    val isMedia = event is IslandEvent.Media
+
     val parts = rememberChargingParts(batteryString)
     val isMultiLineCharging = event is IslandEvent.Charging && parts.size >= 2
-    val dynamicHeight = when {
-        isMedia -> MusicChipHeight
-        isMultiLineCharging -> MultiLineChipHeight
-        else -> ChipHeight
-    }
-    val dynamicMinWidth = if (isMedia) MusicChipMinWidth else 48.dp
-    val strokeColor = chipStrokeColor()
-    val fillColor = chipFillColor()
+    val dynamicHeight = if (isMultiLineCharging) MultiLineChipHeight else ChipHeight
     val washColor = accent.copy(alpha = AlphaIconBg)
 
     GlassChip(height = dynamicHeight, blurAlpha = blurAlpha) {
         Row(
             modifier = Modifier
                 .height(dynamicHeight)
-                .widthIn(min = dynamicMinWidth, max = 180.dp)
-                .border(BorderStroke(0.3.dp, strokeColor), ChipShape)
+                .widthIn(min = 48.dp, max = 260.dp)
                 .clip(ChipShape)
-                .squishAnimation(toggleCount)
-                .background(fillColor)
                 .animateContentSize(motionScheme.defaultSpatialSpec())
                 .then(
                     if (progress != null) {
@@ -416,6 +464,9 @@ private fun KeyguardChipBody(
                     } else Modifier
                 )
                 .clickable {
+                    if (event !is IslandEvent.KeyguardIndication && event !is IslandEvent.AppSwitch) {
+                        viewModel.performTapHaptic(view)
+                    }
                     when (event) {
                         is IslandEvent.Notification ->
                             viewModel.launchNotificationFromKeyguard(event)
@@ -426,14 +477,10 @@ private fun KeyguardChipBody(
 
                         is IslandEvent.KeyguardIndication,
                         is IslandEvent.AppSwitch -> { }
-                        else -> {
-                            val wasExpanded = viewModel.keyguardExpansion.isExpanded.value
-                            viewModel.keyguardExpansion.toggle()
-                            if (!wasExpanded) toggleCount++
-                        }
+                        else -> viewModel.keyguardExpansion.toggle()
                     }
                 }
-                .padding(start = if (isMedia) SpaceMd else SpaceSm, end = SpaceMd),
+                .padding(start = SpaceSm, end = SpaceMd),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (event is IslandEvent.Media) {
@@ -451,11 +498,11 @@ private fun KeyguardChipBody(
                 ) { art ->
                     if (art != null) {
                         Image(
-                            bitmap = art.toSquareScaledBitmap(MusicActionSize),
+                            bitmap = art.toSquareScaledBitmap(ChipIconSize),
                             contentDescription = null,
                             modifier = Modifier
-                                .size(MusicActionSize)
-                                .clip(CircleShape),
+                                .size(ChipIconSize)
+                                .clip(ShapeXs),
                             contentScale = ContentScale.Crop,
                         )
                     } else {
@@ -476,42 +523,52 @@ private fun KeyguardChipBody(
                     label = "kg_media_text",
                     modifier = Modifier.weight(1f, fill = false),
                 ) { ev ->
-                    Column(
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.widthIn(max = 110.dp).fillMaxWidth(),
-                    ) {
-                        Text(
-                            ev.track.ifEmpty { stringResource(R.string.ax_dynamic_bar_music) },
-                            style = PillPrimary.copy(fontSize = 13.sp),
-                            color = contentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 1),
-                        )
-                        if (ev.artist.isNotBlank()) {
+                    if (ev.artist.isNotBlank()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                ev.track.ifEmpty { stringResource(R.string.ax_dynamic_bar_music) },
+                                style = PillPrimary,
+                                color = contentColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 90.dp).basicMarquee(iterations = 1),
+                            )
+                            Text(
+                                " · ",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = contentColor.copy(alpha = AlphaHint),
+                            )
                             Text(
                                 ev.artist,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                                style = MaterialTheme.typography.labelSmall,
                                 color = contentColor.copy(alpha = AlphaSecondary),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.widthIn(max = 60.dp),
                             )
                         }
+                    } else {
+                        MarqueeText(ev.track.ifEmpty { stringResource(R.string.ax_dynamic_bar_music) }, contentColor, Modifier)
                     }
                 }
                 Spacer(Modifier.width(SpaceXs))
+                ActionButton(
+                    icon = ActionIcon.SKIP_PREV,
+                    color = contentColor,
+                    bgColor = washColor,
+                    onClick = { viewModel.skipPrev() },
+                    size = ActionSize,
+                    iconSize = ActionIconSize,
+                )
+                Spacer(Modifier.width(SpaceXxs))
                 Surface(
                     onClick = { viewModel.togglePlayPause() },
-                    modifier = Modifier.size(MusicPlayPauseSize),
+                    modifier = Modifier.size(ActionSize),
                     shape = CircleShape,
                     // Play/pause leads the pair, so it takes the stronger wash with the tone glyph.
                     color = accent.copy(alpha = AlphaAccent),
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(MusicPlayPauseSize)) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(ActionSize)) {
                         Icon(
                             if (event.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                             contentDescription = stringResource(
@@ -519,10 +576,19 @@ private fun KeyguardChipBody(
                                 else R.string.ax_dynamic_bar_play,
                             ),
                             tint = accent,
-                            modifier = Modifier.size(MusicPlayPauseIconSize),
+                            modifier = Modifier.size(ActionIconSize),
                         )
                     }
                 }
+                Spacer(Modifier.width(SpaceXxs))
+                ActionButton(
+                    icon = ActionIcon.SKIP_NEXT,
+                    color = contentColor,
+                    bgColor = washColor,
+                    onClick = { viewModel.skipNext() },
+                    size = ActionSize,
+                    iconSize = ActionIconSize,
+                )
             } else if (event is IslandEvent.Sports && event.team2Name.isNotEmpty()) {
                 SportsChipTeamBadge(event.team1Name, event.team1Icon, contentColor)
                 Spacer(Modifier.width(SpaceXs))
@@ -565,7 +631,7 @@ private fun KeyguardChipBody(
                     modifier = Modifier.weight(1f, fill = false),
                 ) { ev ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        KeyguardPrimaryText(ev, contentColor, Modifier.weight(1f, fill = false).widthIn(max = 110.dp), batteryString)
+                        KeyguardPrimaryText(ev, contentColor, Modifier.weight(1f, fill = false), batteryString)
                         val secondary = secondaryTextFor(ev)
                         if (secondary != null) {
                             Text(
@@ -579,7 +645,7 @@ private fun KeyguardChipBody(
                                 color = contentColor.copy(alpha = AlphaSecondary),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 60.dp).basicMarquee(iterations = 1),
+                                modifier = Modifier.widthIn(max = 80.dp),
                             )
                         }
                     }
@@ -605,7 +671,7 @@ private fun KeyguardChipBody(
                 }
             }
 
-            if (eventCount > 1 && event !is IslandEvent.Media) {
+            if (eventCount > 1) {
                 Spacer(Modifier.width(SpaceXs))
                 Box(
                     contentAlignment = Alignment.Center,
@@ -655,17 +721,15 @@ private fun KeyguardBatteryChip(
         Row(
             modifier = Modifier
                 .height(dynamicHeight)
-                .widthIn(min = 48.dp, max = 180.dp)
-                .border(BorderStroke(0.3.dp, chipStrokeColor()), ChipShape)
                 .clip(ChipShape)
-                .background(chipFillColor())
+                .widthIn(min = 48.dp, max = 260.dp)
                 .padding(horizontal = SpaceMd)
                 .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             
             if (info.isCharging) {
-                AnimatedChargingBoltIcon(accent, BatteryIconSize)
+                AnimatedChargingBoltIcon(info.level, accent, BatteryIconSize)
             } else {
                 AnimatedBatteryFillIcon(info.level, accent, BatteryIconSize)
             }
@@ -704,50 +768,55 @@ private fun KeyguardBatteryChip(
                     )
                 }
             } else {
+                Text(
+                    "${info.level}%",
+                    style = PillPrimary,
+                    color = contentColor,
+                    maxLines = 1,
+                )
+
                 // Not charging here; charging takes the branch above.
                 val secondaryLabel =
                     if (info.isPowerSave) stringResource(R.string.ax_dynamic_bar_saver) else null
-                val timeRemaining = info.timeRemaining
-                val tertiaryColor = contentColor.copy(alpha = AlphaTertiary)
-                val secondaryColor = contentColor.copy(alpha = AlphaSecondary)
-                val labelSmallFontSize = MaterialTheme.typography.labelSmall.fontSize
-                val pillPrimaryFontSize = PillPrimary.fontSize
-                val infoLine = remember(info.level, secondaryLabel, timeRemaining, contentColor, labelSmallFontSize, pillPrimaryFontSize) {
-                    buildAnnotatedString {
-                        withStyle(SpanStyle(color = contentColor, fontSize = pillPrimaryFontSize)) {
-                            append("${info.level}%")
-                        }
-                        if (secondaryLabel != null) {
-                            withStyle(SpanStyle(color = tertiaryColor, fontSize = labelSmallFontSize)) {
-                                append(" · ")
-                            }
-                            withStyle(SpanStyle(color = secondaryColor, fontSize = labelSmallFontSize)) {
-                                append(secondaryLabel)
-                            }
-                        }
-                        if (timeRemaining != null) {
-                            withStyle(SpanStyle(color = tertiaryColor, fontSize = labelSmallFontSize)) {
-                                append(" · ")
-                            }
-                            withStyle(SpanStyle(color = secondaryColor, fontSize = labelSmallFontSize)) {
-                                append(timeRemaining)
-                            }
-                        }
-                    }
+                if (secondaryLabel != null) {
+                    Text(
+                        " · ",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = contentColor.copy(alpha = AlphaTertiary),
+                    )
+                    Text(
+                        secondaryLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = contentColor.copy(alpha = AlphaSecondary),
+                        maxLines = 1,
+                    )
                 }
-                Text(
-                    infoLine,
-                    maxLines = 1,
-                    overflow = TextOverflow.Clip,
-                    modifier = Modifier.widthIn(max = 130.dp).basicMarquee(iterations = 1),
-                )
+
+                val timeRemaining = info.timeRemaining
+                if (timeRemaining != null) {
+                    Text(
+                        " · ",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = contentColor.copy(alpha = AlphaTertiary),
+                    )
+                    Text(
+                        timeRemaining,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = contentColor.copy(alpha = AlphaSecondary),
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun AnimatedChargingBoltIcon(color: Color, iconSize: Dp = BatteryIconSize) {
+private fun AnimatedChargingBoltIcon(level: Int, color: Color, iconSize: Dp = BatteryIconSize) {
+    if (level == 100) {
+        ChargingBoltIcon(level, color, iconSize)
+        return
+    }
     val transition = rememberInfiniteTransition(label = "kg_bolt")
     val glow by transition.animateFloat(
         initialValue = 0.5f,
@@ -758,19 +827,35 @@ private fun AnimatedChargingBoltIcon(color: Color, iconSize: Dp = BatteryIconSiz
         ),
         label = "kg_bolt_glow",
     )
+    ChargingBoltIcon(level, color, iconSize, Modifier.graphicsLayer {
+        this.alpha = glow
+    })
+}
+
+@Composable
+private fun ChargingBoltIcon(level: Int, color: Color, iconSize: Dp = BatteryIconSize, modifier: Modifier = Modifier) {
     val boltPath = remember { Path() }
-    Canvas(modifier = Modifier.size(iconSize)) {
+    Canvas(modifier = modifier.size(iconSize)) {
         val w = size.width
         val h = size.height
         boltPath.rewind()
-        boltPath.moveTo(w * 0.55f, h * 0.05f)
-        boltPath.lineTo(w * 0.25f, h * 0.50f)
-        boltPath.lineTo(w * 0.45f, h * 0.50f)
-        boltPath.lineTo(w * 0.40f, h * 0.95f)
-        boltPath.lineTo(w * 0.75f, h * 0.42f)
-        boltPath.lineTo(w * 0.55f, h * 0.42f)
+        boltPath.moveTo(w * 0.55f, 0f)
+        boltPath.lineTo(w * 0.20f, h * 0.63f)
+        boltPath.lineTo(w * 0.45f, h * 0.63f)
+        boltPath.lineTo(w * 0.45f, h)
+        boltPath.lineTo(w * 0.80f, h * 0.47f)
+        boltPath.lineTo(w * 0.55f, h * 0.47f)
         boltPath.close()
-        drawPath(boltPath, color.copy(alpha = glow))
+
+        // Draw the empty battery capacity
+        drawPath(boltPath, color.copy(alpha = AlphaSecondary))
+
+        // Draw the remaining battery capacity
+        clipRect(
+            top = h * (1f - (level / 100f).coerceIn(0f, 1f))
+        ) {
+            drawPath(boltPath, color)
+        }
     }
 }
 
@@ -781,77 +866,34 @@ private fun AnimatedBatteryFillIcon(level: Int, color: Color, iconSize: Dp = Bat
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "kg_battery_fill",
     )
-    Canvas(modifier = Modifier.size(iconSize * 1.6f, iconSize)) {
+    Canvas(modifier = Modifier.size(iconSize)) {
         val w = size.width
         val h = size.height
-        val cornerRadius = h * 0.18f
-
-        val bodyW = w * 0.88f
-        val bodyH = h * 0.62f
-        val bodyX = 0f
-        val bodyY = (h - bodyH) / 2f
-
-        val nubW = w * 0.07f
-        val nubH = bodyH * 0.38f
-        val nubX = bodyW
-        val nubY = bodyY + (bodyH - nubH) / 2f
-        val nubRadius = nubW * 0.45f
-
-        val inset = h * 0.05f
-        val innerRadius = (cornerRadius - inset).coerceAtLeast(2f)
-
-        drawRoundRect(
-            color = color.copy(alpha = 0.75f),
-            topLeft = Offset(nubX, nubY),
-            size = Size(nubW, nubH),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(nubRadius, nubRadius),
+        val bodyW = w * 0.7f
+        val bodyH = h * 0.85f
+        val bodyX = (w - bodyW) / 2f
+        val bodyY = h - bodyH
+        val tipW = bodyW * 0.4f
+        val tipH = h * 0.1f
+        
+        drawRect(
+            color.copy(alpha = AlphaTertiary),
+            topLeft = Offset((w - tipW) / 2f, 0f),
+            size = Size(tipW, tipH),
         )
-
-        drawRoundRect(
-            color = color.copy(alpha = 0.35f),
+        
+        drawRect(
+            color.copy(alpha = AlphaTertiary),
             topLeft = Offset(bodyX, bodyY),
             size = Size(bodyW, bodyH),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(cornerRadius, cornerRadius),
-            style = androidx.compose.ui.graphics.drawscope.Stroke(width = h * 0.09f),
         )
-
-        drawRoundRect(
-            color = color.copy(alpha = 0.12f),
-            topLeft = Offset(bodyX + inset, bodyY + inset),
-            size = Size(bodyW - inset * 2, bodyH - inset * 2),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(innerRadius, innerRadius),
-            style = androidx.compose.ui.graphics.drawscope.Stroke(width = h * 0.03f),
+        
+        val fillH = bodyH * fillFraction
+        drawRect(
+            color,
+            topLeft = Offset(bodyX, bodyY + bodyH - fillH),
+            size = Size(bodyW, fillH),
         )
-
-        if (fillFraction > 0f) {
-            val fillPad = h * 0.10f
-            val fillAreaX = bodyX + fillPad
-            val fillAreaY = bodyY + fillPad
-            val fillAreaW = bodyW - fillPad * 2
-            val fillAreaH = bodyH - fillPad * 2
-            val fillRadius = (cornerRadius - fillPad).coerceAtLeast(2f)
-
-            val clipPath = Path().apply {
-                addRoundRect(
-                    RoundRect(
-                        left = fillAreaX,
-                        top = fillAreaY,
-                        right = fillAreaX + fillAreaW,
-                        bottom = fillAreaY + fillAreaH,
-                        radiusX = fillRadius,
-                        radiusY = fillRadius,
-                    )
-                )
-            }
-
-            withTransform({ clipPath(clipPath) }) {
-                drawRect(
-                    color = color,
-                    topLeft = Offset(fillAreaX, fillAreaY),
-                    size = Size(fillAreaW * fillFraction, fillAreaH),
-                )
-            }
-        }
     }
 }
 
@@ -902,8 +944,15 @@ private fun KeyguardPrimaryText(event: IslandEvent, color: Color, modifier: Modi
         }
         is IslandEvent.Alarm -> MarqueeText(event.label.ifEmpty { stringResource(R.string.ax_dynamic_bar_alarm) }, color, modifier)
         is IslandEvent.Call -> {
-            if (event.callStartTimeMs > 0) PillEventText(event, modifier, overrideColor = color)
-            else MarqueeText(event.callType ?: stringResource(R.string.ax_dynamic_bar_call), color, modifier)
+            if (event.connected && event.callStartTimeMs > 0) PillEventText(event, modifier, overrideColor = color)
+            else MarqueeText(
+                stringResource(
+                    if (event.callType == "Phone:incoming") R.string.ax_dynamic_bar_incoming_call
+                    else R.string.ax_dynamic_bar_call
+                ),
+                color,
+                modifier,
+            )
         }
         is IslandEvent.Torch -> MarqueeText(
             if (event.supportsLevel) "${(event.level.toFloat() / event.maxLevel * 100).toInt()}%"
@@ -1095,12 +1144,6 @@ private fun ActionButton(
 }
 
 @Composable
-private fun chipStrokeColor(): Color {
-    val base = if (isSystemInDarkTheme()) Color.White else Color.Black
-    return base.copy(alpha = 0.3f)
-}
-
-@Composable
 private fun MarqueeText(text: String, color: Color, modifier: Modifier) {
     Text(
         text,
@@ -1132,49 +1175,4 @@ private fun ElapsedTimeText(
         }
     }
     Text(formatCountdownLong(elapsedMs), color = color, style = PillMono, modifier = modifier)
-}
-
-@Composable
-private fun Modifier.squishAnimation(toggleCount: Int): Modifier {
-    val scaleX = remember { Animatable(1f, visibilityThreshold = 0.01f) }
-    val scaleY = remember { Animatable(1f, visibilityThreshold = 0.01f) }
-    val currentToggleCount by rememberUpdatedState(toggleCount)
-
-    LaunchedEffect(Unit) {
-        snapshotFlow { currentToggleCount }
-            .drop(1)
-            .collectLatest {
-                scaleX.snapTo(1f)
-                scaleY.snapTo(1f)
-                coroutineScope {
-                    launch {
-                        scaleX.animateTo(
-                            targetValue = 1f,
-                            animationSpec = keyframes {
-                                durationMillis = 400
-                                1.06f at 120 using FastOutSlowInEasing
-                                0.97f at 260
-                                1f at 400
-                            },
-                        )
-                    }
-                    launch {
-                        scaleY.animateTo(
-                            targetValue = 1f,
-                            animationSpec = keyframes {
-                                durationMillis = 400
-                                0.95f at 120 using FastOutSlowInEasing
-                                1.03f at 260
-                                1f at 400
-                            },
-                        )
-                    }
-                }
-            }
-    }
-
-    return this.graphicsLayer {
-        this.scaleX = scaleX.value
-        this.scaleY = scaleY.value
-    }
 }

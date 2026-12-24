@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -96,6 +97,8 @@ constructor(
             val clockTopPadding = dimensionResource(R.dimen.keyguard_clock_top_margin)
             val isCustomClockEnabled by
                 keyguardClockInteractor.isCustomClockEnabled.collectAsStateWithLifecycle()
+            val isDynamicBarCardOpen by
+                keyguardClockInteractor.isDynamicBarCardOpen.collectAsStateWithLifecycle()
 
             Column {
                 LockscreenElement(
@@ -143,12 +146,17 @@ constructor(
                         Modifier.padding(horizontal = smartspaceXPadding),
                     )
                 }
-                if (keyguardSmartspaceViewModel.isSmartspaceEnabled) {
-                    LockscreenElement(Smartspace.Cards)
-                } else if (Flags.flexiglassAospSliceView()) {
-                    LockscreenElement(Smartspace.SliceView)
+                // The open Dynamic Bar card covers these.
+                Column(
+                    Modifier.graphicsLayer { alpha = if (isDynamicBarCardOpen) 0f else 1f }
+                ) {
+                    if (keyguardSmartspaceViewModel.isSmartspaceEnabled) {
+                        LockscreenElement(Smartspace.Cards)
+                    } else if (Flags.flexiglassAospSliceView()) {
+                        LockscreenElement(Smartspace.SliceView)
+                    }
+                    EvolutionBelowClockElements()
                 }
-                EvolutionBelowClockElements()
             }
         }
     }

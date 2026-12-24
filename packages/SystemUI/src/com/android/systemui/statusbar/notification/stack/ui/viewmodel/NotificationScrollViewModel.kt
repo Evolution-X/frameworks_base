@@ -32,6 +32,7 @@ import com.android.compose.animation.scene.content.state.TransitionState
 import com.android.systemui.Flags.bouncerTransitionStateToSnapshotflow
 import com.android.systemui.Flags.notifFocusableWithQsOpen
 import com.android.systemui.Flags.nsslUnclippedSinglePassRendering
+import com.android.systemui.axdynamicbar.domain.AxDynamicBarSettings
 import com.android.systemui.brightness.domain.interactor.BrightnessMirrorShowingInteractor
 import com.android.systemui.common.ui.ConfigurationState
 import com.android.systemui.common.ui.domain.interactor.ConfigurationInteractor
@@ -113,6 +114,7 @@ constructor(
     @ShadeDisplayAware configurationInteractor: ConfigurationInteractor,
     @ShadeDisplayAware private val context: Context,
     @Main private val snapshotFlowBuilder: SnapshotFlowBuilder,
+    dynamicBarSettings: AxDynamicBarSettings,
 ) :
     ActivatableFlowDumper by ActivatableFlowDumperImpl(dumpManager, "NotificationScrollViewModel"),
     ExclusiveActivatable() {
@@ -378,7 +380,11 @@ constructor(
     val interactive: Flow<Boolean> =
         combine(
                 blurFraction.map { it != 1f }.distinctUntilChanged(),
-                brightnessMirrorShowing,
+                combine(brightnessMirrorShowing, dynamicBarSettings.isKeyguardCardOpen) {
+                    brightnessMirrorShowing,
+                    isDynamicBarCardOpen ->
+                    brightnessMirrorShowing || isDynamicBarCardOpen
+                },
                 headsUpNotificationInteractor.hasPinnedRows,
                 sceneInteractor.currentOverlays
                     .map { Overlays.Bouncer in it }
@@ -569,7 +575,13 @@ constructor(
      * TODO(b/338590620): Migrate alphas from [SharedNotificationContainerViewModel] into this flow
      */
     val maxAlpha: Flow<Float> =
-        stackAppearanceInteractor.alphaForBrightnessMirror.dumpValue("maxAlpha")
+        combine(
+                stackAppearanceInteractor.alphaForBrightnessMirror,
+                dynamicBarSettings.isKeyguardCardOpen,
+            ) { alpha, isDynamicBarCardOpen ->
+                if (isDynamicBarCardOpen) 0f else alpha
+            }
+            .dumpWhileCollecting("maxAlpha")
 
     /** Scroll state of the notification shade. */
     val shadeScrollState: Flow<ShadeScrollState> = stackAppearanceInteractor.shadeScrollState

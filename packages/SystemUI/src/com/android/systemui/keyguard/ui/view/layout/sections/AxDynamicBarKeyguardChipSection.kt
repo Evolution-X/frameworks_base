@@ -1,5 +1,6 @@
 package com.android.systemui.keyguard.ui.view.layout.sections
 
+import com.android.systemui.axdynamicbar.shared.ProvideIslandCardStyle
 import android.content.Context
 import android.transition.TransitionManager
 import android.view.View
@@ -11,6 +12,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.android.compose.theme.PlatformTheme
 import com.android.systemui.axdynamicbar.model.IslandEvent
+import com.android.systemui.axdynamicbar.shared.ProvideIslandHaptics
 import com.android.systemui.axdynamicbar.ui.AxDynamicBarChipViewModel
 import com.android.systemui.axdynamicbar.ui.compose.AxDynamicBarKeyguardChip
 import com.android.systemui.keyguard.domain.interactor.KeyguardClockInteractor
@@ -29,7 +31,9 @@ import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val CHIP_ABOVE_LOCK_MARGIN_DP = 12f
 private const val EXPANDED_BOTTOM_PROTECTION_DP = 16f
@@ -39,6 +43,7 @@ private fun extraBottomMarginPx(context: Context): Int =
     context.resources.getDimensionPixelSize(R.dimen.ax_dynamic_bar_keyguard_chip_extra_bottom_margin)
 
 private val HIDDEN_VIEW_IDS = listOf(
+    R.id.status_view_media_container,
     R.id.shared_notification_container,
     R.id.notificationShelf,
     R.id.bc_smartspace_view,
@@ -46,8 +51,10 @@ private val HIDDEN_VIEW_IDS = listOf(
     R.id.smartspace_page_indicator,
     R.id.keyguard_slice_view,
     R.id.keyguard_weather_area,
-    R.id.now_playing_view,
 )
+
+// Hidden views come back even if the card never reports that it finished closing.
+private const val RESTORE_TIMEOUT_MS = 1_000L
 
 private fun Float.dpToPx(context: Context): Int =
     (this * context.resources.displayMetrics.density + 0.5f).toInt()
@@ -62,12 +69,28 @@ constructor(
 ) : KeyguardSection() {
 
     private val chipViewId = R.id.ax_dynamic_bar_keyguard_chip
+    private val tapCatcherId = R.id.ax_dynamic_bar_keyguard_tap_catcher
     private var bindHandle: DisposableHandle? = null
     private var expansionHandle: DisposableHandle? = null
     private var enforceAction: Runnable? = null
+    private var viewsHidden = false
 
     override fun addViews(constraintLayout: ConstraintLayout) {
-        val composeView = AxComposeView(context).apply { id = chipViewId }
+        val tapCatcher = View(context).apply {
+            id = tapCatcherId
+            visibility = View.GONE
+            isSoundEffectsEnabled = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            setOnClickListener { viewModel.keyguardExpansion.collapse() }
+        }
+        constraintLayout.addView(tapCatcher)
+
+        // The chip morph draws past the view, towards the collapsed chip below it.
+        val composeView = AxComposeView(context).apply {
+            id = chipViewId
+            clipChildren = false
+            clipToPadding = false
+        }
         constraintLayout.addView(composeView)
     }
 
@@ -80,7 +103,11 @@ constructor(
 
         composeView.setContent {
             PlatformTheme {
-                AxDynamicBarKeyguardChip(viewModel = viewModel)
+                ProvideIslandCardStyle(viewModel.cardStyle, viewModel.shadeColorStyle) {
+                    ProvideIslandHaptics(viewModel.hapticsEnabled) {
+                        AxDynamicBarKeyguardChip(viewModel = viewModel)
+                    }
+                }
             }
         }
 
@@ -96,10 +123,14 @@ constructor(
             repeatOnLifecycle(Lifecycle.State.CREATED) {
                 val scope = this
                 scope.launch {
-                    viewModel.keyguardExpansion.collapseSettled.collect {
+                    viewModel.isKeyguardExpanded.collectLatest { expanded ->
+                        if (expanded || !viewsHidden) return@collectLatest
+                        withTimeoutOrNull(RESTORE_TIMEOUT_MS) {
+                            viewModel.keyguardExpansion.collapseSettled.first()
+                        }
                         if (!viewModel.keyguardExpansion.isExpanded.value) {
                             applyCollapsedLp(composeView, viewModel.isLowUdfps.value)
-                            setHiddenViewsVisibility(constraintLayout, View.VISIBLE)
+                            restoreHiddenViews(constraintLayout)
                         }
                     }
                 }
@@ -140,7 +171,10 @@ constructor(
         WallpaperDepthUtils.get()?.setDynamicBarExpanded(expanded)
         rebindPreDrawAction(constraintLayout, expanded)
         TransitionManager.endTransitions(constraintLayout)
+        constraintLayout.findViewById<View>(tapCatcherId)?.visibility =
+            if (expanded) View.VISIBLE else View.GONE
         if (expanded) {
+            viewsHidden = true
             setHiddenViewsVisibility(constraintLayout, View.INVISIBLE)
             applyExpandedLp(composeView)
         }
@@ -169,6 +203,12 @@ constructor(
         }
     }
 
+    private fun restoreHiddenViews(constraintLayout: ConstraintLayout) {
+        if (!viewsHidden) return
+        viewsHidden = false
+        setHiddenViewsVisibility(constraintLayout, View.VISIBLE)
+    }
+
     private fun enforceHidden(constraintLayout: ConstraintLayout) {
         hiddenTargets(constraintLayout).forEach { v ->
             if (v.visibility != View.INVISIBLE) v.visibility = View.INVISIBLE
@@ -184,11 +224,18 @@ constructor(
         val extraBottomPx = extraBottomMarginPx(context)
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
         constraintSet.apply {
+            constrainWidth(tapCatcherId, ConstraintSet.MATCH_CONSTRAINT)
+            constrainHeight(tapCatcherId, ConstraintSet.MATCH_CONSTRAINT)
+            connect(tapCatcherId, ConstraintSet.TOP, ConstraintSet.PARENT_ID, ConstraintSet.TOP)
+            connect(tapCatcherId, ConstraintSet.BOTTOM, ConstraintSet.PARENT_ID, ConstraintSet.BOTTOM)
+            connect(tapCatcherId, ConstraintSet.START, ConstraintSet.PARENT_ID, ConstraintSet.START)
+            connect(tapCatcherId, ConstraintSet.END, ConstraintSet.PARENT_ID, ConstraintSet.END)
+            setVisibility(tapCatcherId, if (expanded) View.VISIBLE else View.GONE)
             when {
                 expanded -> {
                     constrainWidth(chipViewId, ConstraintSet.MATCH_CONSTRAINT)
                     constrainHeight(chipViewId, ConstraintSet.MATCH_CONSTRAINT)
-                    connect(chipViewId, ConstraintSet.TOP, ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL, ConstraintSet.BOTTOM)
+                    connect(chipViewId, ConstraintSet.TOP, clockAnchorId(), ConstraintSet.BOTTOM)
                     connect(chipViewId, ConstraintSet.BOTTOM, R.id.device_entry_icon_view, ConstraintSet.TOP, bottomProtectionPx)
                     connect(chipViewId, ConstraintSet.START, ConstraintSet.PARENT_ID, ConstraintSet.START)
                     connect(chipViewId, ConstraintSet.END, ConstraintSet.PARENT_ID, ConstraintSet.END)
@@ -211,12 +258,17 @@ constructor(
         }
     }
 
+    // A custom clock style replaces the plugin clock views, so the card sits below it instead.
+    private fun clockAnchorId(): Int =
+        if (clockInteractor.isCustomClockEnabled.value) R.id.clock_ls
+        else ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL
+
     private fun applyExpandedLp(composeView: View) {
         val lp = composeView.layoutParams as ConstraintLayout.LayoutParams
         val bottomProtectionPx = EXPANDED_BOTTOM_PROTECTION_DP.dpToPx(context)
         lp.width = ConstraintLayout.LayoutParams.MATCH_PARENT
         lp.height = 0
-        lp.topToBottom = ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL
+        lp.topToBottom = clockAnchorId()
         lp.bottomToTop = R.id.device_entry_icon_view
         lp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
         lp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
@@ -267,7 +319,9 @@ constructor(
         expansionHandle = null
         bindHandle?.dispose()
         bindHandle = null
+        restoreHiddenViews(constraintLayout)
         indicationController.setSuppressIndication(false)
         constraintLayout.removeView(chipViewId)
+        constraintLayout.removeView(tapCatcherId)
     }
 }

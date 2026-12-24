@@ -8,6 +8,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.BluetoothDisabled
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Vibration
@@ -36,18 +38,21 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.systemui.axdynamicbar.shared.IslandActions
 import com.android.systemui.axdynamicbar.model.IslandEvent
@@ -62,6 +67,7 @@ private fun batteryLevelColor(level: Int): Color =
 @Composable
 internal fun ChargingExpanded(event: IslandEvent.Charging) {
     val tint = IslandTone.POSITIVE.tint
+    val stats = event.readings?.let { chargerStats(it) }.orEmpty()
     ExpandedCardLayout(
         accentColor = tint,
         icon = {
@@ -94,7 +100,72 @@ internal fun ChargingExpanded(event: IslandEvent.Charging) {
                 }
             }
         },
+        actions =
+            if (stats.isEmpty()) null
+            else {
+                {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = SpaceSm),
+                        horizontalArrangement = Arrangement.spacedBy(SpaceSm),
+                    ) {
+                        stats.forEach { (label, value) ->
+                            ChargerStat(label, value, tint, Modifier.weight(1f))
+                        }
+                    }
+                }
+            },
     )
+}
+
+@Composable
+private fun chargerStats(readings: IslandEvent.ChargerReadings): List<Pair<String, String>> {
+    val locale = LocalConfiguration.current.locales[0]
+    fun one(value: Float) = String.format(locale, "%.1f", value)
+    return listOfNotNull(
+        readings.currentMa?.let {
+            stringResource(R.string.ax_dynamic_bar_charger_current) to
+                if (it >= 1000f) "${String.format(locale, "%.2f", it / 1000f)} A"
+                else "${String.format(locale, "%.0f", it)} mA"
+        },
+        readings.powerW?.let {
+            stringResource(R.string.ax_dynamic_bar_charger_power) to "${one(it)} W"
+        },
+        readings.voltageV?.let {
+            stringResource(R.string.ax_dynamic_bar_charger_voltage) to
+                "${String.format(locale, "%.2f", it)} V"
+        },
+        readings.temperatureC?.let {
+            stringResource(R.string.ax_dynamic_bar_charger_temperature) to "${one(it)} \u00B0C"
+        },
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ChargerStat(label: String, value: String, tint: Color, modifier: Modifier) {
+    Column(
+        modifier =
+            modifier
+                .clip(ShapeCompact)
+                .background(tint.copy(alpha = AlphaIconBg))
+                .padding(horizontal = SpaceSm, vertical = SpaceMd),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(SpaceXxs),
+    ) {
+        Text(
+            value,
+            color = OnCardText,
+            style = MaterialTheme.typography.labelLargeEmphasized,
+            maxLines = 1,
+        )
+        Text(
+            label,
+            color = SubtleGray,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 @Composable
@@ -103,10 +174,20 @@ internal fun BluetoothExpanded(event: IslandEvent.Bluetooth, interactor: IslandA
     val earbuds =
         listOfNotNull(
             event.leftBatteryLevel?.let {
-                BudBattery(R.string.ax_dynamic_bar_left_earbud, it, mirror = false)
+                BudBattery(
+                    R.string.ax_dynamic_bar_left_earbud,
+                    it,
+                    mirror = false,
+                    charging = event.leftCharging,
+                )
             },
             event.rightBatteryLevel?.let {
-                BudBattery(R.string.ax_dynamic_bar_right_earbud, it, mirror = true)
+                BudBattery(
+                    R.string.ax_dynamic_bar_right_earbud,
+                    it,
+                    mirror = true,
+                    charging = event.rightCharging,
+                )
             },
         )
     val showSingleBattery = earbuds.isEmpty() && event.caseBatteryLevel == null
@@ -176,6 +257,7 @@ internal fun BluetoothExpanded(event: IslandEvent.Bluetooth, interactor: IslandA
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                     )
+                    if (event.caseCharging) ChargingBolt(IslandTone.POSITIVE.tint, size = 12.dp)
                     Text(
                         "$level%",
                         color = batteryLevelColor(level),
@@ -201,7 +283,22 @@ internal fun BluetoothExpanded(event: IslandEvent.Bluetooth, interactor: IslandA
     )
 }
 
-private data class BudBattery(val labelRes: Int, val level: Int, val mirror: Boolean)
+private data class BudBattery(
+    val labelRes: Int,
+    val level: Int,
+    val mirror: Boolean,
+    val charging: Boolean,
+)
+
+@Composable
+private fun ChargingBolt(tint: Color, size: Dp) {
+    Icon(
+        imageVector = Icons.Filled.Bolt,
+        contentDescription = stringResource(R.string.ax_dynamic_bar_charging),
+        tint = tint,
+        modifier = Modifier.size(size),
+    )
+}
 
 @Composable
 private fun BluetoothEarbudBatteries(batteries: List<BudBattery>) {
@@ -237,13 +334,19 @@ private fun BluetoothEarbudBatteries(batteries: List<BudBattery>) {
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        text = "${battery.level}%",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = batteryLevelColor(battery.level),
-                        maxLines = 1,
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (battery.charging) ChargingBolt(IslandTone.POSITIVE.tint, size = 16.dp)
+                        Text(
+                            text = "${battery.level}%",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = batteryLevelColor(battery.level),
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
@@ -338,11 +441,13 @@ private fun RingerCard(
             label = "ringer_tint",
         )
 
+    val interaction = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
-        modifier = modifier.semantics { selected = isSelected },
+        modifier = modifier.pressScale(interaction).semantics { selected = isSelected },
         shape = ShapeLg,
         color = bg,
+        interactionSource = interaction,
     ) {
         // The tile is already inset; the generous padding these used to carry just made it tall.
         Column(

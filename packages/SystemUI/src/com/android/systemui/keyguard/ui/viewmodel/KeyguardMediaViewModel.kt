@@ -17,6 +17,7 @@
 package com.android.systemui.keyguard.ui.viewmodel
 
 import androidx.compose.runtime.getValue
+import com.android.systemui.axdynamicbar.domain.AxDynamicBarSettings
 import com.android.systemui.deviceentry.domain.interactor.DeviceEntryBypassInteractor
 import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
 import com.android.systemui.lifecycle.HydratedActivatable
@@ -40,6 +41,7 @@ constructor(
     private val keyguardInteractor: KeyguardInteractor,
     private val shadeModeInteractor: ShadeModeInteractor,
     deviceEntryBypassInteractor: DeviceEntryBypassInteractor,
+    dynamicBarSettings: AxDynamicBarSettings,
 ) : HydratedActivatable() {
 
     private val isMediaVisibleFlow: Flow<Boolean> =
@@ -47,8 +49,12 @@ constructor(
                 mediaCarouselInteractor.allowMediaOnLockscreen,
                 mediaCarouselInteractor.hasActiveMedia,
                 deviceEntryBypassInteractor.isBypassEnabled,
-            ) { allowMediaOnLockscreen, hasActiveMedia, isBypassEnabled ->
-                allowMediaOnLockscreen && hasActiveMedia && !isBypassEnabled
+                dynamicBarSettings.coversKeyguardMedia,
+            ) { allowMediaOnLockscreen, hasActiveMedia, isBypassEnabled, coveredByDynamicBar ->
+                allowMediaOnLockscreen &&
+                    hasActiveMedia &&
+                    !isBypassEnabled &&
+                    !coveredByDynamicBar
             }
             .distinctUntilChanged()
 

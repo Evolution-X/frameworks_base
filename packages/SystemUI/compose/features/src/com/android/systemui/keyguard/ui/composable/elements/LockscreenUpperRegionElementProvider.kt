@@ -117,7 +117,12 @@ constructor(
             aodAlignment: Alignment,
             modifier: Modifier = Modifier,
         ) {
-            Box(modifier = Modifier.shadeContentWidth().then(modifier)) {
+            Box(
+                modifier =
+                    Modifier.shadeContentWidth()
+                        .graphicsLayer { alpha = if (viewModel.isDynamicBarCardOpen) 0f else 1f }
+                        .then(modifier)
+            ) {
                 AODNotifications(Modifier.align(aodAlignment))
                 // Make the Notification section overlap with the AOD icons, to avoid jumps while
                 // animating them in.

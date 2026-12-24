@@ -19,6 +19,7 @@ package com.android.systemui.keyguard.domain.interactor
 
 import android.util.Log
 import com.android.keyguard.ClockEventController
+import com.android.systemui.axdynamicbar.domain.AxDynamicBarSettings
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.keyguard.data.repository.KeyguardClockRepository
@@ -67,6 +68,7 @@ constructor(
     @Application private val applicationScope: CoroutineScope,
     val keyguardClockRepository: KeyguardClockRepository,
     private val wallpaperFocalAreaInteractor: WallpaperFocalAreaInteractor,
+    dynamicBarSettings: AxDynamicBarSettings,
 ) {
     private val isOnAod: Flow<Boolean> =
         keyguardTransitionInteractor.currentKeyguardState.map { it == AOD }
@@ -78,7 +80,24 @@ constructor(
      */
     val selectedClockSize: StateFlow<ClockSizeSetting> = keyguardClockRepository.selectedClockSize
 
-    val forcedClockSize: Flow<ClockSize?> = keyguardClockRepository.forcedClockSize
+    /** Whether the Dynamic Bar card is open, which takes the room below the small clock. */
+    val isDynamicBarCardOpen: StateFlow<Boolean> = dynamicBarSettings.isKeyguardCardOpen
+
+    val forcedClockSize: Flow<ClockSize?> =
+        if (SceneContainerFlag.isEnabled) {
+            combine(keyguardClockRepository.forcedClockSize, isDynamicBarCardOpen) { size, open ->
+                if (open) ClockSize.SMALL else size
+            }
+        } else {
+            keyguardClockRepository.forcedClockSize
+        }
+
+    private val hasVisibleMedia: Flow<Boolean> =
+        combine(mediaCarouselInteractor.hasActiveMedia, dynamicBarSettings.coversKeyguardMedia) {
+            hasMedia,
+            covered ->
+            hasMedia && !covered
+        }
 
     /** Whether a custom lockscreen clock style replaces the clock plugin views. */
     val isCustomClockEnabled: StateFlow<Boolean> = keyguardClockRepository.isCustomClockEnabled
@@ -108,10 +127,10 @@ constructor(
     private val dynamicClockSize: Flow<ClockSize> =
         if (SceneContainerFlag.isEnabled) {
             combine(
-                keyguardClockRepository.forcedClockSize,
+                forcedClockSize,
                 shadeModeInteractor.isFullWidthShadeFlow,
                 areAnyNotificationsPresent,
-                mediaCarouselInteractor.hasActiveMedia,
+                hasVisibleMedia,
                 keyguardInteractor.isDozing,
             ) { forcedClockSize, isFullWidthShade, hasNotifs, hasMedia, isDozing ->
                 when {

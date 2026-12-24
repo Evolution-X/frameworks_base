@@ -17,6 +17,7 @@
 package com.android.systemui.keyguard.ui.composable.elements
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
@@ -32,6 +33,8 @@ import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.ElementContentScope
 import com.android.compose.modifiers.thenIf
 import com.android.systemui.dagger.SysUISingleton
+import com.android.systemui.evolution.scene.EvolutionLockscreenKeys
+import com.android.systemui.evolution.scene.lockscreen.DynamicBarAnchors
 import com.android.systemui.keyguard.ui.composable.LockscreenTouchHandling
 import com.android.systemui.keyguard.ui.composable.modifier.burnInAware
 import com.android.systemui.keyguard.ui.composable.trackBurnInParameters
@@ -71,6 +74,7 @@ constructor(
     private val viewModelFactory: LockscreenRootViewModel.Factory,
     private val aodBurnInViewModel: AodBurnInViewModel,
     private val keyguardClockViewModel: KeyguardClockViewModel,
+    private val dynamicBarAnchors: DynamicBarAnchors,
 ) : LockscreenElementProvider {
     override val elements: List<LockscreenElement> by lazy { listOf(RootElement()) }
 
@@ -95,6 +99,7 @@ constructor(
                         burnInAware = Modifier.burnInAware(viewModel.burnIn, isClock = false),
                         burnInAwareClock = Modifier.burnInAware(viewModel.burnIn, isClock = true),
                         onElementPositioned = { key, rect ->
+                            dynamicBarAnchors.onElementPositioned(key, rect)
                             when (key) {
                                 Clock.Small -> {
                                     if (viewModel.isOnAod) {
@@ -214,6 +219,7 @@ private fun LockscreenScope<ContentScope>.LockscreenSceneLayout(
             LockscreenElement(AmbientIndicationArea)
             LockscreenElement(Region.Lower)
             LockscreenElement(SettingsMenu)
+            Box { LockscreenElement(EvolutionLockscreenKeys.DynamicBar) }
             LockscreenElement(BatteryChargingButton)
         },
         // LINT.ThenChange(/frameworks/base/packages/SystemUI/compose/features/src/com/android/systemui/scene/ui/composable/transitions/FromLockscreenToCommunalTransition.kt)
@@ -227,14 +233,15 @@ private fun LockscreenScope<ContentScope>.LockscreenSceneLayout(
                 Modifier.graphicsLayer { alpha = 0f }
             },
     ) { measurables, constraints ->
-        check(measurables.size == 6 || measurables.size == 7)
+        check(measurables.size == 7 || measurables.size == 8)
         val statusBarMeasurable = measurables[0]
         val upperRegionMeasurable = measurables[1]
         val lockIconMeasurable = measurables[2]
         val ambientIndicationMeasurable = measurables[3]
         val lowerRegionMeasurable = measurables[4]
         val settingsMenuMeasurable = measurables[5]
-        val batteryChargingButtonMeasurable = measurables.getOrNull(6)
+        val dynamicBarMeasurable = measurables[6]
+        val batteryChargingButtonMeasurable = measurables.getOrNull(7)
 
         val statusBarPlaceable =
             statusBarMeasurable.measure(constraints = Constraints.fixedWidth(constraints.maxWidth))
@@ -288,6 +295,8 @@ private fun LockscreenScope<ContentScope>.LockscreenSceneLayout(
 
         val settingsMenuPlaceable = settingsMenuMeasurable.measure(constraints)
 
+        val dynamicBarPlaceable = dynamicBarMeasurable.measure(constraints)
+
         val batteryChargingButtonPlaceable = batteryChargingButtonMeasurable?.measure(constraints)
 
         layout(constraints.maxWidth, constraints.maxHeight) {
@@ -318,6 +327,8 @@ private fun LockscreenScope<ContentScope>.LockscreenSceneLayout(
                 (constraints.maxWidth - settingsMenuPlaceable.measuredWidth) / 2,
                 constraints.maxHeight - settingsMenuPlaceable.measuredHeight,
             )
+
+            dynamicBarPlaceable.place(0, 0)
 
             batteryChargingButtonPlaceable?.placeRelative(
                 (constraints.maxWidth - batteryChargingButtonPlaceable.width) / 2,

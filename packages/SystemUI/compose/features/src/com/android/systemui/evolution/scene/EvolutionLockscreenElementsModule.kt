@@ -17,6 +17,7 @@
 package com.android.systemui.evolution.scene
 
 import com.android.systemui.evolution.scene.lockscreen.ClockStyleElementProvider
+import com.android.systemui.evolution.scene.lockscreen.DynamicBarElementProvider
 import com.android.systemui.evolution.scene.lockscreen.FaceUnlockIconElementProvider
 import com.android.systemui.evolution.scene.lockscreen.LockscreenViewsElementProvider
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementProvider
@@ -30,6 +31,10 @@ interface EvolutionLockscreenElementsModule {
     @Binds
     @IntoSet
     fun clockStyleElementProvider(impl: ClockStyleElementProvider): LockscreenElementProvider
+
+    @Binds
+    @IntoSet
+    fun dynamicBarElementProvider(impl: DynamicBarElementProvider): LockscreenElementProvider
 
     @Binds
     @IntoSet

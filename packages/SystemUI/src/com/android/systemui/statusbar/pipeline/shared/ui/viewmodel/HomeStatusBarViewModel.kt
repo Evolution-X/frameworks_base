@@ -35,6 +35,7 @@ import com.android.systemui.SysUICutoutProvider
 import com.android.systemui.agenticon.domain.interactor.AgentIconInteractor
 import com.android.systemui.agenticon.shared.StatusBarAgentIcon
 import com.android.systemui.agenticon.ui.viewmodel.AgentIconSuppressionViewModel
+import com.android.systemui.axdynamicbar.ui.AxDynamicBarChipViewModel
 import com.android.systemui.clock.domain.interactor.ClockInteractor
 import com.android.systemui.clock.ui.viewmodel.AmPmStyle
 import com.android.systemui.dagger.qualifiers.Background
@@ -397,6 +398,7 @@ constructor(
     @DisplayAware private val sysUICutoutProvider: SysUICutoutProvider,
     clockInteractor: ClockInteractor,
     clockAutoHideInteractor: StatusBarClockAutoHideInteractor,
+    axDynamicBarChipViewModel: AxDynamicBarChipViewModel,
 ) : HomeStatusBarViewModel, HydratedActivatable(enableEnqueuedActivations = true) {
 
     override val logBuffer = loggerFactory.getOrCreate(logBufferName(thisDisplayId), 60)
@@ -662,8 +664,9 @@ constructor(
         combine(
             hasOngoingActivityChips,
             homeStatusBarVisibilityInteractor.canShowOngoingActivityChips,
-        ) { hasChips, canShowChips ->
-            hasChips && canShowChips
+            axDynamicBarChipViewModel.isShowingOnStatusBar,
+        ) { hasChips, canShowChips, axChipShowing ->
+            (hasChips && canShowChips) || axChipShowing
         }
 
     private val isAgentIconVisibleFlow: Flow<Boolean> =

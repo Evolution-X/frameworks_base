@@ -27,13 +27,12 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 @SysUISingleton
@@ -59,12 +58,21 @@ constructor(
 
     private val autoDismissJobs = ConcurrentHashMap<String, Job>()
     @Volatile private var notifAlertJob: Job? = null
+    @Volatile private var alertHeld = false
+    @Volatile private var alertReplyActive = false
+    @Volatile private var overlayImeVisible = false
 
     private val dismissedEventIds: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    private val _eventOwnerPackages = MutableStateFlow<Set<String>>(emptySet())
+    /** Apps owning a live event, which close into the island rather than their icon. */
+    val eventOwnerPackages: StateFlow<Set<String>> = _eventOwnerPackages.asStateFlow()
 
     override var onFocusableRequested: ((Boolean) -> Unit)? = null
 
     var onCollapseRequested: (() -> Unit)? = null
+
+    var onAlertReplyCaptureRequested: ((Boolean) -> Unit)? = null
 
     private var isInitialized = false
 
@@ -75,8 +83,10 @@ constructor(
     
     val qsExpansion: StateFlow<Float> = shadeInteractor.qsExpansionFlow
     
+    /** Whether the notification or Quick Settings panel is open over the current scene. */
+    val isAnyShadeExpanded: StateFlow<Boolean> = shadeInteractor.isAnyExpanded
+
     val legacyShadeExpansion: StateFlow<Float> = shadeRepository.legacyShadeExpansion
-    val mediaUseWaveform: StateFlow<Boolean> = settings.useWaveformSeekBar
     private val _isOnKeyguard = MutableStateFlow(false)
     val isOnKeyguard: StateFlow<Boolean> = _isOnKeyguard.asStateFlow()
     private val _isKeyguardFadingAway = MutableStateFlow(false)
@@ -96,6 +106,20 @@ constructor(
     companion object {
         private const val TAG = "AxDynamicBarInteractor"
         private const val NOTIF_ALERT_DURATION_MS = 4500L
+
+        // The app an event speaks for; it steps aside while that app is on screen.
+        private fun IslandEvent.ownerPackage(): String? = when (this) {
+            is IslandEvent.Media -> packageName.ifEmpty { null }
+            is IslandEvent.Notification -> sbn.packageName
+            is IslandEvent.Call -> sbn.packageName
+            is IslandEvent.PromotedOngoing -> sbn.packageName
+            is IslandEvent.Sports -> sbn?.packageName ?: contentIntent?.creatorPackage
+            is IslandEvent.Timer -> contentIntent?.creatorPackage
+            is IslandEvent.Stopwatch -> contentIntent?.creatorPackage
+            is IslandEvent.Alarm -> contentIntent?.creatorPackage
+            is IslandEvent.AudioRecording -> contentIntent?.creatorPackage
+            else -> null
+        }
 
         private fun IslandEvent.Notification.isActiveCall(): Boolean {
             val extras = sbn.notification?.extras ?: return false
@@ -228,6 +252,8 @@ constructor(
                 if (enabled) repository.startListening()
                 else {
                     repository.stopListening()
+                    dismissNotificationAlert()
+                    repository.media.stopProgressPolling()
                     autoDismissJobs.values.forEach { it.cancel() }
                     autoDismissJobs.clear()
                     dismissedEventIds.clear()
@@ -244,18 +270,19 @@ constructor(
         }
 
         applicationScope.launch {
-            settings.isHeadsUpEnabled.collect { enabled ->
-                if (!enabled) dismissNotificationAlert()
-            }
-        }
-
-        applicationScope.launch {
             combine(
                 repository.events,
                 settings.disabledEventTypes,
                 _isOnKeyguard,
-            ) { raw, _, kg ->
-                raw.filter { settings.isEventEnabled(it) } to kg
+                repository.foregroundApp.packages,
+            ) { raw, _, kg, foreground ->
+                val enabled = raw.filter { settings.isEventEnabled(it) }
+                _eventOwnerPackages.value =
+                    if (kg) emptySet()
+                    else enabled.mapNotNullTo(HashSet()) { e ->
+                        e.ownerPackage()?.takeIf { e.id !in dismissedEventIds }
+                    }
+                enabled.filter { it.ownerPackage()?.let { p -> p in foreground && !kg } != true } to kg
             }.collect { (rawEvents, onKeyguard) ->
                 if (!settings.isEnabled.value) return@collect
                 dismissedEventIds.removeAll { id -> rawEvents.none { it.id == id } }
@@ -395,7 +422,10 @@ constructor(
                 repository.smartspace.clearSportsEvent(event.key, event.team1Name, event.team2Name)
                 repository.notification.clearSportsEvent(event.key, event.team1Name, event.team2Name)
             }
-            is IslandEvent.NowPlaying -> repository.smartspace.dismissNowPlaying()
+            is IslandEvent.NowPlaying -> {
+                repository.smartspace.dismissNowPlaying()
+                repository.notification.clearNowPlaying()
+            }
             is IslandEvent.PromotedOngoing ->
                 repository.notification.clearPromotedOngoing(event.sbn.key)
             is IslandEvent.Media -> repository.media.clear()
@@ -408,7 +438,9 @@ constructor(
             is IslandEvent.Stopwatch -> repository.notification.clearStopwatch()
             is IslandEvent.RingerMode -> repository.system.clearRinger()
             is IslandEvent.Vpn -> repository.connectivity.clearVpn()
-            is IslandEvent.Clipboard -> repository.system.clearClipboard()
+            // Dismissing (manually or via auto-dismiss) only hides the chip; the stash survives.
+            // "Clear all" in the expanded card removes the stash entries explicitly.
+            is IslandEvent.Clipboard -> repository.system.dismissClipboardEvent()
             is IslandEvent.Notification -> repository.notification.dismissNotification(event)
             is IslandEvent.AppSwitch -> repository.appTracking.clear()
             is IslandEvent.Torch -> {
@@ -440,11 +472,13 @@ constructor(
     }
 
     override fun onNotificationAlertInteractionStart() {
+        alertHeld = true
         notifAlertJob?.cancel()
         notifAlertJob = null
     }
 
     override fun onNotificationAlertInteractionEnd() {
+        alertHeld = false
         val current = _uiState.value
         val alert = current.notificationAlert ?: return
         if (alert.isActiveCall()) return
@@ -454,7 +488,39 @@ constructor(
         }
     }
 
+    override fun onAlertReplyActiveChanged(active: Boolean) {
+        val newActive = active && _uiState.value.notificationAlert != null
+        if (newActive == alertReplyActive) return
+        alertReplyActive = newActive
+        onAlertReplyCaptureRequested?.invoke(newActive)
+    }
+
+    fun onOverlayTouchOutsideCard() {
+        if (alertReplyActive) abandonAlertReply()
+    }
+
+    fun onOverlayImeVisibilityChanged(visible: Boolean) {
+        val wasVisible = overlayImeVisible
+        overlayImeVisible = visible
+        if (wasVisible && !visible && alertReplyActive) abandonAlertReply()
+    }
+
+    private fun abandonAlertReply() {
+        if (_uiState.value.notificationAlert == null) {
+            alertReplyActive = false
+            onAlertReplyCaptureRequested?.invoke(false)
+            return
+        }
+        dismissNotificationAlert()
+    }
+
     fun dismissNotificationAlert() {
+        alertHeld = false
+        if (alertReplyActive) {
+            alertReplyActive = false
+            onFocusableRequested?.invoke(false)
+            onAlertReplyCaptureRequested?.invoke(false)
+        }
         notifAlertJob?.cancel()
         notifAlertJob = null
         val current = _uiState.value
@@ -465,7 +531,6 @@ constructor(
 
     private fun shouldSuppressForDndOrRinger(notification: IslandEvent.Notification): Boolean {
         if (notification.isActiveCall()) return false
-        if (!settings.isHeadsUpEnabled.value) return true
         val category = notification.sbn.notification?.category
         if (category == Notification.CATEGORY_CALL || category == Notification.CATEGORY_ALARM) return false
         val zenMode = zenModeController.zen
@@ -478,7 +543,7 @@ constructor(
     private fun showNotificationAlert(
         notification: IslandEvent.Notification,
     ) {
-        if (panelBlocking || statusBlocking || _isOnKeyguard.value) return
+        if (!settings.isEnabled.value || panelBlocking || statusBlocking || _isOnKeyguard.value) return
         if (shouldSuppressForDndOrRinger(notification)) return
         val current = _uiState.value
         val existingAlert = current.notificationAlert
@@ -489,6 +554,11 @@ constructor(
 
         val hasProgress = notification.progress >= 0 || notification.isProgressIndeterminate
         val isSameKey = existingAlert != null && existingAlert.sbn.key == notification.sbn.key
+
+        if (alertHeld && existingAlert != null) {
+            if (isSameKey) _uiState.value = current.copy(notificationAlert = notification)
+            return
+        }
 
         if (isSameKey && hasProgress) {
             _uiState.value = current.copy(notificationAlert = notification)
@@ -569,6 +639,7 @@ constructor(
     }
 
     private fun scheduleAutoDismiss(event: IslandEvent, delayOverride: Long? = null) {
+        if (!settings.isEnabled.value) return
         val ms = delayOverride ?: event.behavior.autoDismissMs ?: return
         val eventId = event.id
         autoDismissJobs[eventId]?.cancel()

@@ -19,6 +19,7 @@ package com.android.systemui.axdynamicbar.ui
 import com.android.systemui.axdynamicbar.domain.AxDynamicBarInteractor
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
+import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -62,12 +63,20 @@ constructor(
         val shadeAndBouncer =
             combine(
                 interactor.isBouncerShowing,
-                interactor.legacyShadeExpansion.map { it >= 0.95f }.distinctUntilChanged(),
+                // The legacy shade is what shows the lock screen; the scenes keep it at zero.
+                if (SceneContainerFlag.isEnabled) interactor.isAnyShadeExpanded.map { !it }
+                else interactor.legacyShadeExpansion.map { it >= 0.95f }.distinctUntilChanged(),
                 hasChip,
             ) { bouncer, shadeFull, chip ->
                 !bouncer && shadeFull && chip
             }
-        combine(contextAndDoze, shadeAndBouncer) { a, b -> a && b }
+        val settingsAllowKeyguard = combine(
+            interactor.settings.isEnabled,
+            interactor.settings.isKeyguardEnabled,
+        ) { enabled, keyguardEnabled -> enabled && keyguardEnabled }
+        combine(contextAndDoze, shadeAndBouncer, settingsAllowKeyguard) { a, b, enabled ->
+            a && b && enabled
+        }
             .distinctUntilChanged()
             .stateIn(applicationScope, SharingStarted.Eagerly, false)
     }
@@ -85,13 +94,19 @@ constructor(
     }
 
     init {
+        isExpanded.onEach { interactor.settings.setKeyguardCardOpen(it) }.launchIn(applicationScope)
+
+        canShow
+            .onEach { if (!it) collapse() }
+            .launchIn(applicationScope)
+
         interactor.isOnKeyguard
             .onEach { if (!it) collapse() }
             .launchIn(applicationScope)
     }
 
     fun expand() {
-        if (interactor.uiState.value.topEvent == null) return
+        if (!canShow.value || interactor.uiState.value.topEvent == null) return
         _intent.value = true
     }
 

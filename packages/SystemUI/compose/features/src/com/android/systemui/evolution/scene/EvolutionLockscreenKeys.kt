@@ -68,6 +68,9 @@ object EvolutionLockscreenKeys {
     /** The AOD style at the top of the lock screen; it shows itself while dozing. */
     val AodStyle = ElementKey("EvolutionAodStyle")
 
+    /** The Dynamic Bar chip and its open card. */
+    val DynamicBar = ElementKey("EvolutionDynamicBar")
+
     /** Face unlock icon at the top of the lock screen. */
     val FaceUnlockIcon = ElementKey("EvolutionFaceUnlockIcon")
 }

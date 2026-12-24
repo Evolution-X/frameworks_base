@@ -109,6 +109,8 @@ constructor(
     private val forcedClockSize: ClockSize? by
         clockInteractor.forcedClockSize.hydratedStateOf(initialValue = null)
 
+    val isDynamicBarCardOpen: Boolean by clockInteractor.isDynamicBarCardOpen.hydratedStateOf()
+
     private val clockSizeSetting: ClockSizeSetting by
         clockInteractor.selectedClockSize.hydratedStateOf()
 
