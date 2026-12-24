@@ -36,9 +36,6 @@ object NotificationGlass {
 
     private const val DEFAULT_WEIGHT = 650
 
-    /** A light frost under the dark text of the light theme, as the glass itself is dark. */
-    private const val LIGHT_FROST = 0xA6F2F2F2.toInt()
-
     private const val COS_HEADS_UP_BLUR_DP = 14f
     private const val APPLY_DELAY_MS = 200L
     /** The blur tint reaches the glass through its own listener first. */
@@ -76,7 +73,7 @@ object NotificationGlass {
                 )
                 .map { Settings.Global.getUriFor(it) }
         // These only change the background of a card, the rest needs its views again.
-        val cards = listOf(BLUR, TINT).map { Settings.Secure.getUriFor(it) } + axTint
+        val cards = listOf(BLUR, TINT, LiquidGlassTune.LOCK_BLUR).map { Settings.Secure.getUriFor(it) } + axTint
         val text =
             listOf(
                     "liquid_glass",
@@ -135,16 +132,15 @@ object NotificationGlass {
     fun textContext(context: Context): Context =
         if (isShadeOnGlass(context)) LiquidGlass.whiteShadeContext(context) else context
 
-    /** The fill of a see-through card. */
+    /**
+     * The fill of a see-through card, over the blur of the shade or, with [ownBlur], right over an
+     * app or the wallpaper.
+     */
     @JvmStatic
-    fun surface(context: Context, headsUp: Boolean): Int {
+    fun surface(context: Context, ownBlur: Boolean): Int {
         val fill =
-            when {
-                !isNight(context) -> LIGHT_FROST
-                // Darker than in the shade: what is behind may be a white app.
-                headsUp -> LiquidGlass.lockscreenSurface()
-                else -> LiquidGlass.viewSurface()
-            }
+            if (ownBlur || !isNight(context)) LockscreenGlass.surface(context)
+            else LiquidGlass.viewSurface()
         return tint(fill, get(context, TINT, 0).coerceIn(-100, 100) / 100f)
     }
 

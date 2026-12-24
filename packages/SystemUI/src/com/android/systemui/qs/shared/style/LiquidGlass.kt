@@ -592,7 +592,8 @@ object LiquidGlassTune {
     const val QS_FROST = "liquid_glass_qs_frost"
     const val QS_HIGHLIGHT = "liquid_glass_highlight"
     const val QS_DIM = "liquid_glass_qs_dim"
-    private val QS_KEYS = listOf(QS_BLUR, QS_TINT, QS_FROST, QS_HIGHLIGHT, QS_DIM)
+    const val LOCK_BLUR = "liquid_glass_lock_blur"
+    private val QS_KEYS = listOf(QS_BLUR, QS_TINT, QS_FROST, QS_HIGHLIGHT, QS_DIM, LOCK_BLUR)
 
     private val BLUR_NAMES = setOf("tile_blur", "tile_blur_cos", "cos_blur", "cos_panel_blur")
     private val HIGHLIGHT_NAMES =
@@ -616,6 +617,9 @@ object LiquidGlassTune {
                 )
             }
     }
+
+    /** The strength of the blur behind the glass on the lock screen, 1 by default. */
+    fun lockBlur(): Float = userScale(LOCK_BLUR)
 
     private fun userScale(key: String): Float = (user[key] ?: 100).coerceIn(0, 200) / 100f
 

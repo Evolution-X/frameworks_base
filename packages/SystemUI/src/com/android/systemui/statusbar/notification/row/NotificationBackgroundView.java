@@ -45,6 +45,7 @@ import com.android.systemui.Dumpable;
 import com.android.systemui.common.shared.colors.SurfaceEffectColors;
 import com.android.systemui.qs.shared.style.LiquidGlass;
 import com.android.systemui.qs.shared.style.LiquidGlassShade;
+import com.android.systemui.qs.shared.style.LockscreenGlass;
 import com.android.systemui.qs.shared.style.NotificationGlass;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.notification.shared.AlphaPropagationHelper;
@@ -281,8 +282,15 @@ public class NotificationBackgroundView extends View implements Dumpable,
                 : BackgroundBlurDrawable.MATERIAL_NONE;
         if (mBlurDrawable == null) return;
         mBlurDrawable.setMaterial(mHeadsUpMaterial);
-        mBlurDrawable.setBlurRadius(mHeadsUpGlass
-                ? NotificationGlass.headsUpBlurRadius(getContext(), mBlurRadius) : mBlurRadius);
+        final int radius;
+        if (mHeadsUpGlass) {
+            radius = NotificationGlass.headsUpBlurRadius(getContext(), mBlurRadius);
+        } else if (LiquidGlassShade.ownsShade(getContext())) {
+            radius = LockscreenGlass.blurRadius(mBlurRadius);
+        } else {
+            radius = mBlurRadius;
+        }
+        mBlurDrawable.setBlurRadius(radius);
     }
 
     @Override
@@ -405,6 +413,8 @@ public class NotificationBackgroundView extends View implements Dumpable,
         }
 
         mShouldBlurBehind = shouldBlurBehind;
+        // The fill of the glass depends on what is behind it.
+        if (mBackground != null) setTint(mTintColor);
 
         if (isAttachedToWindow()) {
             createBlurDrawableIfNull();
@@ -549,7 +559,8 @@ public class NotificationBackgroundView extends View implements Dumpable,
                 // The material frosts the card itself.
                 color = Color.TRANSPARENT;
             } else {
-                color = NotificationGlass.surface(getContext(), mHeadsUpGlass);
+                color = NotificationGlass.surface(getContext(),
+                        mHeadsUpGlass || mShouldBlurBehind);
             }
             ((GradientDrawable) baseLayer.mutate()).setColor(color);
         } else {

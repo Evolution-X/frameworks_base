@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.dimensionResource
@@ -95,6 +96,9 @@ import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenEl
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementKeys.Shortcuts
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementProvider
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenScope
+import com.android.systemui.qs.shared.style.LockscreenGlass
+import com.android.systemui.qs.shared.style.liquidGlassEnabled
+import com.android.systemui.qs.shared.style.liquidGlassRim
 import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.shared.system.BlurUtils.isLockscreenBlurEnabled
@@ -345,6 +349,7 @@ constructor(
             DisposableEffect(Unit) { onDispose { drawable.setBlurRadius(0) } }
             val cornerRadius = dimensionResource(R.dimen.keyguard_affordance_fixed_height)
             val blurRadius = dimensionResource(R.dimen.keyguard_shortcuts_blur_radius)
+            val glass = liquidGlassEnabled()
             val isBlurSupported by
                 windowRootViewBlurInteractor.isBlurCurrentlySupported.collectAsStateWithLifecycle()
 
@@ -352,7 +357,8 @@ constructor(
                 val alpha by currentAlphaFlow.collectAsStateWithLifecycle(0f)
                 return drawBehind {
                     drawable.apply {
-                        setBlurRadius(blurRadius.roundToPx())
+                        val radius = blurRadius.roundToPx()
+                        setBlurRadius(if (glass) LockscreenGlass.blurRadius(radius) else radius)
                         setCornerRadius(cornerRadius.toPx())
                         val backgroundAlpha = if (viewModel.isDimmed) DIM_ALPHA else alpha
                         setAlpha((backgroundAlpha * 255).toInt())
@@ -380,6 +386,18 @@ constructor(
         if (!viewModel.isSelected) {
             val isBlurSupported by
                 windowRootViewBlurInteractor.isBlurCurrentlySupported.collectAsStateWithLifecycle()
+            if (
+                liquidGlassEnabled() &&
+                    isLockscreenBlurEnabled &&
+                    isBlurSupported &&
+                    !viewModel.isActivated
+            ) {
+                return this.background(
+                        color = Color(LockscreenGlass.surface(LocalContext.current)),
+                        shape = CircleShape,
+                    )
+                    .liquidGlassRim(CircleShape)
+            }
             return this.background(
                 color =
                     if (viewModel.isActivated) {

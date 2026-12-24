@@ -585,6 +585,8 @@ public class NotificationStackScrollLayout
 
     /** Radius of the blur effect applied to the content of the NSSL. */
     private float mBlurRadius = 0f;
+    /** Fades the stack in place of blurring it, see {@link #updateBlurEffect}. */
+    private float mBlurFade = 1f;
     @Nullable private android.graphics.RenderEffect mBlurEffect = null;
 
     /**
@@ -1799,7 +1801,7 @@ public class NotificationStackScrollLayout
                     trackGroup(/* groupName= */ "shade", /* trackName= */ "NSSLResultingAlpha"),
                     (int) (alpha * 100));
         }
-        mAlphaPropagationHelper.setSelfAlpha(alpha);
+        mAlphaPropagationHelper.setSelfAlpha(alpha * mBlurFade);
     }
 
     @Override
@@ -7099,7 +7101,18 @@ public class NotificationStackScrollLayout
 
     private void updateBlurEffect() {
         String blurTrackName = "NotificationStackScrollLayout";
-        if (mBlurRadius > 0) {
+        final boolean fade = mBlurRadius > 0 && LiquidGlass.isEnabled(mContext);
+        if (fade) {
+            // The window blur of the cards is not part of this view's content, so a RenderEffect
+            // blur would leave it sharp under the bouncer. Fade both instead.
+            final float max = getResources().getDimensionPixelSize(
+                    R.dimen.max_shade_content_blur_radius) * 0.6f;
+            mBlurFade = 1f - Math.min(1f, mBlurRadius / Math.max(max, 1f));
+        } else {
+            mBlurFade = 1f;
+        }
+        mAlphaPropagationHelper.setSelfAlpha(getAlpha() * mBlurFade);
+        if (mBlurRadius > 0 && !fade) {
             mBlurEffect =
                     RenderEffect.createBlurEffect(blurTrackName, mBlurRadius,
                             mBlurRadius, Shader.TileMode.CLAMP);
@@ -7397,11 +7410,12 @@ public class NotificationStackScrollLayout
 
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
-        if (mBlurEffect != null) {
+        if (mBlurEffect != null || mBlurFade < 1f) {
             spewLog("Applying blur RenderEffect to NotificationStackScrollLayout");
             // reuse the cached RenderNode to blur
             mBlurNode.setPosition(0, 0, canvas.getWidth(), canvas.getHeight());
             mBlurNode.setRenderEffect(mBlurEffect);
+            mBlurNode.setAlpha(mBlurFade);
             Canvas blurCanvas = mBlurNode.beginRecording();
             // draw all the children (except HUNs) on the blurred canvas
             super.dispatchDraw(blurCanvas);
@@ -7608,7 +7622,7 @@ public class NotificationStackScrollLayout
                 ? shouldClipIndividually()
                 : mLaunchingNotification;
 
-        if (mBlurEffect != null) {
+        if (mBlurEffect != null || mBlurFade < 1f) {
             if (shouldSkipBlurForChild(child)) {
                 // skip drawing this child during the regular dispatchDraw pass
                 return false;

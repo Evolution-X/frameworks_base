@@ -41,6 +41,9 @@ import com.android.systemui.keyguard.ui.viewmodel.DeviceEntryForegroundViewModel
 import com.android.systemui.keyguard.ui.viewmodel.DeviceEntryIconViewModel
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.plugins.FalsingManager
+import com.android.systemui.qs.shared.style.GlassRimDrawable
+import com.android.systemui.qs.shared.style.LockscreenGlass
+import com.android.systemui.qs.shared.style.ShadeGlassState
 import com.android.systemui.res.R
 import com.android.systemui.shared.system.BlurUtils.isLockscreenBlurEnabled
 import com.android.systemui.statusbar.VibratorHelper
@@ -404,13 +407,25 @@ object DeviceEntryIconViewBinder {
                     }
 
                     launch("$TAG#bgViewModel.color") {
-                        bgViewModel.color.collect { color ->
-                            if (!shouldUseCustomUdfpsIcon.value || !packageInstalled) {
-                                bgView.imageTintList = ColorStateList.valueOf(color)
-                            } else {
-                                bgView.imageTintList = null
+                        combine(
+                                bgViewModel.color,
+                                ShadeGlassState.changes(bgView.context),
+                                windowRootViewBlurInteractor.isBlurCurrentlySupported,
+                            ) { color, glass, blur ->
+                                val onGlass = glass && blur && isLockscreenBlurEnabled()
+                                // A new one each time, as the look of the rim may have changed.
+                                bgView.foreground =
+                                    if (onGlass) GlassRimDrawable(bgView.context) else null
+                                if (onGlass && color != 0) LockscreenGlass.surface(bgView.context)
+                                else color
                             }
-                        }
+                            .collect { color ->
+                                if (!shouldUseCustomUdfpsIcon.value || !packageInstalled) {
+                                    bgView.imageTintList = ColorStateList.valueOf(color)
+                                } else {
+                                    bgView.imageTintList = null
+                                }
+                            }
                     }
 
                     if (isLockscreenBlurEnabled()) {
@@ -440,6 +455,18 @@ object DeviceEntryIconViewBinder {
                         bgView.doOnDetach {
                             bgView.removeOnLayoutChangeListener(layoutChangeListener)
                             blurAlphaSync.dispose()
+                        }
+
+                        launch("$TAG#glassBlurRadius") {
+                            val radius =
+                                bgView.resources.getDimensionPixelOffset(
+                                    R.dimen.fingerprint_icon_blur_radius
+                                )
+                            ShadeGlassState.changes(bgView.context).collect { glass ->
+                                (bgView.background as? BackgroundBlurDrawable)?.setBlurRadius(
+                                    if (glass) LockscreenGlass.blurRadius(radius) else radius
+                                )
+                            }
                         }
 
                         launch("$TAG#windowRootViewBlurInteractor.isBlurCurrentlySupported") {
