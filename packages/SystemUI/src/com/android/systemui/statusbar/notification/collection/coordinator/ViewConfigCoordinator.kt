@@ -16,12 +16,14 @@
 
 package com.android.systemui.statusbar.notification.collection.coordinator
 
+import android.content.Context
 import android.util.Log
 import com.android.app.tracing.traceSection
 import com.android.internal.widget.MessagingGroup
 import com.android.internal.widget.MessagingMessage
 import com.android.keyguard.KeyguardUpdateMonitor
 import com.android.keyguard.KeyguardUpdateMonitorCallback
+import com.android.systemui.qs.shared.style.NotificationGlass
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.statusbar.NotificationLockscreenUserManager
 import com.android.systemui.statusbar.NotificationLockscreenUserManager.UserChangedListener
@@ -42,6 +44,7 @@ import javax.inject.Inject
 class ViewConfigCoordinator
 @Inject
 internal constructor(
+    @ShadeDisplayAware private val context: Context,
     @ShadeDisplayAware private val mConfigurationController: ConfigurationController,
     private val mLockscreenUserManager: NotificationLockscreenUserManager,
     private val mGutsManager: NotificationGutsManager,
@@ -81,7 +84,12 @@ internal constructor(
             }
         }
 
+    /** The text styled for Liquid Glass needs new views, or its own look back. */
+    private val glassLookListener =
+        NotificationGlass.Listener { textChanged -> if (textChanged) onUiModeChanged() }
+
     override fun attach(pipeline: NotifPipeline) {
+        NotificationGlass.addListener(context, glassLookListener)
         mPipeline = pipeline
         mLockscreenUserManager.addUserChangedListener(mUserChangedListener)
         mConfigurationController.addCallback(this)

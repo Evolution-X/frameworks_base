@@ -9,13 +9,17 @@ import android.content.Context
 import android.content.res.Configuration
 import android.database.ContentObserver
 import android.graphics.Color
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
 import android.provider.Settings
+import android.util.TypedValue
+import android.widget.TextView
 import com.android.internal.graphics.drawable.AxBlurCustomization
 import com.android.systemui.cos.CosFeature
+import com.android.systemui.res.R
 import java.util.concurrent.CopyOnWriteArraySet
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -29,6 +33,8 @@ object NotificationGlass {
     private const val HEADER_SIZE = "liquid_glass_notif_header_size"
     private const val HEADER_WEIGHT = "liquid_glass_notif_header_weight"
     private const val TITLE_WEIGHT = "liquid_glass_notif_title_weight"
+
+    private const val DEFAULT_WEIGHT = 650
 
     /** A light frost under the dark text of the light theme, as the glass itself is dark. */
     private const val LIGHT_FROST = 0xA6F2F2F2.toInt()
@@ -159,6 +165,33 @@ object NotificationGlass {
         return (radius * get(context, BLUR, 100).coerceIn(0, 200) / 100f)
             .roundToInt()
             .coerceAtLeast(1)
+    }
+
+    /** Draws the app name of a header at the size and weight set for glass. */
+    @JvmStatic
+    fun styleAppName(text: TextView?) {
+        if (text == null || !LiquidGlass.isEnabled(text.context)) return
+        setWeight(text, get(text.context, HEADER_WEIGHT, DEFAULT_WEIGHT))
+        // The view is updated in place, so scale the size it came with.
+        val tag = R.id.notification_glass_text_size
+        val size = text.getTag(tag) as? Float ?: text.textSize.also { text.setTag(tag, it) }
+        val scale = get(text.context, HEADER_SIZE, 100).coerceIn(80, 130) / 100f
+        text.setTextSize(TypedValue.COMPLEX_UNIT_PX, size * scale)
+    }
+
+    /** Draws the title of a notification at the weight set for glass. */
+    @JvmStatic
+    fun styleTitle(text: TextView?) {
+        if (text == null || !LiquidGlass.isEnabled(text.context)) return
+        setWeight(text, get(text.context, TITLE_WEIGHT, DEFAULT_WEIGHT))
+    }
+
+    private fun setWeight(text: TextView, value: Int) {
+        val weight = value.coerceIn(100, 1000)
+        val typeface = text.typeface
+        text.typeface = Typeface.create(typeface, weight, typeface?.isItalic == true)
+        // A variable font, such as Urbanist, sets the weight on its axis.
+        text.fontVariationSettings = "'wght' $weight"
     }
 
     private fun isNight(context: Context): Boolean =

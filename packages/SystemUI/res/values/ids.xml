@@ -312,6 +312,9 @@
     <item type="id" name="screen_off_animation_guard_reported_wtf" />
     <item type="id" name="screen_off_animation_guard_screen_off_updates" />
 
+    <!-- The text size of a view before Liquid Glass scaled it -->
+    <item type="id" name="notification_glass_text_size" />
+
     <!-- Used in nodes inside QSFragmentCompose -->
     <item type="id" name="quick_settings_container" />
     <item type="id" name="quick_settings_panel" />

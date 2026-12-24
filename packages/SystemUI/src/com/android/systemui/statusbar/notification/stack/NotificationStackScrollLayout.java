@@ -296,6 +296,7 @@ public class NotificationStackScrollLayout
     private final ArrayList<AnimationEvent> mAnimationEvents = new ArrayList<>();
     private final ArrayList<View> mSwipedOutViews = new ArrayList<>();
     private NotificationStackSizeCalculator mNotificationStackSizeCalculator;
+    @Nullable private NotificationGlassPress mGlassPress;
     private final NotificationGlass.Listener mGlassLookListener =
             textChanged -> onGlassLookChanged();
     private final StackStateAnimator mStateAnimator;
@@ -1988,6 +1989,8 @@ public class NotificationStackScrollLayout
     public void setExpandFraction(float expandFraction) {
         if (SceneContainerFlag.isUnexpectedlyInLegacyMode()) return;
         final float oldFraction = mAmbientState.getExpansionFraction();
+        // A closed shade holds no press.
+        if (expandFraction == 0f && oldFraction != 0f) resetGlassPress();
         final boolean wasExpanding = oldFraction != 0f && oldFraction != 1f;
         final boolean nowExpanding = expandFraction != 0f && expandFraction != 1f;
 
@@ -4316,6 +4319,10 @@ public class NotificationStackScrollLayout
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (LiquidGlass.isEnabled(mContext)) {
+            if (mGlassPress == null) mGlassPress = new NotificationGlassPress(this);
+            mGlassPress.onTouch(this, ev);
+        }
         if (NsslTouchDispatchFix.isEnabled()) {
             // Ensure state is clean before super.dispatchTouchEvent() is called, because it calls
             // other overridden methods.
@@ -6355,6 +6362,7 @@ public class NotificationStackScrollLayout
     }
     @VisibleForTesting
     public void setStatusBarState(int statusBarState) {
+        if (statusBarState != mStatusBarState) resetGlassPress();
         mStatusBarState = statusBarState;
         mAmbientState.setStatusBarState(statusBarState);
         if (!SceneContainerFlag.isEnabled()) {
@@ -7290,6 +7298,16 @@ public class NotificationStackScrollLayout
         NotificationGlass.addListener(mContext, mGlassLookListener);
     }
 
+    @Override
+    public void onVisibilityAggregated(boolean isVisible) {
+        super.onVisibilityAggregated(isVisible);
+        if (!isVisible) resetGlassPress();
+    }
+
+    private void resetGlassPress() {
+        if (mGlassPress != null) mGlassPress.reset();
+    }
+
     private void onGlassLookChanged() {
         // Liquid Glass sets the cards further apart.
         reinitView();
@@ -7304,6 +7322,7 @@ public class NotificationStackScrollLayout
     @Override
     protected void onDetachedFromWindow() {
         NotificationGlass.removeListener(mGlassLookListener);
+        resetGlassPress();
         super.onDetachedFromWindow();
         if (mSectionOverlay != null) {
             mSectionOverlay.hide(/* animated= */ false);

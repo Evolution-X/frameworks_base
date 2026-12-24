@@ -38,6 +38,7 @@ import com.android.app.animation.Interpolators;
 import com.android.internal.widget.CachingIconView;
 import com.android.internal.widget.NotificationCloseButton;
 import com.android.internal.widget.NotificationExpandButton;
+import com.android.systemui.qs.shared.style.NotificationGlass;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.TransformableView;
 import com.android.systemui.statusbar.notification.CustomInterpolatorTransformation;
@@ -210,6 +211,7 @@ public class NotificationHeaderViewWrapper extends NotificationViewWrapper imple
 
         // Reinspect the notification.
         resolveHeaderViews();
+        NotificationGlass.styleAppName(mAppNameText);
         updateTransformedTypes();
         addRemainingTransformTypes();
         updateCropToPaddingForImageViews();

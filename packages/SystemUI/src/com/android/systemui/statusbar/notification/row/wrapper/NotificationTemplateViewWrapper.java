@@ -48,6 +48,7 @@ import com.android.internal.widget.EmphasizedNotificationButton;
 import com.android.internal.widget.NotificationActionListLayout;
 import com.android.systemui.Dependency;
 import com.android.systemui.UiOffloadThread;
+import com.android.systemui.qs.shared.style.NotificationGlass;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.CrossFadeHelper;
 import com.android.systemui.statusbar.TransformableView;
@@ -177,6 +178,8 @@ public class NotificationTemplateViewWrapper extends NotificationHeaderViewWrapp
         }
         mTitle = mView.findViewById(com.android.internal.R.id.title);
         mAltTitle = mView.findViewById(com.android.internal.R.id.alt_title);
+        NotificationGlass.styleTitle(mTitle);
+        NotificationGlass.styleTitle(mAltTitle);
 
         mText = mView.findViewById(com.android.internal.R.id.text);
         if (mText != null) {
