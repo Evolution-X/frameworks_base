@@ -18,6 +18,7 @@ package com.android.systemui.biometrics.ui.view
 import android.content.Context
 import android.graphics.Rect
 import android.graphics.RectF
+import android.os.Looper
 import android.util.AttributeSet
 import android.view.Surface
 import android.widget.FrameLayout
@@ -53,29 +54,51 @@ class UdfpsTouchOverlay(context: Context, attrs: AttributeSet?) : FrameLayout(co
         isDisplayConfigured = true
         val gView = ghbmView
         if (gView != null) {
-            gView.setGhbmIlluminationListener(this::doIlluminate)
-            gView.post { gView.visibility = VISIBLE }
-            gView.startGhbmIllumination(onDisplayConfigured)
+            runOnViewThread {
+                gView.setGhbmIlluminationListener { surface, onConfigured ->
+                    if (Looper.getMainLooper().isCurrentThread) {
+                        doIlluminate(surface, onConfigured)
+                    } else {
+                        context.mainExecutor.execute { doIlluminate(surface, onConfigured) }
+                    }
+                }
+                gView.visibility = VISIBLE
+                gView.startGhbmIllumination(onDisplayConfigured)
+            }
         } else {
             doIlluminate(null /* surface */, onDisplayConfigured)
         }
     }
 
     private fun doIlluminate(surface: Surface?, onDisplayConfigured: Runnable?) {
+        if (!isDisplayConfigured) {
+            return
+        }
         udfpsDisplayMode?.enable {
             onDisplayConfigured?.run()
-            ghbmView?.let { view ->
-                view.post { view.drawIlluminationDot(RectF(sensorRect)) }
-            }
+            val dotRect = RectF(sensorRect)
+            ghbmView?.let { view -> runOnViewThread { view.drawIlluminationDot(dotRect) } }
         }
     }
 
     fun unconfigureDisplay() {
         isDisplayConfigured = false
         ghbmView?.let { view ->
-            view.setGhbmIlluminationListener(null)
-            view.post { view.visibility = INVISIBLE }
+            runOnViewThread {
+                view.setGhbmIlluminationListener(null)
+                view.visibility = INVISIBLE
+            }
         }
         udfpsDisplayMode?.disable(null /* onDisabled */)
+    }
+
+    // The controller calls in on the main thread, but the overlay window may live on the
+    // dedicated UDFPS UI thread, and only that thread may touch the surface view.
+    private fun runOnViewThread(action: Runnable) {
+        if (handler?.looper?.isCurrentThread == true) {
+            action.run()
+        } else {
+            post(action)
+        }
     }
 }
