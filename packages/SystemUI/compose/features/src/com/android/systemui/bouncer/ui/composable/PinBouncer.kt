@@ -108,6 +108,9 @@ import com.android.systemui.common.ui.compose.Icon
 import com.android.systemui.common.ui.compose.load
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.kairos.internal.util.fastForEach
+import com.android.systemui.qs.shared.style.LiquidGlassControl
+import com.android.systemui.qs.shared.style.glassPress
+import com.android.systemui.qs.shared.style.glassRim
 import com.android.systemui.res.R
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
@@ -413,12 +416,14 @@ private fun PinPadButton(
     content: @Composable (contentColor: () -> Color) -> Unit,
 ) {
     val isPressed by interactionSource.collectIsPressedAsState()
+    // A hidden action button has no background, so it gets no glass either.
+    val glass = LocalBouncerGlass.current && backgroundColor.alpha > 0f
 
     val indication =
         if (composeFocusRingsOnLockScreen()) {
             ripple(focusRingShape = CircleShape, enablePressIndication = false)
         } else {
-            LocalIndication.current.takeUnless { isPressed }
+            LocalIndication.current.takeUnless { isPressed || glass }
         }
 
     // Pin button animation specification is asymmetric: fast animation to the pressed state, and a
@@ -435,7 +440,7 @@ private fun PinPadButton(
     // into a square with rounded corners.
     val cornerRadiusFraction: Float by
         animateFloatAsState(
-            if (isAnimationEnabled && isPressed) 0.25f else 0.5f,
+            if (isAnimationEnabled && isPressed && !glass) 0.25f else 0.5f,
             label = "PinButton round corners",
             animationSpec = tween(animDurationMillis, easing = animEasing),
         )
@@ -443,6 +448,10 @@ private fun PinPadButton(
     val containerColor: Color by
         animateColorAsState(
             when {
+                glass && isPressed -> Color.White.copy(alpha = 0.45f)
+                glass && !isEnabled ->
+                    LiquidGlassControl.copy(alpha = LiquidGlassControl.alpha * 0.4f)
+                glass -> LiquidGlassControl
                 isAnimationEnabled && isPressed ->
                     colorResource(PinBouncerConstants.Color.bgPressed)
                 !isEnabled -> backgroundColor.copy(alpha = 0.18f)
@@ -454,6 +463,7 @@ private fun PinPadButton(
     val contentColor =
         animateColorAsState(
             when {
+                glass -> Color.White.copy(alpha = if (isEnabled) 1f else 0.38f)
                 isAnimationEnabled && isPressed ->
                     colorResource(PinBouncerConstants.Color.digitPressed)
                 !isEnabled -> foregroundColor.copy(alpha = 0.38f)
@@ -476,6 +486,7 @@ private fun PinPadButton(
                 }
                 .sizeIn(maxWidth = pinButtonMaxSize, maxHeight = pinButtonMaxSize)
                 .aspectRatio(1f)
+                .then(if (glass) Modifier.glassPress().glassRim(CircleShape) else Modifier)
                 .drawBehind {
                     drawRoundRect(
                         color = containerColor,

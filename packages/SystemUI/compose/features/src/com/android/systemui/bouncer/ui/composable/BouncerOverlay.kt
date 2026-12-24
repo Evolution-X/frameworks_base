@@ -16,6 +16,8 @@
 
 package com.android.systemui.bouncer.ui.composable
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -31,6 +33,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +66,7 @@ import com.android.systemui.bouncer.ui.viewmodel.PasswordBouncerViewModel
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.lifecycle.rememberViewModel
+import com.android.systemui.qs.shared.style.GlassFade
 import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.scene.ui.composable.Overlay
 import com.android.systemui.statusbar.phone.SystemUIDialog
@@ -123,12 +128,30 @@ constructor(
             }
         }
 
-        BouncerOverlay(
-            viewModel = rememberViewModel("BouncerOverlay") { contentViewModelFactory.create() },
-            dialogFactory = dialogFactory,
-            faceAuthRetryButtonViewModelFactory = faceAuthRetryButtonViewModelFactory,
-            modifier = modifier.element(Bouncer.Elements.Root),
-        )
+        // The bouncer content can stay invisible after the transition reaches its end (passive
+        // auth delays it), and the window blur of the glass ignores the content alpha, so wait
+        // until no transition touches the bouncer.
+        val settled by
+            remember(layoutState) {
+                derivedStateOf {
+                    layoutState.currentTransitions.none { it.isTransitioningFromOrTo(key) }
+                }
+            }
+        val glassAlpha = remember { Animatable(0f) }
+        LaunchedEffect(settled) {
+            if (settled) glassAlpha.animateTo(1f, tween(GLASS_FADE_IN_MILLIS))
+            else glassAlpha.snapTo(0f)
+        }
+
+        GlassFade(alpha = { glassAlpha.value }) {
+            BouncerOverlay(
+                viewModel =
+                    rememberViewModel("BouncerOverlay") { contentViewModelFactory.create() },
+                dialogFactory = dialogFactory,
+                faceAuthRetryButtonViewModelFactory = faceAuthRetryButtonViewModelFactory,
+                modifier = modifier.element(Bouncer.Elements.Root),
+            )
+        }
     }
 }
 
@@ -251,3 +274,5 @@ private fun ContentScope.Background(
             .background(color = color, shape = shape)
     )
 }
+
+private const val GLASS_FADE_IN_MILLIS = 150

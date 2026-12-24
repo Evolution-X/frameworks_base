@@ -18,6 +18,7 @@ package com.android.systemui.bouncer.ui.composable
 
 import android.app.AlertDialog
 import android.content.DialogInterface
+import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.annotation.VisibleForTesting
 import androidx.compose.animation.Crossfade
@@ -62,8 +63,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +81,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -110,6 +114,7 @@ import com.android.compose.animation.scene.SceneTransitionLayout
 import com.android.compose.animation.scene.rememberMutableSceneTransitionLayoutState
 import com.android.compose.animation.scene.transitions
 import com.android.compose.modifiers.thenIf
+import com.android.compose.theme.PlatformTheme
 import com.android.compose.windowsizeclass.LocalWindowSizeClass
 import com.android.systemui.Flags
 import com.android.systemui.Flags.focusAnythingOnBouncer2
@@ -124,6 +129,7 @@ import com.android.systemui.common.ui.compose.Icon
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.fold.ui.viewmodel.FoldPostureViewModel
 import com.android.systemui.lifecycle.rememberViewModel
+import com.android.systemui.qs.shared.style.liquidGlassEnabled
 import com.android.systemui.res.R
 import com.android.systemui.securelockdevice.ui.composable.SecureLockDeviceContent
 import com.android.systemui.statusbar.phone.SystemUIDialog
@@ -143,7 +149,41 @@ fun ContentScope.BouncerContent(
     val isOneHandedModeSupported by viewModel.isOneHandedModeSupported.collectAsStateWithLifecycle()
     val layout = calculateLayout(isOneHandedModeSupported = isOneHandedModeSupported)
 
-    BouncerContentLayout(layout, viewModel, dialogFactory, modifier = modifier)
+    val liquidGlass = liquidGlassEnabled()
+    if (viewModel.isBlurCurrentlySupported && liquidGlass) {
+        GlassBouncer { BouncerContentLayout(layout, viewModel, dialogFactory, modifier = modifier) }
+    } else {
+        BouncerContentLayout(layout, viewModel, dialogFactory, modifier = modifier)
+    }
+}
+
+/** Whether the bouncer is on Liquid Glass. */
+val LocalBouncerGlass = compositionLocalOf { false }
+
+/** The Liquid Glass bouncer: white content in both themes, over a dimmed backdrop in light. */
+@Composable
+private fun GlassBouncer(content: @Composable () -> Unit) {
+    val configuration = LocalConfiguration.current
+    val night =
+        configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+            Configuration.UI_MODE_NIGHT_YES
+    val dark =
+        remember(configuration) {
+            Configuration(configuration).apply {
+                uiMode =
+                    (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                        Configuration.UI_MODE_NIGHT_YES
+            }
+        }
+    Box(Modifier.fillMaxSize()) {
+        if (!night) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f)))
+        CompositionLocalProvider(
+            LocalBouncerGlass provides true,
+            LocalConfiguration provides dark,
+        ) {
+            PlatformTheme(isDarkTheme = true, content = content)
+        }
+    }
 }
 
 @Composable
