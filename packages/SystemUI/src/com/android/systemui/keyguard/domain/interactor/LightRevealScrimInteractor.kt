@@ -23,6 +23,7 @@ import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.keyguard.data.repository.DEFAULT_REVEAL_DURATION
 import com.android.systemui.keyguard.data.repository.LightRevealScrimRepository
 import com.android.systemui.keyguard.data.repository.MINMODE_REVEAL_DURATION
+import com.android.systemui.keyguard.shared.model.BiometricUnlockMode
 import com.android.systemui.keyguard.shared.model.Edge
 import com.android.systemui.keyguard.shared.model.KeyguardState
 import com.android.systemui.minmode.MinModeManager
@@ -30,6 +31,7 @@ import com.android.systemui.power.domain.interactor.ControlScreenOffInteractor
 import com.android.systemui.power.domain.interactor.PowerInteractor
 import com.android.systemui.power.shared.model.ScreenPowerState
 import com.android.systemui.power.shared.model.WakeSleepReason
+import com.android.systemui.scene.domain.interactor.SceneInteractor
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.statusbar.LightRevealEffect
@@ -59,8 +61,11 @@ constructor(
     @Background backgroundDispatcher: CoroutineDispatcher,
     private val minModeManagerOptional: Optional<MinModeManager>,
     private val controlScreenOffInteractor: Lazy<ControlScreenOffInteractor>,
+    private val biometricUnlockInteractor: Lazy<BiometricUnlockInteractor>,
+    private val sceneInteractor: Lazy<SceneInteractor>,
 ) {
     private val minModeManager = minModeManagerOptional.orElse(null)
+    private var pendingBiometricWakeReveal = false
 
     init {
         listenForStartedKeyguardTransitionStep()
@@ -72,27 +77,22 @@ constructor(
                 scrimLogger.d(TAG, "listenForStartedKeyguardTransitionStep", it)
                 val willBeRevealed = willBeRevealedInState(it.to)
                 if (shouldDeferScreenOffReveal(it.to, willBeRevealed)) {
+                    pendingBiometricWakeReveal = false
                     // DisplayPowerController is playing ColorFade to turn the screen off.
                     // Avoid animating LightRevealScrim on top of ColorFade; snap closed on
                     // SCREEN_OFF so subsequent wake-ups and pulses still reveal cleanly.
                     return@collect
                 }
-                val animationDuration =
-                    if (it.to == KeyguardState.AOD && isLastSleepDueToFold) {
-                        // Do not animate the scrim when folding as we want to cover the screen
-                        // with the scrim immediately while displays are switching.
-                        // This is needed to play the fold to AOD animation which starts with
-                        // fully black screen (see FoldAodAnimationController)
-                        0L
-                    } else if (minModeManager?.isMinModeEnabled() == true) {
-                        MINMODE_REVEAL_DURATION
-                    } else {
-                        DEFAULT_REVEAL_DURATION
-                    }
-
+                if (shouldDeferBiometricWakeReveal(willBeRevealed)) {
+                    // Wait for the display panel to finish powering on before running the
+                    // biometric CircleReveal so early frames are not dropped while dark.
+                    pendingBiometricWakeReveal = true
+                    return@collect
+                }
+                pendingBiometricWakeReveal = false
                 repository.startRevealAmountAnimator(
                     willBeRevealed,
-                    duration = animationDuration,
+                    duration = getRevealDuration(it.to),
                 )
             }
         }
@@ -100,16 +100,53 @@ constructor(
         if (SceneContainerFlag.isEnabled) {
             scope.launch {
                 powerInteractor.get().screenPowerState.collect { screenPowerState ->
+                    val toState = transitionInteractor.startedKeyguardTransitionStep.value.to
                     if (
                         screenPowerState == ScreenPowerState.SCREEN_OFF &&
-                            !willBeRevealedInState(
-                                transitionInteractor.startedKeyguardTransitionStep.value.to
-                            )
+                            !willBeRevealedInState(toState)
                     ) {
+                        pendingBiometricWakeReveal = false
                         repository.startRevealAmountAnimator(reveal = false, duration = 0L)
+                    } else if (
+                        screenPowerState == ScreenPowerState.SCREEN_ON &&
+                            pendingBiometricWakeReveal &&
+                            willBeRevealedInState(toState)
+                    ) {
+                        pendingBiometricWakeReveal = false
+                        repository.startRevealAmountAnimator(
+                            reveal = true,
+                            duration = getRevealDuration(toState),
+                        )
                     }
                 }
             }
+
+            scope.launch {
+                var isKeepingSceneVisible = false
+                repository.isAnimatingReveal.collect { isAnimatingReveal ->
+                    if (isAnimatingReveal && !isKeepingSceneVisible) {
+                        isKeepingSceneVisible = true
+                        sceneInteractor.get().onTransitionAnimationStart()
+                    } else if (!isAnimatingReveal && isKeepingSceneVisible) {
+                        isKeepingSceneVisible = false
+                        sceneInteractor.get().onTransitionAnimationEnd()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun getRevealDuration(toState: KeyguardState): Long {
+        return if (toState == KeyguardState.AOD && isLastSleepDueToFold) {
+            // Do not animate the scrim when folding as we want to cover the screen
+            // with the scrim immediately while displays are switching.
+            // This is needed to play the fold to AOD animation which starts with
+            // fully black screen (see FoldAodAnimationController)
+            0L
+        } else if (minModeManager?.isMinModeEnabled() == true) {
+            MINMODE_REVEAL_DURATION
+        } else {
+            DEFAULT_REVEAL_DURATION
         }
     }
 
@@ -122,6 +159,15 @@ constructor(
             !(toState == KeyguardState.AOD && isLastSleepDueToFold) &&
             !controlScreenOffInteractor.get().isControlScreenOff &&
             powerInteractor.get().screenPowerState.value != ScreenPowerState.SCREEN_OFF
+    }
+
+    private fun shouldDeferBiometricWakeReveal(willBeRevealed: Boolean): Boolean {
+        return SceneContainerFlag.isEnabled &&
+            willBeRevealed &&
+            BiometricUnlockMode.isWakeAndDismiss(
+                biometricUnlockInteractor.get().unlockState.value.mode
+            ) &&
+            powerInteractor.get().screenPowerState.value != ScreenPowerState.SCREEN_ON
     }
 
     private val isLastSleepDueToFold: Boolean

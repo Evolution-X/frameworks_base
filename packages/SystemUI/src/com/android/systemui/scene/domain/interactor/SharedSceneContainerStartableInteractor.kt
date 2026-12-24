@@ -38,7 +38,9 @@ import com.android.systemui.keyguard.domain.interactor.ShowWhileAwakeReason
 import com.android.systemui.keyguard.domain.interactor.TrustInteractor
 import com.android.systemui.keyguard.domain.model.OcclusionStateModel
 import com.android.systemui.keyguard.shared.DriveDreamStateFromOcclusion
+import com.android.systemui.keyguard.shared.model.BiometricUnlockMode
 import com.android.systemui.keyguard.shared.model.KeyguardState
+import com.android.systemui.keyguard.shared.model.KeyguardTransitionKeys.AodToGoneTransition
 import com.android.systemui.power.data.model.PowerButtonLaunchEvent
 import com.android.systemui.power.domain.interactor.PowerInteractor
 import com.android.systemui.scene.domain.interactor.SceneInteractor.HideOverlayCommand
@@ -238,13 +240,22 @@ constructor(
                     )
                 } else {
                     if (wakeDirectlyToGoneInteractor.canWakeDirectlyToGone.value) {
+                        val isBiometricWakeAndDismiss =
+                            BiometricUnlockMode.isWakeAndDismiss(
+                                keyguardInteractor.biometricUnlockState.value.mode
+                            )
                         switchToScene(
                             targetSceneKey = Scenes.Gone,
                             loggingReason =
                                 "device is waking up while we can wake directly to gone",
+                            transitionKey = AodToGoneTransition.takeIf { isBiometricWakeAndDismiss },
                             // If we're waking directly to Gone from DOZING (no AOD), there's
-                            // nothing visible on screen to animate out, so we should snap.
-                            instantlySnapScenes = !keyguardInteractor.isAodAvailable.value,
+                            // nothing visible on screen to animate out, so we should snap —
+                            // except on biometric wake-and-dismiss where CircleReveal and the
+                            // unlock ripple animate inside SceneWindowRootView.
+                            instantlySnapScenes =
+                                !keyguardInteractor.isAodAvailable.value &&
+                                    !isBiometricWakeAndDismiss,
                         )
                     } else if (restrictedModeInteractor.isActive.value) {
                         sceneInteractor.showOverlay(

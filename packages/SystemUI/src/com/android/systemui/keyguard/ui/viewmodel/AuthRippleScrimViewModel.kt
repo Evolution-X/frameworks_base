@@ -37,11 +37,14 @@ import com.android.systemui.deviceentry.domain.interactor.AuthRippleInteractor.D
 import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
 import com.android.systemui.lifecycle.HydratedActivatable
 import com.android.systemui.res.R
+import com.android.systemui.scene.domain.interactor.SceneInteractor
+import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.surfaceeffects.core.dwellrippleeffect.AnimationConfig
 import com.android.systemui.surfaceeffects.core.dwellrippleeffect.DwellEffectConfig
 import com.android.systemui.surfaceeffects.core.ripple.RippleAnimationConfig
 import com.android.systemui.surfaceeffects.core.ripple.RippleShader
 import com.android.systemui.surfaceeffects.core.ripple.RippleShader.FadeParams
+import dagger.Lazy
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.flow.combine
@@ -55,6 +58,7 @@ constructor(
     private val authRippleInteractor: AuthRippleInteractor,
     keyguardInteractor: KeyguardInteractor,
     val interactionJankMonitor: InteractionJankMonitor,
+    private val sceneInteractor: Lazy<SceneInteractor>,
 ) : HydratedActivatable() {
     private val color =
         keyguardInteractor.isDozing.map { isDozing ->
@@ -128,9 +132,15 @@ constructor(
             .map { it == DwellRipplePhase.PULSE_OUT }
             .hydratedStateOf(false)
 
+    private var isShowingUnlockRipple = false
+
     /** Notifies that an unlock ripple effect animation is about to start running. */
     fun startShowingUnlockRipple(view: View) {
         interactionJankMonitor.begin(view, Cuj.CUJ_UNLOCK_AUTH_RIPPLE)
+        if (SceneContainerFlag.isEnabled && !isShowingUnlockRipple) {
+            isShowingUnlockRipple = true
+            sceneInteractor.get().onTransitionAnimationStart()
+        }
     }
 
     /**
@@ -142,6 +152,10 @@ constructor(
         showUnlockRipple = false
         authRippleInteractor.resetAdbTriggeredRipple()
         interactionJankMonitor.end(Cuj.CUJ_UNLOCK_AUTH_RIPPLE)
+        if (isShowingUnlockRipple) {
+            isShowingUnlockRipple = false
+            sceneInteractor.get().onTransitionAnimationEnd()
+        }
     }
 
     override suspend fun onActivated() {

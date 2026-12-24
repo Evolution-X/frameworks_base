@@ -21,6 +21,7 @@ import android.app.WallpaperManager
 import android.content.Context
 import android.graphics.Point
 import androidx.core.animation.Animator
+import androidx.core.animation.AnimatorListenerAdapter
 import androidx.core.animation.ValueAnimator
 import com.android.internal.colorextraction.ColorExtractor
 import com.android.keyguard.logging.ScrimLogger
@@ -47,6 +48,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -74,6 +76,9 @@ interface LightRevealScrimRepository {
     val revealAmount: Flow<Float>
 
     val isAnimating: Boolean
+
+    /** Whether a reveal (screen-on) animation is currently running. */
+    val isAnimatingReveal: StateFlow<Boolean>
 
     /** Allows for transparency to see the wallpaper on AOD */
     val wallpaperSupportsAmbientMode: MutableStateFlow<Boolean>
@@ -188,6 +193,23 @@ constructor(
     override val isAnimating: Boolean
         get() = revealAmountAnimator.isRunning
 
+    private val _isAnimatingReveal = MutableStateFlow(false)
+    override val isAnimatingReveal: StateFlow<Boolean> = _isAnimatingReveal.asStateFlow()
+
+    init {
+        revealAmountAnimator.addListener(
+            object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    _isAnimatingReveal.value = false
+                }
+
+                override fun onAnimationCancel(animation: Animator) {
+                    _isAnimatingReveal.value = false
+                }
+            }
+        )
+    }
+
     private var willBeOrIsRevealed: Boolean? = null
 
     override fun startRevealAmountAnimator(reveal: Boolean, duration: Long) {
@@ -199,6 +221,7 @@ constructor(
         } else {
             revealAmountAnimator.reverse()
         }
+        _isAnimatingReveal.value = reveal && duration > 0L && revealAmountAnimator.isRunning
         scrimLogger.d(TAG, "startRevealAmountAnimator, reveal", reveal)
     }
 
