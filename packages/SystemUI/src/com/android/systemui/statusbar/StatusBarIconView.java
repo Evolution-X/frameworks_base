@@ -216,7 +216,6 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
         mBlocked = blocked;
         mSlot = slot;
         updateSettings();
-        setupSettingsObserver();
         mNumberPain = new Paint();
         mNumberPain.setTextAlign(Paint.Align.CENTER);
         mNumberPain.setColor(context.getColor(R.color.notification_number_text_color));
@@ -279,6 +278,13 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
         }
     }
 
+    @Override
+    public void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        setupSettingsObserver();
+    }
+
+    @Override
     public void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         if (mSettingsObserver != null) {
