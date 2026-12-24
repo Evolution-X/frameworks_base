@@ -22,6 +22,7 @@ import com.android.compose.animation.scene.SceneKey
 import com.android.compose.animation.scene.Swipe
 import com.android.compose.animation.scene.UserAction
 import com.android.compose.animation.scene.UserActionResult
+import com.android.systemui.qs.panels.data.repository.AxQsSettingsRepository
 import com.android.systemui.qs.panels.ui.viewmodel.EditModeViewModel
 import com.android.systemui.scene.domain.interactor.SceneBackInteractor
 import com.android.systemui.scene.shared.model.SceneFamilies
@@ -45,6 +46,7 @@ class QuickSettingsUserActionsViewModel
 @AssistedInject
 constructor(
     private val editModeViewModel: EditModeViewModel,
+    private val qsSettingsRepository: AxQsSettingsRepository,
     sceneBackInteractor: SceneBackInteractor,
 ) : UserActionsViewModel() {
 
@@ -61,7 +63,13 @@ constructor(
                         put(Back, UserActionResult(backScene))
                         put(Swipe.Up, UserActionResult(backScene))
                     }
-                    put(Swipe.Up(fromSource = Edge.Bottom), UserActionResult(SceneFamilies.Home))
+                    // The editor of the modular panel can't move out with the finger.
+                    if (!isCustomizing || qsSettingsRepository.style.value == null) {
+                        put(
+                            Swipe.Up(fromSource = Edge.Bottom),
+                            UserActionResult(SceneFamilies.Home),
+                        )
+                    }
                 }
             }
             .collect { actions -> setActions(actions) }

@@ -7847,6 +7847,23 @@ public final class Settings {
         public static final String DOZE_TRIGGER_DOUBLETAP = "doze_trigger_doubletap";
 
         /**
+         * Quick Settings panel style: 0 for the AOSP panel and 3 for the Nothing style. The values
+         * in between and above are kept for the other styles.
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String QS_PANEL_STYLE = "qs_panel_style";
+
+        /**
+         * Colors of the Nothing Quick Settings style: 0 for dark grey tiles in both themes, 1 for
+         * the Nothing OS 5 palette on its flat panel, which is the default, and 2 for that palette
+         * over the translucent shade. Only used while {@link #QS_PANEL_STYLE} is the Nothing style.
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String QS_NOTHING_COLOR_STYLE = "qs_nothing_color_style";
+
+        /**
          * @hide
          */
         @android.annotation.Hide

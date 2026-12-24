@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -87,6 +88,7 @@ fun ContentScope.OverlayPanel(
     onBackgroundPlaced: (bounds: Rect, topRadius: Float, bottomRadius: Float) -> Unit = { _, _, _ ->
     },
     glassAlpha: () -> Float = { 1f },
+    fillHeight: Boolean = false,
     header: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -126,6 +128,8 @@ fun ContentScope.OverlayPanel(
                     panelWidth = dimensions?.width ?: dimensionResource(R.dimen.overlay_panel_width),
                     enableTransparency = enableTransparency,
                     addShadow = addShadow,
+                    // Next to other content the panel stays as high as what is in it.
+                    fillHeight = fillHeight && isFullWidth,
                     onBackgroundPlaced = { bounds, topRadius, bottomRadius ->
                         panelBottom.floatValue = bounds.bottom
                         onBackgroundPlaced(bounds, topRadius, bottomRadius)
@@ -157,6 +161,7 @@ fun ContentScope.VerticalExpandContainer(
     addShadow: Boolean,
     onBackgroundPlaced: (bounds: Rect, topRadius: Float, bottomRadius: Float) -> Unit = { _, _, _ ->
     },
+    fillHeight: Boolean = false,
     header: @Composable (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
@@ -189,6 +194,7 @@ fun ContentScope.VerticalExpandContainer(
                     } else Modifier
                 )
                 .width(panelWidth)
+                .thenIf(fillHeight) { Modifier.fillMaxHeight() }
                 // TODO(440566878): Investigate if this can be optimized by replacing with
                 // onLayoutRectChanged.
                 .onPlaced { coordinates ->

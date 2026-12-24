@@ -126,6 +126,7 @@ constructor(
     private val notificationsPlaceholderViewModelFactory: NotificationsPlaceholderViewModel.Factory,
     private val actionsViewModelFactory: QuickSettingsUserActionsViewModel.Factory,
     private val contentViewModelFactory: QuickSettingsSceneContentViewModel.Factory,
+    private val modularQsPanelFactory: ModularQsPanelFactory,
     private val jankMonitor: InteractionJankMonitor,
 ) : ExclusiveActivatable(), Scene {
     override val key = Scenes.QuickSettings
@@ -176,6 +177,7 @@ constructor(
                 viewModel = viewModel,
                 headerViewModel = viewModel.qsContainerViewModel.shadeHeaderViewModel,
                 notificationsPlaceholderViewModel = notificationsPlaceholderViewModel,
+                modularPanel = rememberModularQsPanel(modularQsPanelFactory),
                 modifier =
                     modifier
                         .graphicsLayer { alpha = contentAlpha }
@@ -210,6 +212,7 @@ private fun ContentScope.QuickSettingsScene(
     viewModel: QuickSettingsSceneContentViewModel,
     headerViewModel: ShadeHeaderViewModel,
     notificationsPlaceholderViewModel: NotificationsPlaceholderViewModel,
+    modularPanel: ModularQsPanel?,
     modifier: Modifier = Modifier,
     shadeSession: SaveableSession,
     jankMonitor: InteractionJankMonitor,
@@ -285,6 +288,7 @@ private fun ContentScope.QuickSettingsScene(
                             headerViewModel,
                             this@QuickSettingsScene.verticalOverscrollEffect,
                             { isTransitioningFromQuickSettingsToShade },
+                            modularPanel,
                         )
                     }
                 }
@@ -292,19 +296,39 @@ private fun ContentScope.QuickSettingsScene(
 
             scene(Edit) {
                 Element(Edit.rootElementKey, Modifier) {
-                    GridAnchor()
-                    EditMode(
-                        viewModel.qsContainerViewModel.editModeViewModel,
-                        Modifier.testTag("edit_mode_scene")
-                            // Apply horizontal display cutout padding to cover landscape mode.
-                            .windowInsetsPadding(
-                                WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
-                            )
-                            .padding(horizontal = QuickSettingsShade.Dimensions.HorizontalPadding)
-                            .padding(
-                                top = with(density) { headerViewModel.statusBarHeightPx.toDp() }
-                            ),
-                    )
+                    if (modularPanel != null) {
+                        ModularQsEdit(
+                            panel = modularPanel,
+                            containerViewModel = viewModel.qsContainerViewModel,
+                            modifier =
+                                Modifier.testTag("edit_mode_scene")
+                                    .windowInsetsPadding(
+                                        WindowInsets.displayCutout.only(
+                                            WindowInsetsSides.Horizontal
+                                        )
+                                    )
+                                    .padding(
+                                        top =
+                                            with(density) {
+                                                headerViewModel.statusBarHeightPx.toDp()
+                                            }
+                                    ),
+                        )
+                    } else {
+                        GridAnchor()
+                        EditMode(
+                            viewModel.qsContainerViewModel.editModeViewModel,
+                            Modifier.testTag("edit_mode_scene")
+                                // Apply horizontal display cutout padding to cover landscape mode.
+                                .windowInsetsPadding(
+                                    WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+                                )
+                                .padding(horizontal = QuickSettingsShade.Dimensions.HorizontalPadding)
+                                .padding(
+                                    top = with(density) { headerViewModel.statusBarHeightPx.toDp() }
+                                ),
+                        )
+                    }
                 }
             }
         }
@@ -403,6 +427,7 @@ private fun ContentScope.QuickSettingsContent(
     headerViewModel: ShadeHeaderViewModel,
     verticalOverscrollEffect: OverscrollEffect,
     isTransitioningFromQuickSettingsToShade: () -> Boolean,
+    modularPanel: ModularQsPanel?,
 ) {
     val cutoutLocation = LocalDisplayCutout.current().location
 
@@ -491,25 +516,35 @@ private fun ContentScope.QuickSettingsContent(
                         }
                     }
                     Spacer(modifier = Modifier.height(16.dp))
-                    QuickSettingsContent(
-                        viewModel = viewModel.qsContainerViewModel,
-                        mediaInRow = viewModel.qsContainerViewModel.showMediaInRow,
-                        isTransitioningFromQuickSettingsToShade =
-                            isTransitioningFromQuickSettingsToShade,
-                        modifier = Modifier.padding(horizontal = shadeHorizontalPadding),
-                    )
+                    if (modularPanel != null) {
+                        ModularQsGrid(
+                            panel = modularPanel,
+                            containerViewModel = viewModel.qsContainerViewModel,
+                        )
+                    } else {
+                        QuickSettingsContent(
+                            viewModel = viewModel.qsContainerViewModel,
+                            mediaInRow = viewModel.qsContainerViewModel.showMediaInRow,
+                            isTransitioningFromQuickSettingsToShade =
+                                isTransitioningFromQuickSettingsToShade,
+                            modifier = Modifier.padding(horizontal = shadeHorizontalPadding),
+                        )
+                    }
                 }
             }
 
-            FooterActionsWithAnimatedVisibility(
-                viewModel = footerActionsViewModel,
-                isCustomizing = false,
-                customizingAnimationDuration = 0,
-                modifier =
-                    Modifier.align(Alignment.CenterHorizontally)
-                        .sysuiResTag("qs_footer_actions")
-                        .padding(horizontal = shadeHorizontalPadding),
-            )
+            // The modular panel has its actions in the row above the tiles.
+            if (modularPanel == null) {
+                FooterActionsWithAnimatedVisibility(
+                    viewModel = footerActionsViewModel,
+                    isCustomizing = false,
+                    customizingAnimationDuration = 0,
+                    modifier =
+                        Modifier.align(Alignment.CenterHorizontally)
+                            .sysuiResTag("qs_footer_actions")
+                            .padding(horizontal = shadeHorizontalPadding),
+                )
+            }
         }
     }
 }

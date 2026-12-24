@@ -28,9 +28,15 @@ import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
 import android.provider.Settings
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import com.android.internal.graphics.ColorUtils
 import com.android.internal.graphics.cam.Cam
 import com.android.systemui.common.shared.colors.BlurPanelColors.panelColor
+import com.android.systemui.qs.panels.shared.model.ModularQsStyle
+import com.android.systemui.qs.panels.shared.model.NothingQsPalette
 import com.android.systemui.qs.shared.style.LiquidGlass
 import com.android.systemui.qs.shared.style.LiquidGlassTune
 import com.android.systemui.res.R
@@ -87,6 +93,8 @@ object ShadeColors {
 
     @JvmStatic
     fun shadePanel(context: Context, blurSupported: Boolean, withScrim: Boolean): Int {
+        // The flat Nothing OS panel is opaque, with no blur or wallpaper showing.
+        if (isNothingFlatPanel(context)) return context.getColor(R.color.nothing_os_panel)
         if (glassShade(context, blurSupported)) {
             return if (withScrim) LIQUID_GLASS_DIM else LIQUID_GLASS_PANEL
         }
@@ -105,6 +113,7 @@ object ShadeColors {
 
     @JvmStatic
     fun notificationScrim(context: Context, blurSupported: Boolean): Int {
+        if (isNothingFlatPanel(context)) return context.getColor(R.color.nothing_os_surface)
         // One clear layer over the glass, so the shade has no seam where a card color starts.
         if (glassShade(context, blurSupported)) return Color.TRANSPARENT
         val s = spec(style(context), isNight(context))
@@ -190,6 +199,37 @@ object ShadeColors {
         return style
     }
 
+    /**
+     * Whether Quick Settings has the Nothing style with the flat panel of Nothing OS 5. It is a
+     * snapshot state, because the scenes are always composed and have to pick up a new style by
+     * themselves.
+     */
+    private var nothingFlatPanel by mutableStateOf(false)
+
+    private fun isNothingFlatPanel(context: Context): Boolean {
+        ensureObservingStyle(context)
+        return nothingFlatPanel
+    }
+
+    private fun updateQsPanelStyle(context: Context) {
+        val resolver = context.contentResolver
+        val style =
+            Settings.System.getIntForUser(
+                resolver, Settings.System.QS_PANEL_STYLE, 0, UserHandle.USER_CURRENT)
+        val palette =
+            Settings.System.getIntForUser(
+                resolver,
+                Settings.System.QS_NOTHING_COLOR_STYLE,
+                NothingQsPalette.FLAT.ordinal,
+                UserHandle.USER_CURRENT,
+            )
+        val isFlat =
+            ModularQsStyle.fromSetting(style) == ModularQsStyle.NOTHING_OS &&
+                NothingQsPalette.fromSetting(palette) == NothingQsPalette.FLAT
+        // The first read can come from a snapshot that can't be written to.
+        Snapshot.global { nothingFlatPanel = isFlat }
+    }
+
     private fun invalidateStyle() {
         styleGeneration++
         cachedStyle = null
@@ -208,9 +248,21 @@ object ShadeColors {
             },
             UserHandle.USER_ALL,
         )
+        val qsStyleObserver =
+            object : ContentObserver(handler) {
+                override fun onChange(selfChange: Boolean) = updateQsPanelStyle(app)
+            }
+        listOf(Settings.System.QS_PANEL_STYLE, Settings.System.QS_NOTHING_COLOR_STYLE).forEach {
+            app.contentResolver.registerContentObserver(
+                Settings.System.getUriFor(it), false, qsStyleObserver, UserHandle.USER_ALL)
+        }
+        updateQsPanelStyle(app)
         app.registerReceiverForAllUsers(
             object : BroadcastReceiver() {
-                override fun onReceive(context: Context, intent: Intent) = invalidateStyle()
+                override fun onReceive(context: Context, intent: Intent) {
+                    invalidateStyle()
+                    updateQsPanelStyle(app)
+                }
             },
             IntentFilter(Intent.ACTION_USER_SWITCHED),
             null,

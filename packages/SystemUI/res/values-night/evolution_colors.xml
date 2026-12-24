@@ -4,5 +4,14 @@
      SPDX-License-Identifier: Apache-2.0
 -->
 <resources>
-
+    <!-- Nothing style of Quick Settings, Nothing OS 5 palette -->
+    <color name="nothing_os_panel">#ff0d0d0d</color>
+    <color name="nothing_os_surface">#ff1b1b1b</color>
+    <color name="nothing_os_active">#ffe1e1e1</color>
+    <color name="nothing_os_slider_track">#ff1b1b1b</color>
+    <color name="nothing_os_slider_fill">#ffe2e2e2</color>
+    <color name="nothing_os_slider_icon_on_fill">#ff1a1a1a</color>
+    <color name="nothing_os_icon_circle">#ff303030</color>
+    <color name="nothing_os_content">#ffffffff</color>
+    <color name="nothing_os_content_on_active">#ff000000</color>
 </resources>

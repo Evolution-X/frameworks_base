@@ -23,6 +23,7 @@ import com.android.compose.animation.scene.UserActionResult
 import com.android.compose.animation.scene.UserActionResult.HideOverlay
 import com.android.compose.animation.scene.UserActionResult.ShowOverlay
 import com.android.compose.animation.scene.UserActionResult.ShowOverlay.HideCurrentOverlays
+import com.android.systemui.qs.panels.data.repository.AxQsSettingsRepository
 import com.android.systemui.qs.panels.ui.viewmodel.EditModeViewModel
 import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.scene.ui.viewmodel.SceneContainerArea.BottomEdge
@@ -35,7 +36,10 @@ import kotlinx.coroutines.flow.map
 /** Models the UI state for the user actions for navigating to other scenes or overlays. */
 class QuickSettingsShadeOverlayActionsViewModel
 @AssistedInject
-constructor(private val editModeViewModel: EditModeViewModel) : UserActionsViewModel() {
+constructor(
+    private val editModeViewModel: EditModeViewModel,
+    private val qsSettingsRepository: AxQsSettingsRepository,
+) : UserActionsViewModel() {
 
     override suspend fun hydrateActions(setActions: (Map<UserAction, UserActionResult>) -> Unit) {
         editModeViewModel.isEditingFlow
@@ -44,7 +48,10 @@ constructor(private val editModeViewModel: EditModeViewModel) : UserActionsViewM
                 buildMap {
                     if (isEditing) {
                         // When editing, the back gesture is handled outside of this view-model.
-                        put(Swipe.Up(fromSource = BottomEdge), hideQuickSettings)
+                        // The editor of the modular panel can't move out with the finger.
+                        if (qsSettingsRepository.style.value == null) {
+                            put(Swipe.Up(fromSource = BottomEdge), hideQuickSettings)
+                        }
                     } else {
                         put(Back, hideQuickSettings)
                         put(Swipe.Up, hideQuickSettings)
