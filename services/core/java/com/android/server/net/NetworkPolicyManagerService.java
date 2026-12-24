@@ -1311,8 +1311,21 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
     }
 
     @GuardedBy("mUidRulesFirstLock")
-    private void dispatchUidsAllowedTransportsUL(@NonNull final int[] uids,
-            @NonNull final long[] transports) {
+    private void dispatchUidsAllowedTransportsUL(@NonNull int[] uids,
+            @NonNull long[] transports) {
+        // PCC UIDs follow the policy of their host app.
+        final int count = uids.length;
+        uids = Arrays.copyOf(uids, count * 2);
+        transports = Arrays.copyOf(transports, count * 2);
+        int size = count;
+        for (int i = 0; i < count; i++) {
+            if (Process.isApplicationUid(uids[i])) {
+                uids[size] = Process.getPrivateComputeCoreUidForAppUid(uids[i]);
+                transports[size++] = transports[i];
+            }
+        }
+        uids = Arrays.copyOf(uids, size);
+        transports = Arrays.copyOf(transports, size);
         final int length = mListeners.beginBroadcast();
         for (int i = 0; i < length; i++) {
             final INetworkPolicyListener listener = mListeners.getBroadcastItem(i);
@@ -3695,11 +3708,21 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
                 final int uid = mUidPolicy.keyAt(i);
                 final int uidPolicy = mUidPolicy.valueAt(i);
                 if (isLockdownPolicy(uidPolicy)) {
-                    ranges.add(new Range<>(uid, uid));
+                    ranges.addAll(getLockdownRangesForUid(uid));
                 }
             }
         }
         return ranges;
+    }
+
+    @NonNull
+    private static List<Range<Integer>> getLockdownRangesForUid(int uid) {
+        final Range<Integer> range = new Range<>(uid, uid);
+        if (!Process.isApplicationUid(uid)) {
+            return List.of(range);
+        }
+        final int pccUid = Process.getPrivateComputeCoreUidForAppUid(uid);
+        return List.of(range, new Range<>(pccUid, pccUid));
     }
 
     @GuardedBy("mUidRulesFirstLock")
@@ -3709,7 +3732,7 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
         final boolean isLockdown = isLockdownPolicy(policy);
         if (wasLockdown != isLockdown) {
             try {
-                mConnManager.setRequireVpnForUids(isLockdown, List.of(new Range<>(uid, uid)));
+                mConnManager.setRequireVpnForUids(isLockdown, getLockdownRangesForUid(uid));
             } catch (RuntimeException e) {
                 Slog.wtf(TAG, "setUidPolicyUncheckedUL: Setting VPN " + (isLockdown ? "required "
                         : "not required") + " failed for uid " + uid, e);
@@ -5212,6 +5235,32 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
                 }
             }
         });
+        final PackageManagerInternal pmInternal = LocalServices.getService(
+                PackageManagerInternal.class);
+        if (pmInternal != null) {
+            final List<UserInfo> users = mUserManager.getUsers();
+            for (int i = 0; i < users.size(); i++) {
+                final int userId = users.get(i).id;
+                pmInternal.forEachPackageState(ps -> {
+                    final int pccId = ps.getPccId();
+                    if (pccId == 0 || pccId == Process.INVALID_UID
+                            || !Process.isPrivateComputeCoreUid(pccId)) {
+                        return;
+                    }
+                    final int pccUid = UserHandle.getUid(userId, pccId);
+                    final int hostUid = UserHandle.getUid(userId, ps.getAppId());
+                    synchronized (mUidRulesFirstLock) {
+                        final int effectiveBlockedReasons =
+                                updateBlockedReasonsForRestrictedModeUL(pccUid, hostUid);
+                        final int newFirewallRule =
+                                getRestrictedModeFirewallRule(effectiveBlockedReasons);
+                        if (newFirewallRule != FIREWALL_RULE_DEFAULT) {
+                            uidRules.append(pccUid, newFirewallRule);
+                        }
+                    }
+                });
+            }
+        }
         if (chainEnabled) {
             // firewall rules only need to be set when this mode is being enabled.
             setUidFirewallRulesUL(FIREWALL_CHAIN_RESTRICTED, uidRules);
@@ -5223,7 +5272,26 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
     @VisibleForTesting
     @GuardedBy("mUidRulesFirstLock")
     void updateRestrictedModeForUidUL(int uid) {
-        final int effectiveBlockedReasons = updateBlockedReasonsForRestrictedModeUL(uid);
+        updateRestrictedModeForUidUL(uid, uid);
+        final int pccUid = getPccUidForApp(uid);
+        if (pccUid != Process.INVALID_UID) {
+            updateRestrictedModeForUidUL(pccUid, uid);
+        }
+    }
+
+    private static int getPccUidForApp(int uid) {
+        if (!Process.isApplicationUid(uid)) {
+            return Process.INVALID_UID;
+        }
+        final int pccUid = Process.getPrivateComputeCoreUidForAppUid(uid);
+        return LocalServices.getService(PackageManagerInternal.class).getPackage(pccUid) != null
+                ? pccUid : Process.INVALID_UID;
+    }
+
+    @GuardedBy("mUidRulesFirstLock")
+    private void updateRestrictedModeForUidUL(int uid, int policyUid) {
+        final int effectiveBlockedReasons =
+                updateBlockedReasonsForRestrictedModeUL(uid, policyUid);
 
         // if restricted networking mode is on, and the app has an access exemption, the uid rule
         // will not change, but the firewall rule will have to be updated.
@@ -5242,9 +5310,16 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
 
     @GuardedBy("mUidRulesFirstLock")
     private int updateBlockedReasonsForRestrictedModeUL(int uid) {
-        final boolean isSandboxBlocked = mSandboxRestrictedUids.get(uid, false);
-        final boolean isBlockedOnAllNetworks = isUidBlockedOnAllNetworks(uid) || isSandboxBlocked;
-        final boolean hasRestrictedModeAccess = (!isSandboxBlocked && hasRestrictedModeAccess(uid))
+        return updateBlockedReasonsForRestrictedModeUL(uid, uid);
+    }
+
+    @GuardedBy("mUidRulesFirstLock")
+    private int updateBlockedReasonsForRestrictedModeUL(int uid, int policyUid) {
+        final boolean isSandboxBlocked = mSandboxRestrictedUids.get(policyUid, false);
+        final boolean isBlockedOnAllNetworks = isUidBlockedOnAllNetworks(policyUid)
+                || isSandboxBlocked;
+        final boolean hasRestrictedModeAccess =
+                (!isSandboxBlocked && hasRestrictedModeAccess(policyUid))
                 || !isBlockedOnAllNetworks;
         final int oldEffectiveBlockedReasons;
         final int newEffectiveBlockedReasons;
@@ -5258,7 +5333,7 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
             } else {
                 uidBlockedState.blockedReasons &= ~BLOCKED_REASON_RESTRICTED_MODE;
             }
-            if (hasRestrictedModeAccess || !hasInternetPermissionUL(uid)) {
+            if (hasRestrictedModeAccess || !hasInternetPermissionUL(policyUid)) {
                 uidBlockedState.allowedReasons |= ALLOWED_REASON_RESTRICTED_MODE_PERMISSIONS;
             } else {
                 uidBlockedState.allowedReasons &= ~ALLOWED_REASON_RESTRICTED_MODE_PERMISSIONS;
@@ -5834,6 +5909,9 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
 
     @GuardedBy("mUidRulesFirstLock")
     private boolean isUidValidForRulesUL(int uid) {
+        if (Process.isPrivateComputeCoreUid(uid)) {
+            return true;
+        }
         return UserHandle.isApp(uid) && hasInternetPermissionUL(uid);
     }
 
@@ -5974,6 +6052,17 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
         uids.remove(uid);
         ConnectivitySettingsManager.setUidsAllowedOnRestrictedNetworks(mContext,
                 uids);
+
+        if (Process.isApplicationUid(uid)) {
+            final int pccUid = Process.getPrivateComputeCoreUidForAppUid(uid);
+            final boolean hasPccState;
+            synchronized (mUidBlockedState) {
+                hasPccState = mUidBlockedState.contains(pccUid);
+            }
+            if (hasPccState) {
+                onUidDeletedUL(pccUid);
+            }
+        }
     }
 
     /**
@@ -6055,6 +6144,10 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
         }
         try {
             updateRulesForDataUsageRestrictionsULInner(uid);
+            final int pccUid = getPccUidForApp(uid);
+            if (pccUid != Process.INVALID_UID) {
+                updateRulesForDataUsageRestrictionsULInner(pccUid);
+            }
         } finally {
             Trace.traceEnd(Trace.TRACE_TAG_NETWORK);
         }
@@ -6067,9 +6160,11 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
             return;
         }
 
-        final int uidPolicy = mUidPolicy.get(uid, POLICY_NONE);
+        final int policyUid = Process.isPrivateComputeCoreUid(uid)
+                ? Process.getAppUidForPrivateComputeCoreUid(uid) : uid;
+        final int uidPolicy = mUidPolicy.get(policyUid, POLICY_NONE);
         final boolean isForeground = isUidForegroundOnRestrictBackgroundUL(uid);
-        final boolean isRestrictedByAdmin = isRestrictedByAdminUL(uid);
+        final boolean isRestrictedByAdmin = isRestrictedByAdminUL(policyUid);
 
         final boolean isDenied = (uidPolicy & POLICY_REJECT_METERED_BACKGROUND) != 0;
         final boolean isAllowed = (uidPolicy & POLICY_ALLOW_METERED_BACKGROUND) != 0;
