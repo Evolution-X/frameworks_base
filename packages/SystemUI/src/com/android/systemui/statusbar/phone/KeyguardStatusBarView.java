@@ -243,6 +243,7 @@ public class KeyguardStatusBarView extends RelativeLayout {
 
     public void setUserSwitcherEnabled(boolean enabled) {
         mIsUserSwitcherEnabled = enabled;
+        updateVisibilities();
     }
 
     private void updateKeyguardStatusBarHeight() {
@@ -493,6 +494,8 @@ public class KeyguardStatusBarView extends RelativeLayout {
      */
     public void setKeyguardUserSwitcherEnabled(boolean enabled) {
         mKeyguardUserSwitcherEnabled = enabled;
+        updateVisibilities();
+        updateSystemIconsLayoutParams();
     }
 
     void setKeyguardUserAvatarEnabled(boolean enabled) {
