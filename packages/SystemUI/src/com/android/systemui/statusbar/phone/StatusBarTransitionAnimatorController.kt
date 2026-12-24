@@ -5,6 +5,7 @@ import com.android.systemui.animation.ActivityTransitionAnimator
 import com.android.systemui.animation.TransitionAnimator
 import com.android.systemui.animation.TransitionAnimator.Companion.getProgress
 import com.android.systemui.dagger.qualifiers.DisplayId
+import com.android.systemui.qs.shared.style.ShadeLaunchFade
 import com.android.systemui.shade.ShadeController
 import com.android.systemui.shade.domain.interactor.ShadeAnimationInteractor
 import com.android.systemui.statusbar.CommandQueue
@@ -67,6 +68,7 @@ class StatusBarTransitionAnimatorController(
 
     override fun onTransitionAnimationEnd(isExpandingFullyAbove: Boolean) {
         delegate.onTransitionAnimationEnd(isExpandingFullyAbove)
+        ShadeLaunchFade.onEnd()
         shadeAnimationInteractor.setIsLaunchingActivity(
             false,
             "StatusBarTransitionAnimatorController.onTransitionAnimationEnd",
@@ -80,6 +82,7 @@ class StatusBarTransitionAnimatorController(
         linearProgress: Float,
     ) {
         delegate.onTransitionAnimationProgress(state, progress, linearProgress)
+        ShadeLaunchFade.onProgress(linearProgress)
         val hideIcons =
             getProgress(
                 ActivityTransitionAnimator.TIMINGS,
@@ -97,6 +100,7 @@ class StatusBarTransitionAnimatorController(
 
     override fun onTransitionAnimationCancelled(newKeyguardOccludedState: Boolean?) {
         delegate.onTransitionAnimationCancelled()
+        ShadeLaunchFade.onEnd()
         cancelled = true
         shadeAnimationInteractor.setIsLaunchingActivity(
             false,

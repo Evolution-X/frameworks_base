@@ -77,6 +77,7 @@ constructor(
 
     init {
         dumpManager.registerDumpable(this)
+        instance = this
         earlyWakeupInfo.token = Binder()
     }
 
@@ -337,6 +338,11 @@ constructor(
     companion object {
         const val TRACK_NAME = "BlurUtils"
         private const val TAG = "BlurUtils"
+        @Volatile private var instance: BlurUtils? = null
+
+        /** The full blur radius of the shade in pixels, at the user's blur strength. */
+        val shadeBlurRadius: Float?
+            get() = instance?.maxBlurRadius
         private val PREPARE_BLUR_TRACE_NAME = BlurUtils::class.java.name + "::prepareBlur"
         private val APPLY_BLUR_TRACE_NAME = BlurUtils::class.java.name + "::applyBlur"
         private val SET_PERSISTENT_EARLY_WAKEUP_TRACE_NAME =
