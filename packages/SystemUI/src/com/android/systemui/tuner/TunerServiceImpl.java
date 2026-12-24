@@ -32,7 +32,6 @@ import android.os.UserManager;
 import android.provider.Settings;
 import android.provider.Settings.Secure;
 import android.text.TextUtils;
-import android.util.ArrayMap;
 import android.util.ArraySet;
 
 import androidx.annotation.WorkerThread;
@@ -53,6 +52,7 @@ import com.android.systemui.util.leak.LeakDetector;
 import dagger.Lazy;
 import lineageos.providers.LineageSettings;
 
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -91,7 +91,8 @@ public class TunerServiceImpl extends TunerService {
     private final ConcurrentHashMap<String, Set<Tunable>> mTunableLookup =
             new ConcurrentHashMap<>();
     // Set of all tunables, used for leak detection.
-    private final HashSet<Tunable> mTunables = LeakDetector.ENABLED ? new HashSet<>() : null;
+    private final Set<Tunable> mTunables = LeakDetector.ENABLED
+            ? Collections.synchronizedSet(new HashSet<>()) : null;
     private final Context mContext;
     private final Lazy<SystemUIDialog.Factory> mSystemUIDialogFactoryLazy;
     private final LeakDetector mLeakDetector;
@@ -200,7 +201,7 @@ public class TunerServiceImpl extends TunerService {
     }
 
     private String chomp(String key) {
-        return key.replaceFirst("^(lineageglobal|lineagesecure|lineagesystem|system|global):", "");
+        return key.substring(key.indexOf(':') + 1);
     }
 
     @Override
@@ -226,22 +227,26 @@ public class TunerServiceImpl extends TunerService {
 
     @Override
     public void setValue(String setting, String value) {
+        setValueForUser(setting, value, mCurrentUser);
+    }
+
+    private void setValueForUser(String setting, String value, int user) {
         if (isLineageGlobal(setting)) {
             LineageSettings.Global.putString(mContentResolver, chomp(setting), value);
         } else if (isLineageSecure(setting)) {
             LineageSettings.Secure.putStringForUser(
-                    mContentResolver, chomp(setting), value, mCurrentUser);
+                    mContentResolver, chomp(setting), value, user);
         } else if (isLineageSystem(setting)) {
             LineageSettings.System.putStringForUser(
-                    mContentResolver, chomp(setting), value, mCurrentUser);
+                    mContentResolver, chomp(setting), value, user);
         } else if (isSystem(setting)) {
             Settings.System.putStringForUser(
-                    mContentResolver, chomp(setting), value, mCurrentUser);
+                    mContentResolver, chomp(setting), value, user);
         } else if (isGlobal(setting)) {
             Settings.Global.putStringForUser(
-                    mContentResolver, chomp(setting), value, mCurrentUser);
+                    mContentResolver, chomp(setting), value, user);
         } else {
-            Settings.Secure.putStringForUser(mContentResolver, setting, value, mCurrentUser);
+            Settings.Secure.putStringForUser(mContentResolver, setting, value, user);
         }
     }
 
@@ -317,10 +322,7 @@ public class TunerServiceImpl extends TunerService {
     }
 
     private void addTunable(Tunable tunable, String key) {
-        if (!mTunableLookup.containsKey(key)) {
-            mTunableLookup.put(key, new CopyOnWriteArraySet<Tunable>());
-        }
-        mTunableLookup.get(key).add(tunable);
+        mTunableLookup.computeIfAbsent(key, k -> new CopyOnWriteArraySet<>()).add(tunable);
         if (LeakDetector.ENABLED) {
             mTunables.add(tunable);
             mLeakDetector.trackCollection(mTunables, "TunerService.mTunables");
@@ -410,7 +412,7 @@ public class TunerServiceImpl extends TunerService {
             if (ArrayUtils.contains(RESET_EXCEPTION_LIST, key) || isLineageSetting(key)) {
                 continue;
             }
-            setValue(key, null);
+            setValueForUser(key, null, user);
         }
     }
 
@@ -465,6 +467,9 @@ public class TunerServiceImpl extends TunerService {
                 int flags, int userId) {
             for (Uri u : uris) {
                 String key = mListeningUris.get(u);
+                if (key == null) {
+                    continue;
+                }
                 if (userId == mUserTracker.getUserId() || isLineageGlobal(key)) {
                     reloadSetting(u);
                 }
