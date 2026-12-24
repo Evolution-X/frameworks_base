@@ -130,6 +130,7 @@ static const char CLOCK_ENABLED_PROP_NAME[] = "persist.sys.bootanim.clock.enable
 static const char DECODE_RGB565_PROP_NAME[] = "persist.sys.bootanim.decode.rgb565";
 static const int ANIM_ENTRY_NAME_MAX = ANIM_PATH_MAX + 1;
 static const int MAX_CHECK_EXIT_INTERVAL_US = 50000;
+static constexpr size_t MAX_DECODED_QUEUE_SIZE = 4;
 static constexpr size_t TEXT_POS_LEN_MAX = 16;
 static const int DYNAMIC_COLOR_COUNT = 4;
 static const char U_TEXTURE[] = "uTexture";
@@ -285,7 +286,7 @@ BootAnimation::TextureLoadThread::~TextureLoadThread() {
 }
 
 void BootAnimation::TextureLoadThread::start() {
-    run("TextureLoadThread", PRIORITY_NORMAL);
+    run("TextureLoadThread", PRIORITY_DISPLAY);
 }
 
 void BootAnimation::TextureLoadThread::addFileMap(FileMap* map, bool premultiplyAlpha,
@@ -346,9 +347,11 @@ bool BootAnimation::TextureLoadThread::threadLoop() {
 
     {
         std::unique_lock<std::mutex> lock(mLock);
-        // Wait until the decoded queue is not too full (e.g. max 2 frames per thread)
-        // to avoid high memory usage
-        mDecodedCondition.wait(lock, [this] { return exitPending() || mDecodedQueue.size() < 2; });
+        // Wait until the decoded queue is not too full (max 4 frames per thread)
+        // to keep lookahead filled during heavy boot CPU load while bounding RAM.
+        mDecodedCondition.wait(lock, [this] {
+            return exitPending() || mDecodedQueue.size() < MAX_DECODED_QUEUE_SIZE;
+        });
         if (exitPending()) return false;
         mDecodedQueue.push_back(image);
         mDecodedCondition.notify_one();
@@ -398,8 +401,10 @@ status_t BootAnimation::initTexture(Texture* texture, AssetManager& assets,
                     GL_UNSIGNED_BYTE, pixels);
             break;
         case ANDROID_BITMAP_FORMAT_RGB_565:
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 2);
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB,
                     GL_UNSIGNED_SHORT_5_6_5, pixels);
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
             break;
         default:
             break;
@@ -466,6 +471,7 @@ status_t BootAnimation::initTextureFromPixels(void* pixels, int w, int h,
             break;
 
         case ANDROID_BITMAP_FORMAT_RGB_565:
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 2);
             if (!mUseNpotTextures && (tw != w || th != h)) {
                 glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, tw, th, 0, GL_RGB,
                         GL_UNSIGNED_SHORT_5_6_5, nullptr);
@@ -475,6 +481,7 @@ status_t BootAnimation::initTextureFromPixels(void* pixels, int w, int h,
                 glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB,
                         GL_UNSIGNED_SHORT_5_6_5, pixels);
             }
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
             break;
         default:
             break;
@@ -1825,6 +1832,7 @@ bool BootAnimation::playAnimation(const Animation& animation) {
     int lastDisplayedProgress = 0;
     int colorTransitionStart = animation.colorTransitionStart;
     int colorTransitionEnd = animation.colorTransitionEnd;
+    nsecs_t nextFrameTime = systemTime();
     for (size_t partIdx = 0; partIdx < numParts; partIdx++) {
         const Animation::Part& part(animation.parts[partIdx]);
         const size_t numFramesInPart = part.frames.size();
@@ -1835,6 +1843,7 @@ bool BootAnimation::playAnimation(const Animation& animation) {
             playAnimation(*part.animation);
             if (exitPending())
                 break;
+            nextFrameTime = systemTime();
             continue; //to next part
         }
 
@@ -1895,7 +1904,6 @@ bool BootAnimation::playAnimation(const Animation& animation) {
                 processDisplayEvents();
 
                 const Animation::Frame& frame(part.frames[frameIdxInPart]);
-                nsecs_t lastFrame = systemTime();
 
                 if (frameIdx > 0) {
                     glBindTexture(GL_TEXTURE_2D, frame.tid);
@@ -2001,34 +2009,37 @@ bool BootAnimation::playAnimation(const Animation& animation) {
                     eglSwapBuffers(mEgl, display.eglSurface);
                 }
 
+                nextFrameTime += frameDuration;
                 nsecs_t now = systemTime();
-                nsecs_t delay = frameDuration - (now - lastFrame);
-                //SLOGD("%lld, %lld", ns2ms(now - lastFrame), ns2ms(delay));
-                lastFrame = now;
-
-                if (delay > 0) {
+                if (now < nextFrameTime) {
                     struct timespec spec;
-                    spec.tv_sec  = (now + delay) / 1000000000;
-                    spec.tv_nsec = (now + delay) % 1000000000;
+                    spec.tv_sec  = nextFrameTime / 1000000000;
+                    spec.tv_nsec = nextFrameTime % 1000000000;
                     int err;
                     do {
                         err = clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &spec, nullptr);
                     } while (err == EINTR);
+                } else if (now - nextFrameTime > frameDuration) {
+                    // Clamp after a stall so subsequent frames do not fast-forward.
+                    nextFrameTime = now;
                 }
 
                 checkExit();
             }
 
             int pauseDuration = part.pause * ns2us(frameDuration);
-            while(pauseDuration > 0 && !exitPending()){
-                if (pauseDuration > MAX_CHECK_EXIT_INTERVAL_US) {
-                    usleep(MAX_CHECK_EXIT_INTERVAL_US);
-                    pauseDuration -= MAX_CHECK_EXIT_INTERVAL_US;
-                } else {
-                    usleep(pauseDuration);
-                    break;
+            if (pauseDuration > 0) {
+                while (pauseDuration > 0 && !exitPending()) {
+                    if (pauseDuration > MAX_CHECK_EXIT_INTERVAL_US) {
+                        usleep(MAX_CHECK_EXIT_INTERVAL_US);
+                        pauseDuration -= MAX_CHECK_EXIT_INTERVAL_US;
+                    } else {
+                        usleep(pauseDuration);
+                        break;
+                    }
+                    checkExit();
                 }
-                checkExit();
+                nextFrameTime = systemTime();
             }
 
             if (exitPending() && !part.count && mCurrentInset >= mTargetInset &&
