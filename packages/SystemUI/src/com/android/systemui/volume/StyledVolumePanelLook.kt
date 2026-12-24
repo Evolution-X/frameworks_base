@@ -60,9 +60,10 @@ class StyledVolumePanelLook(private val style: VolumePanelStyle) : VolumePanelLo
         setOf(
             AudioManager.STREAM_MUSIC,
             AudioManager.STREAM_RING,
+            AudioManager.STREAM_NOTIFICATION,
             AudioManager.STREAM_ALARM,
             AudioManager.STREAM_VOICE_CALL,
-        ) + if (isMyUi) setOf(AudioManager.STREAM_NOTIFICATION) else emptySet()
+        )
 
     override val cardLayout: Int? =
         when (style) {

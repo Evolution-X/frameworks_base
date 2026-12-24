@@ -14,10 +14,12 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.Dp
@@ -495,9 +498,12 @@ fun VolumePanelSlider(
             Text(
                 text = sliderStateModel.label,
                 color = colorResource(R.color.volume_panel_oneui_label),
-                fontSize = 12.sp,
+                // Shrinks to fit the pill, at a fixed height so the pills stay in line.
+                autoSize = TextAutoSize.StepBased(8.sp, 12.sp, 0.5.sp),
                 maxLines = 1,
-                modifier = Modifier.padding(top = 10.dp),
+                modifier =
+                    Modifier.padding(top = 10.dp)
+                        .height(with(LocalDensity.current) { 16.sp.toDp() }),
             )
         }
     } else {
