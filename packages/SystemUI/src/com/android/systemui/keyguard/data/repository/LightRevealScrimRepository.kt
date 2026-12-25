@@ -20,6 +20,7 @@ import android.app.WallpaperColors
 import android.app.WallpaperManager
 import android.content.Context
 import android.graphics.Point
+import android.util.DisplayUtils
 import androidx.core.animation.Animator
 import androidx.core.animation.AnimatorListenerAdapter
 import androidx.core.animation.ValueAnimator
@@ -52,6 +53,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -107,13 +109,16 @@ constructor(
 
     /** The reveal effect used if the device was locked/unlocked via the power button. */
     private val powerButtonRevealEffect: Flow<LightRevealEffect> =
-        flowOf(
-            PowerButtonReveal(
-                context.resources
-                    .getDimensionPixelSize(R.dimen.physical_power_button_center_screen_location_y)
-                    .toFloat()
+        flow {
+            emit(
+                PowerButtonReveal(
+                    DisplayUtils.getScaleFactor(context) *
+                        context.resources.getDimensionPixelSize(
+                            R.dimen.physical_power_button_center_screen_location_y
+                        )
+                )
             )
-        )
+        }
 
     private val tapRevealEffect: Flow<LightRevealEffect> =
         keyguardRepository.lastDozeTapToWakePosition.map {
