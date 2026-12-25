@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.android.compose.theme.LocalAndroidColorScheme
 import com.android.compose.theme.PlatformTheme
 import com.android.systemui.common.shared.colors.SystemUISliderColors
+import com.android.systemui.gradient.GradientColors
 import com.android.systemui.res.R
 import com.android.systemui.shade.ui.ShadeColors
 import kotlinx.coroutines.flow.Flow
@@ -101,13 +102,16 @@ fun shadeNotificationTint(): Color {
     return Color(base).copy(alpha = LiquidGlassTune.f("dual_tone", 0.12f).coerceIn(0f, 1f))
 }
 
-/** The slider colors in the shade; [accent] colors the icon of the iOS look. */
+/**
+ * The slider colors in the shade; [accent] colors the icon of the iOS look. A slider with a
+ * [gradient] has no iOS look, as that one is white.
+ */
 @Composable
-fun shadeSliderColors(accent: Color): SliderColors {
+fun shadeSliderColors(accent: Color, gradient: GradientColors? = null): SliderColors {
     val colors = SystemUISliderColors.Defaults
     return when {
         !shadeGlassOn -> colors
-        liquidGlassIosSliders -> colors.iosGlass(accent)
+        liquidGlassIosSliders && gradient == null -> colors.iosGlass(accent)
         else -> colors.copy(inactiveTrackColor = LiquidGlassControl)
     }
 }

@@ -119,6 +119,11 @@ import com.android.systemui.brightness.ui.viewmodel.Drag
 import com.android.systemui.common.shared.colors.SystemUISliderColors
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.compose.modifiers.sysuiResTag
+import com.android.systemui.gradient.GradientColors
+import com.android.systemui.gradient.brush
+import com.android.systemui.gradient.drawActiveTrackGradient
+import com.android.systemui.gradient.rememberGradient
+import com.android.systemui.gradient.toPath
 import com.android.systemui.haptics.slider.SeekableSliderTrackerConfig
 import com.android.systemui.haptics.slider.SliderHapticFeedbackConfig
 import com.android.systemui.haptics.slider.compose.ui.SliderHapticsViewModel
@@ -182,7 +187,8 @@ fun BrightnessSlider(
         } else {
             null
         }
-    val colors = shadeSliderColors(LiquidGlassBrightness)
+    val gradient = rememberGradient(Settings.System.QS_BRIGHTNESS_SLIDER_GRADIENT)
+    val colors = shadeSliderColors(LiquidGlassBrightness, gradient)
 
     // The value state is recreated every time gammaValue changes, so we recreate this derivedState
     // We have to use value as that's the value that changes when the user is dragging (gammaValue
@@ -287,6 +293,7 @@ fun BrightnessSlider(
             dimensions = dimensions,
             colors = colors,
             trackCornerSize = sliderTrackCorner(rememberSliderShapeMode()),
+            gradient = gradient,
         )
 
         if (hasAutoBrightness && showAutoBrightness) {
@@ -295,6 +302,7 @@ fun BrightnessSlider(
                 autoMode = autoMode,
                 onIconClick = onIconClick,
                 hapticsEnabled = hapticsEnabled,
+                gradient = gradient,
             )
         }
     }
@@ -600,6 +608,7 @@ fun BrightnessSliderContent(
     dimensions: BrightnessSliderDimensions = BrightnessSliderDimensions.Default,
     colors: SliderColors = SystemUISliderColors.Defaults,
     trackCornerSize: Dp = SliderTrackRoundedCorner,
+    gradient: GradientColors? = null,
 ) {
     val resolvedPainterProvider: () -> Painter =
         if (iconPainterProvider != null) {
@@ -645,7 +654,7 @@ fun BrightnessSliderContent(
                 interactionSource = interactionSource,
                 enabled = enabled,
                 thumbSize = DpSize(dimensions.thumbWidth, dimensions.thumbHeight),
-                colors = colors,
+                colors = gradient?.let { colors.copy(thumbColor = it.startColor) } ?: colors,
             )
         },
         track = { sliderState ->
@@ -720,7 +729,14 @@ fun BrightnessSliderContent(
                                     iconActiveAlphaAnimatable.value,
                                 )
                             }
-                        },
+                        }
+                        // Inside of the above, so that the icons are drawn on top
+                        .activeTrackGradient(
+                            gradient = gradient,
+                            cornerSize = trackCornerSize,
+                            gapSize = ThumbTrackGapSize,
+                            fraction = { sliderState.coercedValueAsFraction },
+                        ),
                 trackCornerSize = trackCornerSize,
                 trackInsideCornerSize = 2.dp,
                 drawStopIndicator = null,
@@ -751,11 +767,51 @@ private fun readEnableHaptics(cr: ContentResolver): Boolean =
         false
     }
 
+/** Draws [gradient] over the active part of a horizontal slider track. The icons go on top of it. */
+private fun Modifier.activeTrackGradient(
+    gradient: GradientColors?,
+    cornerSize: Dp,
+    gapSize: Dp,
+    fraction: () -> Float,
+): Modifier =
+    if (gradient == null) {
+        this
+    } else {
+        drawWithCache {
+            val trackPath =
+                RoundedCornerShape(cornerSize).createOutline(size, layoutDirection, this).toPath()
+            val isRtl = layoutDirection == LayoutDirection.Rtl
+            val brush = gradient.brush(mirrored = isRtl)
+            onDrawWithContent {
+                drawContent()
+                drawActiveTrackGradient(
+                    brush = brush,
+                    trackPath = trackPath,
+                    fraction = fraction(),
+                    gapPx = gapSize.toPx(),
+                    isRtl = isRtl,
+                )
+            }
+        }
+    }
+
+/** Draws [gradient] behind the button next to a slider. */
+internal fun Modifier.buttonGradient(gradient: GradientColors?): Modifier =
+    if (gradient == null) {
+        this
+    } else {
+        drawWithCache {
+            val brush = gradient.brush(mirrored = layoutDirection == LayoutDirection.Rtl)
+            onDrawBehind { drawRect(brush) }
+        }
+    }
+
 @Composable
 private fun drawAutoBrightnessButton(
     autoMode: Boolean,
     onIconClick: suspend () -> Unit,
     hapticsEnabled: Boolean,
+    gradient: GradientColors? = null,
 ) {
     val view = LocalView.current
     val coroutineScope = rememberCoroutineScope()
@@ -792,6 +848,7 @@ private fun drawAutoBrightnessButton(
             .size(52.dp)
             .clip(autoIconShape)
             .background(backgroundColor)
+            .buttonGradient(gradient.takeIf { autoMode })
     ) {
         Icon(
             painter = painterResource(painterRes),

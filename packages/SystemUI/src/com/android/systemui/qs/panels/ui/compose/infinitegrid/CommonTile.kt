@@ -148,7 +148,10 @@ fun LargeTileContent(
             modifier =
                 Modifier.size(CommonTileDefaults.ToggleTargetSize).thenIf(isDualTarget) {
                     Modifier.clip(iconShape)
-                        .drawBehind { drawRect(animatedBackgroundColor) }
+                        .drawBehind {
+                            drawRect(animatedBackgroundColor)
+                            colors.gradient?.let { drawRect(it) }
+                        }
                         // apply the squish effect after the bg is drawn
                         .verticalSquish(squishiness)
                         .combinedClickable(

@@ -42,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.theme.PlatformTheme
 import com.android.systemui.common.ui.compose.Icon
 import com.android.systemui.cos.VolumePanelLook
+import com.android.systemui.gradient.rememberGradient
 import com.android.systemui.haptics.slider.SliderHapticFeedbackFilter
 import com.android.systemui.haptics.slider.compose.ui.SliderHapticsViewModel
 import com.android.systemui.res.R
@@ -145,6 +146,7 @@ private fun VolumeDialogSlider(
                 disabledInactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             )
         }
+    val gradient = rememberGradient(Settings.System.VOLUME_SLIDER_GRADIENT)
     val collectedSliderStateModel by viewModel.state.collectAsStateWithLifecycle(null)
     val sliderStateModel = collectedSliderStateModel ?: return
     val interactionSource = remember { MutableInteractionSource() }
@@ -224,6 +226,7 @@ private fun VolumeDialogSlider(
                     )
                 },
                 trackSize = dimensions.trackSize,
+                gradient = gradient,
             )
         },
         thumb = { sliderState, interactions ->
@@ -231,7 +234,7 @@ private fun VolumeDialogSlider(
                 sliderState = sliderState,
                 interactionSource = interactions,
                 enabled = !sliderStateModel.isDisabled,
-                colors = colors,
+                colors = gradient?.let { colors.copy(thumbColor = it.startColor) } ?: colors,
                 thumbSize = DpSize(dimensions.thumbWidth, dimensions.thumbHeight),
             )
         },

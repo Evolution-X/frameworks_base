@@ -8102,6 +8102,57 @@ public final class Settings {
         public static final String QS_TILE_SHAPE = "qs_tile_shape";
 
         /**
+         * Gradient on QS tiles
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String QS_TILE_GRADIENT = "qs_tile_gradient";
+
+        /**
+         * Gradient on QS brightness slider
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String QS_BRIGHTNESS_SLIDER_GRADIENT = "qs_brightness_slider_gradient";
+
+        /**
+         * Gradient on Volume slider
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String VOLUME_SLIDER_GRADIENT = "volume_slider_gradient";
+
+        /**
+         * Gradient color mode
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String CUSTOM_GRADIENT_COLOR_MODE = "custom_gradient_color_mode";
+
+        /**
+         * Gradient start color
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String CUSTOM_GRADIENT_START_COLOR = "custom_gradient_start_color";
+
+        /**
+         * Gradient end color
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String CUSTOM_GRADIENT_END_COLOR = "custom_gradient_end_color";
+
+        /**
+         * Gradient angle in degrees (0 - 360), counter-clockwise.
+         * 0 = start -> end (left -> right on tiles and buttons, along the fill direction
+         * on sliders), rotated counter-clockwise from there
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String CUSTOM_GRADIENT_ANGLE = "custom_gradient_angle";
+
+        /**
          * Select QS tile animation style
          * @hide
          */

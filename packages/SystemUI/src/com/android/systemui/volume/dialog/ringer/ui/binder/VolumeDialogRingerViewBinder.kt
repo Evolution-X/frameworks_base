@@ -27,6 +27,7 @@ import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.LayerDrawable
 import android.gui.EarlyWakeupInfo
 import android.os.Binder
+import android.provider.Settings
 import android.util.Log
 import android.view.LayoutInflater
 import android.view.SurfaceControl
@@ -44,6 +45,7 @@ import com.android.app.tracing.coroutines.launchTraced
 import com.android.internal.R as internalR
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.systemui.common.shared.colors.BlurPanelColors.panelWithSE0
+import com.android.systemui.gradient.GradientSettings
 import com.android.systemui.res.R
 import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
 import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogExpansionInteractor
@@ -413,6 +415,7 @@ constructor(
                                 { _, _ -> }
                             },
                         )
+                        selectedButton.applyGradient()
                     }
                 }
                 if (previousIndex >= 0) {
@@ -508,6 +511,7 @@ constructor(
             setColorFilter(context.getColor(internalR.color.materialColorOnPrimary))
             background = background.mutate()
             lookColors?.let { applyLookColors(it.selectedBackground, it.selectedIcon) }
+                ?: applyGradient()
         } else if (!isAnimated) {
             setBackgroundResource(R.drawable.volume_ringer_item_bg)
             setColorFilter(context.getColor(internalR.color.materialColorOnSurface))
@@ -575,7 +579,7 @@ constructor(
                     val currentBgColor =
                         rgbEvaluator.evaluate(
                             value.coerceIn(0F, 1F),
-                            backgroundShape().color?.colors?.get(0),
+                            backgroundShape().firstColor() ?: ringerButtonUiModel.backgroundColor,
                             ringerButtonUiModel.backgroundColor,
                         ) as Int
 
@@ -610,6 +614,15 @@ constructor(
         this.background.invalidateSelf()
         imageTintList = ColorStateList.valueOf(context.getColor(icon))
         setColorFilter(context.getColor(icon))
+    }
+
+    /** The gradient of the volume slider, on the selected button of the stock panel. */
+    private fun ImageButton.applyGradient() {
+        if (lookColors != null) return
+        val gradient =
+            GradientSettings.argbGradient(context, Settings.System.VOLUME_SLIDER_GRADIENT) ?: return
+        gradient.applyTo(backgroundShape(), isLayoutRtl)
+        background.invalidateSelf()
     }
 
     private fun View.hideLookCard() {
@@ -667,3 +680,6 @@ constructor(
 
 private fun ImageButton.backgroundShape(): GradientDrawable =
     (background as InsetDrawable).drawable as GradientDrawable
+
+/** The color to animate from, which is the start of the gradient if there is one. */
+private fun GradientDrawable.firstColor(): Int? = colors?.firstOrNull() ?: color?.defaultColor

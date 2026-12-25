@@ -64,6 +64,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.compose.modifiers.sliderPercentage
 import com.android.systemui.compose.modifiers.sysuiResTag
+import com.android.systemui.gradient.GradientColors
+import com.android.systemui.gradient.rememberGradient
 import com.android.systemui.haptics.slider.SeekableSliderTrackerConfig
 import com.android.systemui.haptics.slider.SliderHapticFeedbackConfig
 import com.android.systemui.haptics.slider.compose.ui.SliderHapticsViewModel
@@ -197,6 +199,7 @@ internal fun QsVolumeSlider(
         )
     val contentDescription = stringResource(R.string.stream_music)
 
+    val gradient = rememberGradient(Settings.System.QS_BRIGHTNESS_SLIDER_GRADIENT)
     Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
         BrightnessSliderContent(
             value = animatedValue,
@@ -227,19 +230,24 @@ internal fun QsVolumeSlider(
                     },
             interactionSource = interactionSource,
             dimensions = dimensions,
-            colors = shadeSliderColors(LiquidGlassVolume),
+            colors = shadeSliderColors(LiquidGlassVolume, gradient),
             trackCornerSize = trackCornerSize,
+            gradient = gradient,
         )
 
         if (showRinger != 0) {
             Spacer(modifier = Modifier.width(10.dp))
-            RingerButton(hapticsEnabled = hapticsEnabled != 0, buttonSize = dimensions.thumbHeight)
+            RingerButton(
+                hapticsEnabled = hapticsEnabled != 0,
+                buttonSize = dimensions.thumbHeight,
+                gradient = gradient,
+            )
         }
     }
 }
 
 @Composable
-private fun RingerButton(hapticsEnabled: Boolean, buttonSize: Dp) {
+private fun RingerButton(hapticsEnabled: Boolean, buttonSize: Dp, gradient: GradientColors?) {
     val context = LocalContext.current
     val view = LocalView.current
     val audioManager = remember(context) { context.getSystemService(AudioManager::class.java) }
@@ -303,7 +311,11 @@ private fun RingerButton(hapticsEnabled: Boolean, buttonSize: Dp) {
             val applied = runCatching { audioManager?.setRingerModeInternal(next) }.isSuccess
             ringerMode = if (applied) next else readRingerMode(audioManager)
         },
-        modifier = Modifier.size(buttonSize).clip(shape).background(backgroundColor),
+        modifier =
+            Modifier.size(buttonSize)
+                .clip(shape)
+                .background(backgroundColor)
+                .buttonGradient(gradient.takeIf { isOn }),
     ) {
         Icon(
             painter = painterResource(iconRes),

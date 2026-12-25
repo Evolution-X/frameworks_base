@@ -62,12 +62,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -77,6 +82,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.trace
 import com.android.app.tracing.coroutines.launchTraced as launch
@@ -95,6 +101,8 @@ import com.android.systemui.animation.TransitionAnimator.Companion.dynamicTarget
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.common.ui.compose.gestures.handleMouseClick
 import com.android.systemui.compose.modifiers.sysuiResTag
+import com.android.systemui.gradient.brush
+import com.android.systemui.gradient.rememberGradient
 import com.android.systemui.haptics.msdl.qs.TileHapticsViewModel
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.qs.flags.QsDetailedView
@@ -187,7 +195,7 @@ fun ContentScope.Tile(
 
         val onGlass = shadeGlassOn
         val colors =
-            TileDefaults.getColorForState(uiState, iconOnly).let {
+            TileDefaults.getColorForState(uiState, iconOnly, rememberTileGradient()).let {
                 if (onGlass) it.onGlass(uiState.visualState) else it
             }
         val hapticsViewModel: TileHapticsViewModel? =
@@ -349,6 +357,9 @@ fun ContentScope.Tile(
                     iconOnly = iconOnly,
                     isDualTarget = isDualTarget,
                     enabled = isTileEnabled,
+                    // A large dual target tile only has it on its icon
+                    gradient = colors.gradient.takeIf { iconOnly || !isDualTarget },
+                    gradientShape = tileShape,
                 ) {
                     val iconProvider: Context.() -> Icon = { getTileIcon(icon = icon) }
                     if (iconOnly) {
@@ -464,6 +475,8 @@ fun TileContainer(
     modifier: Modifier = Modifier,
     contentAlignment: Alignment = Alignment.Center,
     enabled: Boolean = true,
+    gradient: Brush? = null,
+    gradientShape: Shape = RectangleShape,
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(
@@ -471,6 +484,15 @@ fun TileContainer(
             modifier
                 .height(TileHeight)
                 .fillMaxWidth()
+                .thenIf(gradient != null) {
+                    // With the shape, as an expanding tile draws its content without the clip
+                    Modifier.drawBehind {
+                        drawOutline(
+                            gradientShape.createOutline(size, layoutDirection, this),
+                            gradient!!,
+                        )
+                    }
+                }
                 .tileCombinedClickable(
                     onClick = onClick ?: {},
                     onLongClick = onLongClick,
@@ -493,12 +515,13 @@ fun SmallStaticTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {},
 ) {
-    val colors = TileDefaults.getColorForState(uiState = uiState, iconOnly = true)
+    val colors = TileDefaults.getColorForState(uiState, iconOnly = true, rememberTileGradient())
 
     Box(
         modifier
             .clip(TileDefaults.animateTileShapeAsState(uiState, rememberTileShapeMode()).value)
             .background(colors.background)
+            .thenIf(colors.gradient != null) { Modifier.background(colors.gradient!!) }
             .size(TileHeight)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -518,12 +541,15 @@ fun LargeStaticTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {},
 ) {
-    val colors = TileDefaults.getColorForState(uiState = uiState, iconOnly = false)
+    val colors = TileDefaults.getColorForState(uiState, iconOnly = false, rememberTileGradient())
 
     Box(
         modifier
             .clip(TileDefaults.animateTileShapeAsState(uiState, rememberTileShapeMode()).value)
             .background(colors.background)
+            .thenIf(colors.gradient != null && !uiState.handlesToggleClick) {
+                Modifier.background(colors.gradient!!)
+            }
             .height(TileHeight)
             .clickable(onClick = onClick)
             .largeTilePadding(),
@@ -619,7 +645,17 @@ data class TileColors(
     val label: Color,
     val secondaryLabel: Color,
     val icon: Color,
+    /** Drawn over the background of an active tile, or over that of its icon. */
+    val gradient: Brush? = null,
 )
+
+/** The gradient of the active tiles, or null when it is off. */
+@Composable
+private fun rememberTileGradient(): Brush? {
+    val gradient = rememberGradient(Settings.System.QS_TILE_GRADIENT)
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    return remember(gradient, isRtl) { gradient?.brush(mirrored = isRtl) }
+}
 
 @VisibleForTesting
 object TileMotionTestKeys {
@@ -659,25 +695,27 @@ private object TileDefaults {
     /** An active tile uses the active color as background */
     @Composable
     @ReadOnlyComposable
-    fun activeTileColors(): TileColors =
+    fun activeTileColors(gradient: Brush?): TileColors =
         TileColors(
             background = MaterialTheme.colorScheme.primary,
             iconBackground = MaterialTheme.colorScheme.primary,
             label = MaterialTheme.colorScheme.onPrimary,
             secondaryLabel = MaterialTheme.colorScheme.onPrimary,
             icon = MaterialTheme.colorScheme.onPrimary,
+            gradient = gradient,
         )
 
     /** An active tile with dual target only show the active color on the icon */
     @Composable
     @ReadOnlyComposable
-    fun activeDualTargetTileColors(): TileColors =
+    fun activeDualTargetTileColors(gradient: Brush?): TileColors =
         TileColors(
             background = LocalAndroidColorScheme.current.surfaceEffect1,
             iconBackground = MaterialTheme.colorScheme.primary,
             label = MaterialTheme.colorScheme.onSurface,
             secondaryLabel = MaterialTheme.colorScheme.onSurface,
             icon = MaterialTheme.colorScheme.onPrimary,
+            gradient = gradient,
         )
 
     @Composable
@@ -718,13 +756,13 @@ private object TileDefaults {
 
     @Composable
     @ReadOnlyComposable
-    fun getColorForState(uiState: TileUiState, iconOnly: Boolean): TileColors {
+    fun getColorForState(uiState: TileUiState, iconOnly: Boolean, gradient: Brush?): TileColors {
         return when (uiState.visualState) {
             STATE_ACTIVE -> {
                 if (uiState.handlesToggleClick && !iconOnly) {
-                    activeDualTargetTileColors()
+                    activeDualTargetTileColors(gradient)
                 } else {
-                    activeTileColors()
+                    activeTileColors(gradient)
                 }
             }
 
