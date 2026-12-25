@@ -30,6 +30,7 @@ import com.android.systemui.statusbar.systemstatusicons.airplane.ui.viewmodel.Ai
 import com.android.systemui.statusbar.systemstatusicons.alarm.ui.viewmodel.NextAlarmIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.bluetooth.ui.viewmodel.BluetoothIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.connecteddisplay.ui.viewmodel.ConnectedDisplayIconViewModel
+import com.android.systemui.statusbar.systemstatusicons.data.repository.PolicyStatusIconRepository
 import com.android.systemui.statusbar.systemstatusicons.datasaver.ui.viewmodel.DataSaverIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.devicesatellite.ui.viewmodel.DeviceBasedSatelliteIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.domain.interactor.ExternalSystemStatusIconInteractor
@@ -53,6 +54,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 /**
@@ -84,6 +86,7 @@ constructor(
     @Assisted private val systemStatusIconBlocklistInteractor: SystemStatusIconBlocklistInteractor,
     private val orderedIconSlotNamesInteractor: OrderedIconSlotNamesInteractor,
     private val externalSystemStatusIconInteractor: ExternalSystemStatusIconInteractor,
+    private val policyStatusIconRepository: PolicyStatusIconRepository,
     private val tunerService: TunerService,
     airplaneModeIconViewModel: AirplaneModeIconViewModel,
     bluetoothIconViewModel: BluetoothIconViewModel,
@@ -132,12 +135,22 @@ constructor(
                 }
             }
 
+            for (icon in policyIcons.values) {
+                if (
+                    icon.slotName !in slotNames &&
+                        icon.slotName !in blockedSlots &&
+                        icon.slotName !in hiddenSlots
+                ) {
+                    add(icon)
+                }
+            }
+
             for (slotName in slotNames) {
                 if (slotName in blockedSlots || slotName in hiddenSlots) {
                     continue
                 }
 
-                val viewModel = viewModelMap[slotName]
+                val viewModel = viewModelMap[slotName] ?: policyIcons[slotName]
                 if (viewModel?.visible == true) {
                     add(viewModel)
                 }
@@ -216,6 +229,16 @@ constructor(
         externalSystemStatusIconInteractor.icons
             .map { icons -> icons.map { ExternalIconViewModel(it.slotName, it.icon) } }
             .hydratedStateOf(initialValue = emptyList())
+
+    /** Icons such as NFC or sensors off, that are only set on the status bar icon controller. */
+    private val policyIcons: Map<String, SystemStatusIconViewModel> by
+        policyStatusIconRepository.icons
+            .map { icons -> icons.filterKeys { it !in viewModelMap } }
+            .distinctUntilChanged()
+            .map { icons ->
+                icons.mapValues { (slotName, icon) -> ExternalIconViewModel(slotName, icon) }
+            }
+            .hydratedStateOf(initialValue = emptyMap())
 
     @AssistedFactory
     interface Factory : SystemStatusIconsViewModel.Factory {

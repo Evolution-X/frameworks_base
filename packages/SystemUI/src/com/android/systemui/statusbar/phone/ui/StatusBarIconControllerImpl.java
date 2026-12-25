@@ -51,6 +51,7 @@ import com.android.systemui.statusbar.pipeline.icons.shared.BindableIconsRegistr
 import com.android.systemui.statusbar.pipeline.icons.shared.model.BindableIcon;
 import com.android.systemui.statusbar.policy.ConfigurationController;
 import com.android.systemui.statusbar.policy.ConfigurationController.ConfigurationListener;
+import com.android.systemui.statusbar.systemstatusicons.data.repository.PolicyStatusIconRepository;
 import com.android.systemui.tuner.TunerService;
 import com.android.systemui.tuner.TunerService.Tunable;
 
@@ -81,6 +82,7 @@ public class StatusBarIconControllerImpl implements Tunable,
     private final ArraySet<String> mIconHideList = new ArraySet<>();
     private final StatusBarPipelineFlags mStatusBarPipelineFlags;
     private final Context mContext;
+    private final PolicyStatusIconRepository mPolicyStatusIconRepository;
 
     /**  */
     @Inject
@@ -93,8 +95,10 @@ public class StatusBarIconControllerImpl implements Tunable,
             DumpManager dumpManager,
             StatusBarIconList statusBarIconList,
             StatusBarPipelineFlags statusBarPipelineFlags,
-            BindableIconsRegistry modernIconsRegistry
+            BindableIconsRegistry modernIconsRegistry,
+            PolicyStatusIconRepository policyStatusIconRepository
     ) {
+        mPolicyStatusIconRepository = policyStatusIconRepository;
         mStatusBarIconList = statusBarIconList;
         mContext = context;
         mStatusBarPipelineFlags = statusBarPipelineFlags;
@@ -240,6 +244,15 @@ public class StatusBarIconControllerImpl implements Tunable,
         boolean hidden = mIconHideList.contains(slot);
 
         mIconGroups.forEach(l -> l.onIconAdded(viewIndex, slot, hidden, holder));
+        updatePolicyIcon(slot, holder);
+    }
+
+    /** Hands our own icons to the compose status icons. They get the external ones themselves. */
+    private void updatePolicyIcon(String slot, StatusBarIconHolder holder) {
+        if (holder.getType() == StatusBarIconHolder.TYPE_ICON && holder.getIcon() != null
+                && !slot.endsWith(EXTERNAL_SLOT_SUFFIX)) {
+            mPolicyStatusIconRepository.setIcon(slot, holder.getIcon());
+        }
     }
 
     void addBindableIcon(BindableIcon icon) {
@@ -430,6 +443,7 @@ public class StatusBarIconControllerImpl implements Tunable,
         int viewIndex = mStatusBarIconList.getViewIndex(slot, tag);
         mStatusBarIconList.removeIcon(slot, tag);
         mIconGroups.forEach(l -> l.onRemoveIcon(viewIndex));
+        mPolicyStatusIconRepository.removeIcon(slot);
     }
 
     private void removeAllIconsForExternalSlot(String slotName) {
@@ -456,11 +470,13 @@ public class StatusBarIconControllerImpl implements Tunable,
             slot.removeForTag(holder.getTag());
             mIconGroups.forEach(l -> l.onRemoveIcon(viewIndex));
         }
+        mPolicyStatusIconRepository.removeIcon(slotName);
     }
 
     private void handleSet(String slotName, StatusBarIconHolder holder) {
         int viewIndex = mStatusBarIconList.getViewIndex(slotName, holder.getTag());
         mIconGroups.forEach(l -> l.onSetIconHolder(viewIndex, holder));
+        updatePolicyIcon(slotName, holder);
     }
 
     /**  */
