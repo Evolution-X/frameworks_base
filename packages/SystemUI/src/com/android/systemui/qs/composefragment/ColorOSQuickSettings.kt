@@ -50,6 +50,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -817,6 +818,9 @@ private fun ColorOSVolumeSlider(
     fun toVolume(f: Float) = (min + Math.round(f * span)).coerceIn(min, max)
     val silent = current?.isMuted == true || fraction == 0f
     val headphones = rememberColorOSHeadphonesOutput()
+    var sliding by remember { mutableStateOf(false) }
+    // The level a long press brings back after the slider was dragged to the end.
+    var restoreVolume by remember { mutableIntStateOf(0) }
 
     ColorOSVerticalSlider(
         fraction = fraction,
@@ -831,17 +835,31 @@ private fun ColorOSVolumeSlider(
         iconSize = if (headphones) ColorOSVolumeHeadphonesIconSize else ColorOSVolumeIconSize,
         label = stringResource(R.string.stream_music),
         glass = glass,
-        onChange = { f -> scope.launch { audioVolumeInteractor.setVolume(stream, toVolume(f)) } },
-        onStop = { f -> scope.launch { audioVolumeInteractor.setVolume(stream, toVolume(f)) } },
+        onChange = { f ->
+            if (!sliding && current != null && current.volume > min) restoreVolume = current.volume
+            sliding = true
+            scope.launch { audioVolumeInteractor.setVolume(stream, toVolume(f)) }
+        },
+        onStop = { f ->
+            sliding = false
+            scope.launch { audioVolumeInteractor.setVolume(stream, toVolume(f)) }
+        },
         modifier = modifier,
         // The volume is in steps, so the fill rests on the step the volume gets set to.
         snap = { f -> ((toVolume(f) - min).toFloat() / span).coerceIn(0f, 1f) },
         onLongPress = {
-            audioManager?.adjustStreamVolume(
-                AudioManager.STREAM_MUSIC,
-                AudioManager.ADJUST_TOGGLE_MUTE,
-                0,
-            )
+            val volume = current?.volume ?: 0
+            if (current?.isMuted != true && volume <= min) {
+                // Dragged to the end and not muted, so there is nothing to unmute.
+                val level = restoreVolume.takeIf { it > min } ?: (min + span / 3).coerceAtLeast(1)
+                audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, level, 0)
+            } else {
+                audioManager?.adjustStreamVolume(
+                    AudioManager.STREAM_MUSIC,
+                    AudioManager.ADJUST_TOGGLE_MUTE,
+                    0,
+                )
+            }
         },
     )
 }
