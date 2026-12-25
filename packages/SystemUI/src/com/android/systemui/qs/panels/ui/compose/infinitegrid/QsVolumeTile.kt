@@ -613,14 +613,17 @@ private fun Modifier.tapSpot(
     vertical: Boolean,
     slides: Boolean,
     rtl: Boolean,
+    jumps: Boolean,
 ): Modifier =
-    pointerInput(state, vertical, slides, rtl) {
+    pointerInput(state, vertical, slides, rtl, jumps) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val x = if (rtl) size.width - down.position.x else down.position.x
             state.tapSpot =
                 when {
-                    vertical -> if (down.position.y > size.height * .7f) TAP_ICON else TAP_NONE
+                    vertical && down.position.y > size.height * .7f -> TAP_ICON
+                    vertical && jumps -> (1f - down.position.y / size.height).coerceIn(0f, 1f)
+                    vertical -> TAP_NONE
                     slides && x > ICON_ZONE.toPx() -> x / size.width
                     else -> TAP_ICON
                 }
@@ -725,7 +728,9 @@ internal fun volumeLevelModifier(
             }
         }
         .then(drawn)
-        .tapSpot(state, vertical, filled && !iconOnly, rtl)
+        // An upright slider of the collapsed panel can't be dragged, as the drag pulls the shade, so a
+        // tap sets it.
+        .tapSpot(state, vertical, filled && !iconOnly, rtl, jumps = vertical && collapsed)
         .then(
             when {
                 !vertical -> Modifier.horizontalLevelDrag(channel, rtl)
