@@ -804,6 +804,24 @@ public final class PixelDeviceRepository {
         return matched != null && isValidFingerprint(matched.fingerprint) ? matched : null;
     }
 
+    /**
+     * Whether [profile] is an older build of the device and channel [config] already
+     * spoofs, going by the dates in the build IDs. A pulled OTA or an outdated listing
+     * can offer one, and the auto-refresh must not go back to it.
+     */
+    public static boolean isDowngrade(JSONObject config, PixelProfile profile) {
+        // A stable build only stands in for a missing canary, anything may replace it.
+        if (!getConfigChannel(config).equals(profile.source)
+                || (profile.isCanary && config.optString("_canary_month").isEmpty())) {
+            return false;
+        }
+        final String[] current = config.optString("FINGERPRINT", "").split("[/:]");
+        if (current.length < 5 || !current[2].equals(profile.device)) return false;
+        final String currentDate = securityPatchFromBuildId(current[4]);
+        final String newDate = securityPatchFromBuildId(profile.buildId);
+        return currentDate != null && newDate != null && newDate.compareTo(currentDate) < 0;
+    }
+
     /** Whether [p] is a canary build that is usable and not past its expiry. */
     private static boolean isLiveCanary(PixelProfile p) {
         if (p == null || !p.isCanary || !isValidFingerprint(p.fingerprint)) return false;

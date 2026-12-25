@@ -722,7 +722,8 @@ public class AxSpoofManager implements IAxSpoofManager {
         PixelDeviceRepository.PixelProfile matched = runBounded(mFingerprintExecutor,
                 () -> PixelDeviceRepository.findRefreshProfile(mContext, existing));
         if (matched == null) return;
-        if (matched.fingerprint.equals(existing.optString("FINGERPRINT", ""))) {
+        if (matched.fingerprint.equals(existing.optString("FINGERPRINT", ""))
+                || PixelDeviceRepository.isDowngrade(existing, matched)) {
             // Nothing new. Without this, a fingerprint within the refetch window
             // (or with no canary metadata) was rewritten and GMS restarted every
             // day. Still start the cooldown so the crawl isn't repeated hourly.
