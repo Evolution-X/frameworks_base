@@ -36,8 +36,9 @@ import android.net.NetworkRequest;
 import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.HandlerExecutor;
-import android.os.Looper;
+import android.os.HandlerThread;
 import android.os.PowerManager;
+import android.os.Process;
 import android.os.SystemProperties;
 import android.os.UserHandle;
 import android.provider.Settings;
@@ -78,15 +79,19 @@ public class Smart5gService extends SystemService {
     private final Context mContext;
     private final int mDefaultEnabled;
     private final Object mLock = new Object();
-    private final Handler mHandler = new Handler(Looper.getMainLooper());
+    // Telephony waits for the modem to answer, so keep all of this off the shared threads
+    private final Handler mHandler = createHandler();
     private final Executor mExecutor = new HandlerExecutor(mHandler);
+    private final Runnable mUpdateRunnable = this::updateNetworkTypes;
 
     private TelephonyManager mTelephonyManager;
     private SubscriptionManager mSubManager;
     private ConnectivityManager mConnectivityManager;
     private PowerManager mPowerManager;
 
-    private boolean mIsOnMobileData, mIsOnWifi, mIsPowerSaveMode, mIsBatteryLow;
+    // Assume mobile data until the network callback says otherwise
+    private boolean mIsOnMobileData = true;
+    private boolean mIsOnWifi, mIsPowerSaveMode, mIsBatteryLow;
     private int[] mActiveSubIds = new int[0];
     private int mDefaultDataSubId = INVALID_SUBSCRIPTION_ID;
     
@@ -246,8 +251,9 @@ public class Smart5gService extends SystemService {
             filter.addAction(Intent.ACTION_SCREEN_OFF);
             filter.addAction(Intent.ACTION_SCREEN_ON);
             filter.addAction(Intent.ACTION_BATTERY_CHANGED);
-            mContext.registerReceiver(mIntentReceiver, filter);
-            mConnectivityManager.registerNetworkCallback(INTERNET_NETWORK_REQUEST, mNetworkCallback);
+            mContext.registerReceiver(mIntentReceiver, filter, null, mHandler);
+            mConnectivityManager.registerNetworkCallback(INTERNET_NETWORK_REQUEST, mNetworkCallback,
+                    mHandler);
             mSubManager.addOnSubscriptionsChangedListener(mExecutor, mSubListener);
         }
     }
@@ -274,7 +280,19 @@ public class Smart5gService extends SystemService {
         }
     }
 
-    private synchronized void update() {
+    private static Handler createHandler() {
+        final HandlerThread thread = new HandlerThread(TAG, Process.THREAD_PRIORITY_BACKGROUND);
+        thread.start();
+        return new Handler(thread.getLooper());
+    }
+
+    /** Changes that come in together only need one round of telephony calls. */
+    private void update() {
+        mHandler.removeCallbacks(mUpdateRunnable);
+        mHandler.post(mUpdateRunnable);
+    }
+
+    private void updateNetworkTypes() {
         if (mActiveSubIds == null || mActiveSubIds.length == 0) {
             dlog("update: return, no active subs!");
             return;
