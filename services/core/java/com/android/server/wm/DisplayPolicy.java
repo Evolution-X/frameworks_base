@@ -438,6 +438,7 @@ public class DisplayPolicy {
     private boolean mForceShowNavigationBarEnabled;
 
     private volatile boolean mGamingGestureLocked;
+    private final ContentObserver mGestureLockObserver;
 
     private class PolicyHandler extends Handler {
 
@@ -760,7 +761,7 @@ public class DisplayPolicy {
         ContentResolver resolver = mContext.getContentResolver();
         mGamingGestureLocked = Settings.Secure.getIntForUser(resolver,
                 "ax_gaming_gesture_lock", 0, UserHandle.USER_CURRENT) == 1;
-        ContentObserver gestureLockObserver = new ContentObserver(mHandler) {
+        mGestureLockObserver = new ContentObserver(mHandler) {
             @Override
             public void onChange(boolean selfChange) {
                 mGamingGestureLocked = Settings.Secure.getIntForUser(
@@ -769,7 +770,7 @@ public class DisplayPolicy {
             }
         };
         resolver.registerContentObserver(Settings.Secure.getUriFor(
-                "ax_gaming_gesture_lock"), false, gestureLockObserver, UserHandle.USER_ALL);
+                "ax_gaming_gesture_lock"), false, mGestureLockObserver, UserHandle.USER_ALL);
     }
 
     private void updateForceShowNavBarSettings() {
@@ -3472,6 +3473,7 @@ public class DisplayPolicy {
         mDisplayContent.mTransitionController.unregisterLegacyListener(mAppTransitionListener);
         mHandler.post(mGestureNavigationSettingsObserver::unregister);
         mHandler.post(mForceShowNavBarSettingsObserver::unregister);
+        mContext.getContentResolver().unregisterContentObserver(mGestureLockObserver);
         if (mService.mPointerLocationEnabled) {
             setPointerLocationEnabled(false);
         }
