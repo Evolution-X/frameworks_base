@@ -1025,7 +1025,13 @@ public final class AssetManager implements AutoCloseable {
     @Nullable
     CharSequence getPooledStringForCookie(int cookie, int id) {
         // Cookies map to ApkAssets starting at 1.
-        return getApkAssets()[cookie - 1].getStringFromPool(id);
+        final ApkAssets assets = getApkAssets()[cookie - 1];
+        try {
+            return assets.getStringFromPool(id);
+        } catch (IndexOutOfBoundsException e) {
+            Log.e(TAG, "Bad string index " + id + " in " + assets, e);
+            return null;
+        }
     }
 
     /**
