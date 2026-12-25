@@ -3156,6 +3156,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         private ListPopupWindow mOverflowPopup;
         private float mInitialWindowDimAmount;
         private final boolean mShowBlur;
+        private boolean mBlurBehind;
         private final int mBlurRadius;
 
         private final OnBackInvokedCallback mOnBackInvokedCallback = () -> {
@@ -3427,22 +3428,19 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             window.setTitle(""); // prevent Talkback from speaking first item name twice
             window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
             window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            if (mShowBlur) {
-                // QPR2 animates its own blur for this dialog, keep it.
-            } else if (mBlurUtils.supportsBlursOnWindows()
+            mBlurBehind = mBlurUtils.supportsBlursOnWindows()
                     && Settings.System.getInt(mContext.getContentResolver(),
-                            Settings.System.DIALOG_BLUR_ENABLED, 1) != 0) {
-                // Enable blur behind
-                // Enable dim behind since we are setting some amount dim for the blur.
+                            Settings.System.DIALOG_BLUR_ENABLED, 1) != 0;
+            if (mBlurBehind && !mShowBlur) {
+                // With mShowBlur the blur is animated by setBlurRadius() instead
                 window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
                 // Set blur behind radius
                 int blurBehindRadius = mContext.getResources()
                         .getDimensionPixelSize(com.android.systemui.res.R.dimen.max_window_blur_radius);
                 window.getAttributes().setBlurBehindRadius(blurBehindRadius);
-                window.setDimAmount(0.54f);
-            } else {
-                window.setDimAmount(0.88f);
             }
+            // Always set the amount, a window that never did is dimmed to solid black
+            window.setDimAmount(mBlurBehind ? 0.54f : 0.88f);
             // If user entered from the lock screen and smart lock was enabled, disable it
             int user = mSelectedUserInteractor.getSelectedUserId();
             boolean userHasTrust = mKeyguardUpdateMonitor.getUserHasTrust(user);
@@ -3674,7 +3672,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         }
 
         private void setBlurRadius(int blurRadius) {
-            if (mShowBlur && mCurrentDialog != null) {
+            if (mShowBlur && mBlurBehind && mCurrentDialog != null) {
                 mCurrentDialog.getWindow().setBackgroundBlurRadius(blurRadius);
             }
         }
