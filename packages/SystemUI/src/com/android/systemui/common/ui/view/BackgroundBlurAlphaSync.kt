@@ -19,6 +19,8 @@ package com.android.systemui.common.ui.view
 import android.view.View
 import android.view.ViewTreeObserver
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
+import com.android.systemui.cos.CosFeature
+import com.android.systemui.cos.CosFeatures
 import kotlin.math.roundToInt
 import kotlinx.coroutines.DisposableHandle
 
@@ -35,13 +37,14 @@ class BackgroundBlurAlphaSync(
     private val view: View,
     private val drawable: () -> BackgroundBlurDrawable?,
 ) : ViewTreeObserver.OnPreDrawListener {
+    private val cosGlass = CosFeatures.state(view.context, CosFeature.LockscreenGlass)
 
     override fun onPreDraw(): Boolean {
         sync()
         return true
     }
 
-    /** Applies the current effective alpha of [view] to the drawable. */
+    /** Applies the current effective alpha of [view], and the ColorOS glass, to the drawable. */
     fun sync() {
         val blur = drawable() ?: return
         var alpha = 1f
@@ -54,6 +57,10 @@ class BackgroundBlurAlphaSync(
         if (blur.alpha != blurAlpha) {
             blur.alpha = blurAlpha
         }
+        blur.setMaterial(
+            if (cosGlass.value) BackgroundBlurDrawable.MATERIAL_TILE_DARK
+            else BackgroundBlurDrawable.MATERIAL_NONE
+        )
     }
 
     /**

@@ -19,6 +19,7 @@ package com.android.systemui.keyguard.ui.binder
 
 import android.annotation.SuppressLint
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.util.StateSet
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -35,6 +36,8 @@ import com.android.systemui.Flags
 import com.android.systemui.biometrics.UdfpsIconDrawable
 import com.android.systemui.common.ui.view.BackgroundBlurAlphaSync
 import com.android.systemui.common.ui.view.TouchHandlingView
+import com.android.systemui.cos.CosFeature
+import com.android.systemui.cos.CosFeatures
 import com.android.systemui.keyguard.ui.view.DeviceEntryIconView
 import com.android.systemui.keyguard.ui.viewmodel.DeviceEntryBackgroundViewModel
 import com.android.systemui.keyguard.ui.viewmodel.DeviceEntryForegroundViewModel
@@ -411,13 +414,20 @@ object DeviceEntryIconViewBinder {
                                 bgViewModel.color,
                                 ShadeGlassState.changes(bgView.context),
                                 windowRootViewBlurInteractor.isBlurCurrentlySupported,
-                            ) { color, glass, blur ->
-                                val onGlass = glass && blur && isLockscreenBlurEnabled()
+                                CosFeatures.state(bgView.context, CosFeature.LockscreenGlass),
+                            ) { color, glass, blur, cos ->
+                                val blurs = blur && isLockscreenBlurEnabled()
+                                val onCosGlass = cos && blurs
+                                // The ColorOS glass has an edge of its own.
+                                val onGlass = glass && blurs && !cos
                                 // A new one each time, as the look of the rim may have changed.
                                 bgView.foreground =
                                     if (onGlass) GlassRimDrawable(bgView.context) else null
-                                if (onGlass && color != 0) LockscreenGlass.surface(bgView.context)
-                                else color
+                                when {
+                                    onCosGlass -> Color.TRANSPARENT
+                                    onGlass && color != 0 -> LockscreenGlass.surface(bgView.context)
+                                    else -> color
+                                }
                             }
                             .collect { color ->
                                 if (!shouldUseCustomUdfpsIcon.value || !packageInstalled) {

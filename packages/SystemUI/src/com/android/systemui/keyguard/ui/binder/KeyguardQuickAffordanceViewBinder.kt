@@ -19,6 +19,7 @@ package com.android.systemui.keyguard.ui.binder
 
 import android.annotation.SuppressLint
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.drawable.Animatable2
 import android.graphics.drawable.LayerDrawable
 import android.util.Size
@@ -41,6 +42,8 @@ import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.common.ui.binder.IconViewBinder
 import com.android.systemui.common.ui.view.BackgroundBlurAlphaSync
 import com.android.systemui.common.ui.view.updateLongClickListener
+import com.android.systemui.cos.CosFeature
+import com.android.systemui.cos.CosFeatures
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.keyguard.ui.viewmodel.KeyguardQuickAffordanceHapticViewModel
 import com.android.systemui.keyguard.ui.viewmodel.KeyguardQuickAffordanceViewModel
@@ -65,6 +68,7 @@ class KeyguardQuickAffordanceViewBinder
 @Inject
 constructor(
     private val falsingManager: FalsingManager?,
+    private val COS_ACTIVE_FILL = Color.argb(230, 255, 255, 255)
     private val vibratorHelper: VibratorHelper?,
     private val msdlPlayer: MSDLPlayer,
     private val logger: KeyguardQuickAffordancesLogger,
@@ -161,8 +165,9 @@ constructor(
                             combine(
                                     windowRootViewBlurInteractor.isBlurCurrentlySupported,
                                     viewModel,
-                                    { isSupported, viewModel ->
-                                        updateBackground(viewModel, view, isSupported)
+                                    CosFeatures.state(view.context, CosFeature.LockscreenGlass),
+                                    { isSupported, viewModel, cosGlass ->
+                                        updateBackground(viewModel, view, isSupported, cosGlass)
                                     },
                                 )
                                 .collect {}
@@ -187,6 +192,7 @@ constructor(
         viewModel: KeyguardQuickAffordanceViewModel,
         view: View,
         isBlurSupported: Boolean,
+        cosGlass: Boolean,
     ) {
         if (isLockscreenBlurEnabled && view.background is LayerDrawable) {
             val blurDrawable =
@@ -197,7 +203,16 @@ constructor(
             )
             (view.background as LayerDrawable)
                 .getDrawable(1)
-                .setTintList(getBackgroundTintList(viewModel, view, isBlurSupported))
+                .setTintList(
+                    if (cosGlass && isBlurSupported && !viewModel.isSelected) {
+                        // The glass is all there is behind the icon, unless the shortcut is on.
+                        ColorStateList.valueOf(
+                            if (viewModel.isActivated) COS_ACTIVE_FILL else Color.TRANSPARENT
+                        )
+                    } else {
+                        getBackgroundTintList(viewModel, view, isBlurSupported)
+                    }
+                )
         } else {
             view.backgroundTintList = getBackgroundTintList(viewModel, view, isBlurSupported)
         }
@@ -258,6 +273,7 @@ constructor(
             viewModel,
             view,
             windowRootViewBlurInteractor.isBlurCurrentlySupported.value,
+            CosFeatures.isOn(view.context, CosFeature.LockscreenGlass),
         )
 
         view
