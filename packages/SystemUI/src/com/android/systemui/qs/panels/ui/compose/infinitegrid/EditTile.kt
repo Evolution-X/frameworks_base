@@ -1112,7 +1112,7 @@ fun LazyGridScope.EditTiles(
                                 MaterialTheme.colorScheme.secondary.copy(
                                     alpha = EditModeTileDefaults.PLACEHOLDER_ALPHA
                                 ),
-                            shape = RoundedCornerShape(InactiveTileCornerRadius),
+                            shape = RoundedCornerShape(editTileCornerRadius()),
                         )
                     )
                 } else {
@@ -1398,11 +1398,11 @@ private fun LazyGridItemScope.TileGridCell(
                 .indication(
                     interactionSource = interactionSource,
                     indication =
-                        ripple(focusRingShape = RoundedCornerShape(InactiveTileCornerRadius)),
+                        ripple(focusRingShape = RoundedCornerShape(editTileCornerRadius())),
                 )
                 .thenIf(isSelectable) { draggableModifier }
                 .tileBackground(
-                    cornerRadius = InactiveTileCornerRadius,
+                    cornerRadius = editTileCornerRadius(),
                     alpha = { containerAlpha },
                     color = { colors.background },
                 )
@@ -1516,11 +1516,11 @@ private fun AvailableTileGridCell(
             Box(
                 Modifier.then(draggableModifier)
                     .fillMaxSize()
-                    .tileBackground(cornerRadius = InactiveTileCornerRadius) { colors.background }
+                    .tileBackground(cornerRadius = editTileCornerRadius()) { colors.background }
                     .indication(
                         interactionSource = interactionSource,
                         indication =
-                            ripple(focusRingShape = RoundedCornerShape(InactiveTileCornerRadius)),
+                            ripple(focusRingShape = RoundedCornerShape(editTileCornerRadius())),
                     )
                     .clickable(
                         interactionSource = interactionSource,
@@ -1720,6 +1720,11 @@ private fun MeasureScope.iconHorizontalCenter(
 ): Float {
     return (containerSize - toggleTargetSize.roundToPx()) / 2f - padding.toPx()
 }
+
+/** The tiles of the editor have no state, so without a picked shape they look inactive. */
+@Composable
+private fun editTileCornerRadius(): Dp =
+    tileCornerRadius(rememberTileShapeMode(), InactiveTileCornerRadius)
 
 private fun Modifier.tileBackground(
     cornerRadius: Dp,

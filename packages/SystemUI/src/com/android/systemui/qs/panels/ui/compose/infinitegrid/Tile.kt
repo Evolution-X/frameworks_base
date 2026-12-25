@@ -43,6 +43,8 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -198,7 +200,9 @@ fun ContentScope.Tile(
             }
 
         // TODO(b/361789146): Draw the shapes instead of clipping
-        val tileShape by TileDefaults.animateTileShapeAsState(uiState)
+        val shapeMode = rememberTileShapeMode()
+        val tileShape by TileDefaults.animateTileShapeAsState(uiState, shapeMode)
+        val tileHeight = TileHeight
         val animatedColor by animateColorAsState(colors.background, label = "QSTileBackgroundColor")
         val animationStyle = rememberQSTileAnimationStyle()
         val isDualTarget = uiState.handlesToggleClick
@@ -211,7 +215,7 @@ fun ContentScope.Tile(
         val surfaceRevealModifier: Modifier
         val contentRevealModifier: Modifier
         if (enableRevealEffect) {
-            val animatedCornerRadius by animateDpAsState(TileDefaults.tileRadius(uiState))
+            val animatedCornerRadius by animateDpAsState(TileDefaults.tileRadius(uiState, shapeMode))
 
             val tunable by qsTileRevealTunableAsState()
             surfaceRevealModifier =
@@ -253,6 +257,9 @@ fun ContentScope.Tile(
                 hapticsViewModel = hapticsViewModel,
                 modifier =
                     modifier
+                        .thenIf(iconOnly && shapeMode == SHAPE_CIRCLE) {
+                            Modifier.fillMaxWidth().wrapContentWidth().width(tileHeight)
+                        }
                         .then(surfaceRevealModifier)
                         .indication(
                             interactionSource = interactionSource,
@@ -354,7 +361,7 @@ fun ContentScope.Tile(
                                 },
                         )
                     } else {
-                        val iconShape by TileDefaults.animateIconShapeAsState(uiState)
+                        val iconShape by TileDefaults.animateIconShapeAsState(uiState, shapeMode)
                         val secondaryClick: (() -> Unit)? =
                             {
                                     hapticsViewModel?.setTileInteractionState(
@@ -490,7 +497,7 @@ fun SmallStaticTile(
 
     Box(
         modifier
-            .clip(TileDefaults.animateTileShapeAsState(uiState).value)
+            .clip(TileDefaults.animateTileShapeAsState(uiState, rememberTileShapeMode()).value)
             .background(colors.background)
             .size(TileHeight)
             .clickable(onClick = onClick),
@@ -515,7 +522,7 @@ fun LargeStaticTile(
 
     Box(
         modifier
-            .clip(TileDefaults.animateTileShapeAsState(uiState).value)
+            .clip(TileDefaults.animateTileShapeAsState(uiState, rememberTileShapeMode()).value)
             .background(colors.background)
             .height(TileHeight)
             .clickable(onClick = onClick)
@@ -734,34 +741,41 @@ private object TileDefaults {
     }
 
     @Composable
-    fun iconRadius(uiState: TileUiState): Dp {
-        return when (uiState.visualState) {
-            STATE_ACTIVE -> ActiveIconCornerRadius
-            STATE_INACTIVE -> InactiveIconCornerRadius
-            else -> InactiveIconCornerRadius
-        }
+    fun iconRadius(uiState: TileUiState, shapeMode: Int): Dp {
+        val radius =
+            when (uiState.visualState) {
+                STATE_ACTIVE -> ActiveIconCornerRadius
+                STATE_INACTIVE -> InactiveIconCornerRadius
+                else -> InactiveIconCornerRadius
+            }
+        return tileCornerRadius(shapeMode, radius)
     }
 
     @Composable
-    fun tileRadius(uiState: TileUiState): Dp {
-        return when (uiState.visualState) {
-            STATE_ACTIVE -> ActiveTileCornerRadius
-            STATE_INACTIVE -> InactiveTileCornerRadius
-            else -> InactiveTileCornerRadius
-        }
+    fun tileRadius(uiState: TileUiState, shapeMode: Int): Dp {
+        val radius =
+            when (uiState.visualState) {
+                STATE_ACTIVE -> ActiveTileCornerRadius
+                STATE_INACTIVE -> InactiveTileCornerRadius
+                else -> InactiveTileCornerRadius
+            }
+        return tileCornerRadius(shapeMode, radius)
     }
 
     @Composable
-    fun animateIconShapeAsState(uiState: TileUiState): State<RoundedCornerShape> {
+    fun animateIconShapeAsState(uiState: TileUiState, shapeMode: Int): State<RoundedCornerShape> {
         return animateShapeAsState(
-            targetValue = iconRadius(uiState),
+            targetValue = iconRadius(uiState, shapeMode),
             label = "QSTileIconCornerRadius",
         )
     }
 
     @Composable
-    fun animateTileShapeAsState(uiState: TileUiState): State<RoundedCornerShape> {
-        return animateShapeAsState(targetValue = tileRadius(uiState), label = "QSTileCornerRadius")
+    fun animateTileShapeAsState(uiState: TileUiState, shapeMode: Int): State<RoundedCornerShape> {
+        return animateShapeAsState(
+            targetValue = tileRadius(uiState, shapeMode),
+            label = "QSTileCornerRadius",
+        )
     }
 
     @Composable

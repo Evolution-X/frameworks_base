@@ -8090,6 +8090,18 @@ public final class Settings {
         public static final String QS_TILE_HAPTIC = "qs_tile_haptic";
 
         /**
+         * Shape of the QS tiles
+         * 0 - follow the state of the tile (default)
+         * 1 - fully rounded
+         * 2 - rounded square
+         * 3 - square
+         * 4 - fully rounded, and a circle for the small tiles
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String QS_TILE_SHAPE = "qs_tile_shape";
+
+        /**
          * Select QS tile animation style
          * @hide
          */
