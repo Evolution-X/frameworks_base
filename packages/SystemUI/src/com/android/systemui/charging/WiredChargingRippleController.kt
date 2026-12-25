@@ -97,6 +97,7 @@ constructor(
             setTrustedOverlay()
         }
     private var drawnView: ChargingStyleView? = null
+    private var themedView: View? = null
     private var lastTriggerTime: Long? = null
     private var debounceLevel = 0
 
@@ -205,6 +206,10 @@ constructor(
                 return
             }
         }
+        if (context.resources.getBoolean(R.bool.config_useCustomChargingAnim)) {
+            startThemed()
+            return
+        }
         if (rippleView.rippleInProgress() || rippleView.parent != null) {
             // Skip if ripple is still playing, or not playing but already added the parent
             // (which might happen just before the animation starts or right after
@@ -227,11 +232,60 @@ constructor(
         windowManager.addView(rippleView, windowLayoutParams)
     }
 
+    /** The animation of a theme overlay, a series of images or a ring around the level. */
+    @ChargingRippleUiThread
+    private fun startThemed() {
+        if (themedView != null) return
+        val mode = context.resources.getInteger(R.integer.config_chargingAnimMode)
+        val view: View
+        val play: (Runnable) -> Unit
+        if (mode == CHARGING_ANIM_MODE_CIRCLE) {
+            val circle = AXChargingCircleView(context)
+            circle.setBatteryLevel(levelOf(batteryIntent()))
+            circle.preloadRes()
+            view = circle
+            play = { circle.startAnimation(it) }
+        } else {
+            val frames = AXRippleView(context)
+            frames.preloadRes()
+            view = frames
+            play = { frames.startRipple(it) }
+        }
+        themedView = view
+        windowLayoutParams.packageName = context.opPackageName
+        view.addOnAttachStateChangeListener(
+            object : View.OnAttachStateChangeListener {
+                override fun onViewDetachedFromWindow(v: View) {}
+
+                override fun onViewAttachedToWindow(v: View) {
+                    view.removeOnAttachStateChangeListener(this)
+                    play(
+                        Runnable {
+                            // Can be called more than once
+                            if (themedView === view) {
+                                themedView = null
+                                if (view.isAttachedToWindow) windowManager.removeView(view)
+                            }
+                        }
+                    )
+                }
+            }
+        )
+        windowManager.addView(view, windowLayoutParams)
+        uiEventLogger.log(WiredChargingRippleEvent.CHARGING_RIPPLE_PLAYED)
+    }
+
+    private fun batteryIntent(): Intent? =
+        context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+
+    private fun levelOf(battery: Intent?): Int =
+        (battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) ?: 0).coerceIn(0, 100)
+
     @ChargingRippleUiThread
     private fun startDrawn(view: ChargingStyleView) {
         if (drawnView != null) return
-        val sticky = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        view.level = (sticky?.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) ?: 0).coerceIn(0, 100)
+        val sticky = batteryIntent()
+        view.level = levelOf(sticky)
         describe(view, sticky)
         // The charger often reads low at plug-in, so follow it while the animation plays.
         val updates =
@@ -328,6 +382,10 @@ constructor(
                 Utils.getColorAttr(context, android.R.attr.colorAccent).defaultColor
             )
         }
+    }
+
+    companion object {
+        private const val CHARGING_ANIM_MODE_CIRCLE = 1
     }
 
     inner class ChargingRippleCommand : Command {

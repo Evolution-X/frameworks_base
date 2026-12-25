@@ -15,4 +15,8 @@
         <item>@string/quick_settings_compass_W</item>  <!-- West -->
         <item>@string/quick_settings_compass_NW</item> <!-- North west -->
     </string-array>
+
+    <!-- Frames of the charging animation, filled in by the overlays of the theme store -->
+    <array name="config_chargingAnimFrames" />
+    <array name="config_chargingAnimGlare" />
 </resources>

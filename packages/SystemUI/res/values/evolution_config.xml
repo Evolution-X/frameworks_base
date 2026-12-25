@@ -58,6 +58,19 @@
     <integer name="config_batteryOverrideStyle">-1</integer>
     <bool name="config_themedBatteryPercentWhileCharging">false</bool>
 
+    <!-- Charging animation, replaced by the overlays of the theme store -->
+    <bool name="config_useCustomChargingAnim">false</bool>
+    <integer name="config_chargingAnimMode">0</integer>
+    <integer name="config_chargingAnimDimAlpha">120</integer>
+    <integer name="config_chargingAnimLowBatteryThreshold">15</integer>
+    <color name="config_chargingAnimPercentColor">#FFFFFFFF</color>
+    <color name="config_chargingAnimLowBatteryColor">#FFFF453A</color>
+    <color name="config_chargingAnimLightColor">#FFFFFFFF</color>
+    <array name="config_chargingAnimTurboLineFrames" />
+    <integer name="config_chargingAnimBoltWidth">0</integer>
+    <integer name="config_chargingAnimBoltHeight">0</integer>
+    <integer name="config_chargingAnimBoltRadius">0</integer>
+
     <!-- Notification counter -->
     <integer name="status_bar_notification_info_maxnum">999</integer>
 
