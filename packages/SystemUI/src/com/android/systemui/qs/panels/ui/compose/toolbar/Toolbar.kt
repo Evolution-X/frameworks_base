@@ -207,6 +207,7 @@ private fun IconButton(
         color = Color.Unspecified,
         shape = CircleShape,
         onClick = model.onClick,
+        onLongClick = model.onLongClick,
         modifier =
             modifier
                 .sizeIn(
