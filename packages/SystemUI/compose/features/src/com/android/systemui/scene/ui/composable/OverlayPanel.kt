@@ -90,6 +90,8 @@ fun ContentScope.OverlayPanel(
     },
     glassAlpha: () -> Float = { 1f },
     fillHeight: Boolean = false,
+    /** Drawn on the background of the panel, below the header and the content. */
+    backdrop: @Composable () -> Unit = {},
     header: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -135,6 +137,7 @@ fun ContentScope.OverlayPanel(
                         panelBottom.floatValue = bounds.bottom
                         onBackgroundPlaced(bounds, topRadius, bottomRadius)
                     },
+                    backdrop = backdrop,
                     header = header.takeIf { isFullWidth },
                     content = content,
                 )
@@ -163,6 +166,7 @@ fun ContentScope.VerticalExpandContainer(
     onBackgroundPlaced: (bounds: Rect, topRadius: Float, bottomRadius: Float) -> Unit = { _, _, _ ->
     },
     fillHeight: Boolean = false,
+    backdrop: @Composable () -> Unit = {},
     header: @Composable (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
@@ -209,6 +213,7 @@ fun ContentScope.VerticalExpandContainer(
                     val topRadius = if (isTopRounded) bottomRadius else 0f
                     onBackgroundPlaced(bounds, topRadius, bottomRadius)
                 },
+        backdrop = backdrop,
         header = header,
         content = {
             Box(
@@ -245,6 +250,7 @@ private fun ContentScope.Panel(
     enableTransparency: Boolean,
     spec: VerticalExpandContainerSpec,
     modifier: Modifier = Modifier,
+    backdrop: @Composable () -> Unit,
     header: (@Composable () -> Unit)?,
     content: @Composable () -> Unit,
 ) {
@@ -260,6 +266,7 @@ private fun ContentScope.Panel(
                 )
                 .consumePanelTaps()
     ) {
+        Box(Modifier.matchParentSize()) { backdrop() }
         Column {
             header?.invoke()
             content()

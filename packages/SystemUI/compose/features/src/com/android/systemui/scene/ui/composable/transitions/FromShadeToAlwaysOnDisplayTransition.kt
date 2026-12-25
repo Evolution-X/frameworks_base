@@ -19,6 +19,7 @@ package com.android.systemui.scene.ui.composable.transitions
 import androidx.compose.animation.core.tween
 import com.android.compose.animation.Easings
 import com.android.compose.animation.scene.TransitionBuilder
+import com.android.systemui.evolution.scene.shade.QsHeaderImageElement
 import com.android.systemui.notifications.ui.composable.Notifications
 import com.android.systemui.qs.shared.ui.QuickSettings
 import com.android.systemui.shade.ui.composable.Shade
@@ -34,6 +35,7 @@ fun TransitionBuilder.shadeToAlwaysOnDisplayTransition() {
     fractionRange(end = 0.15f) {
         fade(Shade.Elements.ShadeHeader)
         fade(Shade.Elements.BackgroundScrim)
+        fade(QsHeaderImageElement)
         fade(Notifications.Elements.StackPlaceholder)
         fade(QuickSettings.Elements.QuickQuickSettingsAndMedia)
         fade(QuickSettings.Elements.SplitShadeQuickSettings)

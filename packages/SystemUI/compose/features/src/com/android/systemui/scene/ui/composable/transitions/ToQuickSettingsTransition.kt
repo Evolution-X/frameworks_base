@@ -21,6 +21,7 @@ import com.android.compose.animation.scene.Edge
 import com.android.compose.animation.scene.TransitionBuilder
 import com.android.systemui.brightness.ui.compose.BrightnessSlider
 import com.android.systemui.brightness.ui.compose.BrightnessSliderDimensions
+import com.android.systemui.evolution.scene.shade.QsHeaderImageElement
 import com.android.systemui.notifications.ui.composable.Notifications
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.ui.composable.QuickSettingsScene
@@ -50,6 +51,7 @@ fun TransitionBuilder.toQuickSettingsSceneTransition(durationScale: Double = 1.0
 
     fade(Notifications.Elements.HeadsUpPlaceholder)
     fade(Shade.Elements.BackgroundScrim)
+    fractionRange(end = .5f) { fade(QsHeaderImageElement) }
 
     // Ideally, we would want to have the BrightnessSlider start right off-screen and translate
     // down, and have the other elements of the content slide anchored to that. But

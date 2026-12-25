@@ -111,6 +111,7 @@ import com.android.systemui.common.ui.compose.windowinsets.CutoutLocation
 import com.android.systemui.common.ui.compose.windowinsets.LocalDisplayCutout
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.dagger.SysUISingleton
+import com.android.systemui.evolution.scene.shade.QsHeaderImageLayer
 import com.android.systemui.headline.shared.StatusBarHeadline
 import com.android.systemui.lifecycle.ExclusiveActivatable
 import com.android.systemui.lifecycle.rememberViewModel
@@ -439,6 +440,27 @@ private fun ContentScope.SingleShade(
             }
 
         ShadePanelScrim(viewModel.isTransparencyEnabled)
+        QsHeaderImageLayer(
+            headerViewModel.qsHeaderImageInteractor,
+            Modifier.drawPunchHole {
+                val scrim =
+                    notificationsPlaceholderViewModel.singleShadeRoundedRect(
+                        with(density) { animatedScrimCornerRadius.toPx() }
+                    )
+                // The scrim comes from the top of the screen when the shade opens. The header shows
+                // through it from the start, so only cut out where the scrim rests.
+                if (
+                    layoutState.isTransitioningFromOrTo(Scenes.Shade) &&
+                        !layoutState.isTransitioningBetween(Scenes.Shade, Scenes.QuickSettings)
+                ) {
+                    val restingTop =
+                        Notifications.Elements.NotificationScrim.targetOffset(Scenes.Shade)?.y
+                    scrim?.copy(top = restingTop ?: scrim.top)
+                } else {
+                    scrim
+                }
+            },
+        )
         SingleShadeNestedScrollLayout(
             shadeSession = shadeSession,
             viewModel = notificationsPlaceholderViewModel,
@@ -946,6 +968,7 @@ private fun ContentScope.SplitShade(
                 .thenIf(brightnessMirrorShowing) { Modifier.gesturesDisabled() }
     ) {
         ShadePanelScrim(viewModel.isTransparencyEnabled)
+        QsHeaderImageLayer(headerViewModel.qsHeaderImageInteractor)
 
         Column(modifier = Modifier.fillMaxSize()) {
             CollapsedShadeHeader(

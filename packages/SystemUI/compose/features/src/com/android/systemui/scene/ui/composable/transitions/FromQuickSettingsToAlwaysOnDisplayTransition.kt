@@ -19,6 +19,7 @@ package com.android.systemui.scene.ui.composable.transitions
 import androidx.compose.animation.core.tween
 import com.android.compose.animation.Easings
 import com.android.compose.animation.scene.TransitionBuilder
+import com.android.systemui.evolution.scene.shade.QsHeaderImageElement
 import com.android.systemui.notifications.ui.composable.Notifications
 import com.android.systemui.qs.shared.ui.QuickSettings
 import com.android.systemui.qs.ui.composable.QuickSettingsScene
@@ -47,6 +48,7 @@ fun TransitionBuilder.quickSettingsToAlwaysOnDisplayTransition() {
         fade(QuickSettings.Elements.FooterActions)
         fade(Notifications.Elements.HeadsUpPlaceholder)
         fade(Shade.Elements.BackgroundScrim)
+        fade(QsHeaderImageElement)
     }
 
     goneToAodEnterFromTop()

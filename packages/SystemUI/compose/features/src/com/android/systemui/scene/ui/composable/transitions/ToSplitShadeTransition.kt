@@ -19,6 +19,7 @@ package com.android.systemui.scene.ui.composable.transitions
 import androidx.compose.animation.core.tween
 import com.android.compose.animation.scene.TransitionBuilder
 import com.android.compose.animation.scene.UserActionDistance
+import com.android.systemui.evolution.scene.shade.QsHeaderImageElement
 import com.android.systemui.media.remedia.ui.compose.Media
 import com.android.systemui.notifications.ui.composable.Notifications
 import com.android.systemui.qs.shared.ui.QuickSettings
@@ -33,7 +34,10 @@ fun TransitionBuilder.toSplitShadeTransition(durationScale: Double = 1.0) {
         fromContentSize.height.toFloat() * 2 / 3f
     }
 
-    fractionRange(end = .33f) { fade(Shade.Elements.BackgroundScrim) }
+    fractionRange(end = .33f) {
+        fade(Shade.Elements.BackgroundScrim)
+        fade(QsHeaderImageElement)
+    }
 
     fractionRange(start = .33f) {
         fade(Media.Elements.MediaCarousel)

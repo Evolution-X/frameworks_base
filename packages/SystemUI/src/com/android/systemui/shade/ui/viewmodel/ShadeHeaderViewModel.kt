@@ -104,7 +104,7 @@ constructor(
     val agentIconViewModel: AgentIconViewModel,
     @ShadeDisplayAware systemBarUtilsState: SystemBarUtilsState,
     @Assisted private val ignoreTestHarness: Boolean,
-    /** QS header image, drawn by the Quick Settings scene. */
+    /** QS header image, drawn by the shade and the Quick Settings scenes. */
     val qsHeaderImageInteractor: QsHeaderImageInteractor,
 ) : HydratedActivatable() {
 
