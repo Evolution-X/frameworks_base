@@ -310,18 +310,7 @@ public final class PixelPropsUtils {
                         PixelDeviceRepository.getProfileByCodename(
                                 context, codename, isTablet);
                 if (profile != null) {
-                    resolvedProps = new HashMap<>();
-                    resolvedProps.put("BRAND",       "google");
-                    resolvedProps.put("MANUFACTURER","Google");
-                    resolvedProps.put("BOARD",       profile.getDevice());
-                    resolvedProps.put("DEVICE",      profile.getDevice());
-                    resolvedProps.put("PRODUCT",     profile.getProduct());
-                    resolvedProps.put("HARDWARE",    profile.getDevice());
-                    resolvedProps.put("MODEL",       profile.getModel());
-                    resolvedProps.put("ID",          profile.getBuildId());
-                    resolvedProps.put("TYPE",        "user");
-                    resolvedProps.put("TAGS",        "release-keys");
-                    resolvedProps.put("FINGERPRINT", profile.getFingerprint());
+                    resolvedProps = propsFromProfile(profile);
                 }
             } catch (Throwable t) {
                 dlog("Profile resolve failed, using hardcoded fallback: " + t.getMessage());
@@ -335,20 +324,8 @@ public final class PixelPropsUtils {
                                 context,
                                 isTablet ? "tangorpro" : PixelDeviceRepository.getDefaultPhoneCodename(),
                                 isTablet);
-                resolvedProps = new HashMap<>();
-                if (fallback != null) {
-                    resolvedProps.put("BRAND",       "google");
-                    resolvedProps.put("MANUFACTURER","Google");
-                    resolvedProps.put("BOARD",       fallback.getDevice());
-                    resolvedProps.put("DEVICE",      fallback.getDevice());
-                    resolvedProps.put("PRODUCT",     fallback.getProduct());
-                    resolvedProps.put("HARDWARE",    fallback.getDevice());
-                    resolvedProps.put("MODEL",       fallback.getModel());
-                    resolvedProps.put("ID",          fallback.getBuildId());
-                    resolvedProps.put("TYPE",        "user");
-                    resolvedProps.put("TAGS",        "release-keys");
-                    resolvedProps.put("FINGERPRINT", fallback.getFingerprint());
-                }
+                resolvedProps = fallback != null
+                        ? propsFromProfile(fallback) : new HashMap<>();
             }
 
             propsToChange.putAll(resolvedProps);
@@ -376,6 +353,39 @@ public final class PixelPropsUtils {
             return;
         }
         applyAppSpecificProps(packageName);
+    }
+
+    /** Build fields of [profile], including the ones an app can compare to the fingerprint. */
+    private static Map<String, Object> propsFromProfile(
+            PixelDeviceRepository.PixelProfile profile) {
+        final Map<String, Object> props = new HashMap<>();
+        props.put("BRAND",        "google");
+        props.put("MANUFACTURER", "Google");
+        props.put("BOARD",        profile.getDevice());
+        props.put("DEVICE",       profile.getDevice());
+        props.put("PRODUCT",      profile.getProduct());
+        props.put("HARDWARE",     profile.getDevice());
+        props.put("MODEL",        profile.getModel());
+        props.put("ID",           profile.getBuildId());
+        // User builds show the plain build ID
+        props.put("DISPLAY",      profile.getBuildId());
+        props.put("TYPE",         "user");
+        props.put("TAGS",         "release-keys");
+        props.put("FINGERPRINT",  profile.getFingerprint());
+        final String incremental = getIncremental(profile.getFingerprint());
+        if (!incremental.isEmpty()) {
+            props.put("INCREMENTAL", incremental);
+        }
+        if (profile.securityPatch != null && !profile.securityPatch.isEmpty()) {
+            props.put("SECURITY_PATCH", profile.securityPatch);
+        }
+        return props;
+    }
+
+    /** brand/product/device:release/id/incremental:type/tags */
+    private static String getIncremental(String fingerprint) {
+        final String[] parts = fingerprint.split("[/:]");
+        return parts.length == 8 ? parts[5] : "";
     }
 
     private static boolean isDeviceTablet(Context context) {
