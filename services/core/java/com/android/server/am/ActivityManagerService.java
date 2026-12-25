@@ -21978,18 +21978,9 @@ public class ActivityManagerService extends IActivityManager.Stub
     }
 
     @Override
-    public String getSpoofTrickyStoreTarget() {
-        return AxExtServiceFactory.getSpoofManager().getTrickyStoreTarget();
-    }
-
-    @Override
-    public String getSpoofTrickyStoreKeyBox() {
-        return AxExtServiceFactory.getSpoofManager().getTrickyStoreKeyBox();
-    }
-
-    @Override
-    public String getSpoofTrickyStorePatch() {
-        return AxExtServiceFactory.getSpoofManager().getTrickyStorePatch();
+    public IBinder getSpoofAttestationProcessor() {
+        return android.security.trickystore.CertProcessorService.getForCaller(
+                Binder.getCallingUid());
     }
 
     private void enforceDuckRkpPermission() {
@@ -22028,6 +22019,20 @@ public class ActivityManagerService extends IActivityManager.Stub
         long token = Binder.clearCallingIdentity();
         try {
             AxExtServiceFactory.getSpoofManager().getDuckRkpManager().provision();
+        } finally {
+            Binder.restoreCallingIdentity(token);
+        }
+    }
+
+    @Override
+    public String getSpoofTrickyStoreKeyBox() {
+        // The private keys never leave the system, Settings reads it to show and export it
+        if (UserHandle.getAppId(Binder.getCallingUid()) != Process.SYSTEM_UID) {
+            throw new SecurityException("Only the system can read the keybox");
+        }
+        final long token = Binder.clearCallingIdentity();
+        try {
+            return AxExtServiceFactory.getSpoofManager().getTrickyStoreKeyBox();
         } finally {
             Binder.restoreCallingIdentity(token);
         }

@@ -19,6 +19,9 @@ package android.security.trickystore;
 import android.app.ActivityThread;
 import android.hardware.security.keymint.KeyParameter;
 import android.hardware.security.keymint.Tag;
+import android.os.Binder;
+import android.os.IBinder;
+import android.os.Process;
 import android.os.ServiceManager;
 import android.security.keymaster.KeymasterDefs;
 import android.security.postprocessor.CertificateChain;
@@ -45,6 +48,7 @@ import java.security.cert.CertificateException;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collection;
 import java.util.Collections;
@@ -67,8 +71,30 @@ public final class CertProcessorService extends IKeystoreCertificatePostProcesso
 
     private static final int TAG_ATTESTATION_APPLICATION_ID = 709;
 
+    private static volatile CertProcessorService sInstance;
+
+    /** The processor for {@code uid}, or null if it is not a target or there is no keybox. */
+    public static IBinder getForCaller(int uid) {
+        final long token = Binder.clearCallingIdentity();
+        try {
+            return isEligible(packagesForUid(uid)) ? sInstance : null;
+        } finally {
+            Binder.restoreCallingIdentity(token);
+        }
+    }
+
     @Override
     public CertificateChain processKeystoreCertificates(CertificateChain in) {
+        final int uid = Binder.getCallingUid();
+        final long token = Binder.clearCallingIdentity();
+        try {
+            return processCertificates(in, uid);
+        } finally {
+            Binder.restoreCallingIdentity(token);
+        }
+    }
+
+    private static CertificateChain processCertificates(CertificateChain in, int uid) {
         if (in == null || in.leafCertificate == null || in.leafCertificate.length == 0) {
             return in;
         }
@@ -80,6 +106,14 @@ public final class CertProcessorService extends IKeystoreCertificatePostProcesso
             // keystore2 does not pass the caller here; the attested application id
             // in the leaf names the requesting packages.
             String[] packages = packagesFromLeaf(leaf);
+            if (uid != Process.KEYSTORE_UID) {
+                // An app only gets its own certificates signed.
+                String[] own = packagesForUid(uid);
+                if (packages == null || own == null
+                        || !Arrays.asList(own).containsAll(Arrays.asList(packages))) {
+                    return in;
+                }
+            }
             if (!isEligible(packages)) {
                 return in;
             }
@@ -118,6 +152,19 @@ public final class CertProcessorService extends IKeystoreCertificatePostProcesso
     @Override
     public KeyMaterial generateSoftwareAttestation(
             KeyParameter[] params, int securityLevel, int callerUid) {
+        // Only keystore2 may act for another UID; everyone else acts for themselves.
+        final boolean isKeystore = Binder.getCallingUid() == Process.KEYSTORE_UID;
+        final int uid = isKeystore ? callerUid : Binder.getCallingUid();
+        final long token = Binder.clearCallingIdentity();
+        try {
+            return generateAttestation(params, securityLevel, uid, isKeystore);
+        } finally {
+            Binder.restoreCallingIdentity(token);
+        }
+    }
+
+    private static KeyMaterial generateAttestation(
+            KeyParameter[] params, int securityLevel, int callerUid, boolean isKeystore) {
         String[] packages = packagesForUid(callerUid);
         if (!isEligible(packages)) {
             // keystore2 returns the original KeyMint error for non-targets.
@@ -166,6 +213,10 @@ public final class CertProcessorService extends IKeystoreCertificatePostProcesso
                 kpParams.manufacturer = p.value.getBlob();
             } else if (tag == Tag.ATTESTATION_ID_MODEL) {
                 kpParams.model = p.value.getBlob();
+            } else if (tag == Tag.ATTESTATION_APPLICATION_ID) {
+                if (isKeystore) kpParams.attestationApplicationId = p.value.getBlob();
+            } else {
+                kpParams.addUserAuthParameter(p);
             }
         }
 
@@ -276,7 +327,9 @@ public final class CertProcessorService extends IKeystoreCertificatePostProcesso
 
     public static void register() {
         try {
-            ServiceManager.addService(SERVICE_NAME, new CertProcessorService());
+            CertProcessorService service = new CertProcessorService();
+            sInstance = service;
+            ServiceManager.addService(SERVICE_NAME, service);
             Log.i(TAG, "Registered " + SERVICE_NAME);
         } catch (Throwable t) {
             Log.e(TAG, "Failed to register " + SERVICE_NAME, t);

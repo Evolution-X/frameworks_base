@@ -5,7 +5,9 @@ import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
-import android.os.Process;
+import android.hardware.security.keymint.KeyParameter;
+import android.hardware.security.keymint.Tag;
+import android.os.UserHandle;
 import android.util.Log;
 
 import com.android.internal.org.bouncycastle.asn1.ASN1Boolean;
@@ -14,7 +16,6 @@ import com.android.internal.org.bouncycastle.asn1.ASN1EncodableVector;
 import com.android.internal.org.bouncycastle.asn1.ASN1Enumerated;
 import com.android.internal.org.bouncycastle.asn1.ASN1Integer;
 import com.android.internal.org.bouncycastle.asn1.ASN1ObjectIdentifier;
-import com.android.internal.org.bouncycastle.asn1.ASN1OctetString;
 import com.android.internal.org.bouncycastle.asn1.DEROctetString;
 import com.android.internal.org.bouncycastle.asn1.DERSequence;
 import com.android.internal.org.bouncycastle.asn1.DERSet;
@@ -44,7 +45,6 @@ import java.security.cert.X509Certificate;
 import java.security.spec.ECGenParameterSpec;
 import java.security.spec.RSAKeyGenParameterSpec;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
@@ -90,6 +90,35 @@ public final class CertificateGenerator {
         public byte[] product;
         public byte[] manufacturer;
         public byte[] model;
+        /** DER AttestationApplicationId from keystore2; built locally when null. */
+        public byte[] attestationApplicationId;
+        private final java.util.TreeMap<Integer, ASN1Encodable> mUserAuthFields =
+                new java.util.TreeMap<>();
+
+        /** Records hardware-enforced user auth authorizations; other tags are ignored. */
+        public void addUserAuthParameter(KeyParameter p) {
+            switch (p.tag) {
+                case Tag.NO_AUTH_REQUIRED:
+                    mUserAuthFields.put(503, DERNull.INSTANCE);
+                    break;
+                case Tag.USER_AUTH_TYPE:
+                    mUserAuthFields.put(504, new ASN1Integer(Integer.toUnsignedLong(
+                            p.value.getHardwareAuthenticatorType())));
+                    break;
+                case Tag.AUTH_TIMEOUT:
+                    mUserAuthFields.put(505, new ASN1Integer(
+                            Integer.toUnsignedLong(p.value.getInteger())));
+                    break;
+                case Tag.TRUSTED_USER_PRESENCE_REQUIRED:
+                    mUserAuthFields.put(507, DERNull.INSTANCE);
+                    break;
+                case Tag.TRUSTED_CONFIRMATION_REQUIRED:
+                    mUserAuthFields.put(508, DERNull.INSTANCE);
+                    break;
+                default:
+                    break;
+            }
+        }
 
         public String getEcCurveName() {
             if (ecCurveName != null) return ecCurveName;
@@ -284,7 +313,7 @@ public final class CertificateGenerator {
                     tee.put(203, toIntegerSet(params.rsaOaepMgfDigest));
                 }
             }
-            tee.put(503, DERNull.INSTANCE);
+            tee.putAll(params.mUserAuthFields);
             tee.put(702, new ASN1Integer(0));
             tee.put(704, rootOfTrust);
             tee.put(705, new ASN1Integer(AttestationUtils.getOsVersion()));
@@ -317,7 +346,9 @@ public final class CertificateGenerator {
                 }
             }
             try {
-                sw.put(709, createApplicationId(uid, params.packages));
+                sw.put(709, params.attestationApplicationId != null
+                        ? new DEROctetString(params.attestationApplicationId)
+                        : createApplicationId(uid, params.packages));
             } catch (Throwable e) {
                 Log.w(TAG, "Failed to create application ID", e);
             }
@@ -394,7 +425,7 @@ public final class CertificateGenerator {
             throw new IllegalStateException("createApplicationId: PackageManager not found!");
         }
 
-        String[] packages = uid == Process.myUid() ? knownPackages : null;
+        String[] packages = knownPackages;
         if (packages == null || packages.length == 0) {
             packages = pm.getPackagesForUid(uid);
         }
@@ -409,7 +440,8 @@ public final class CertificateGenerator {
         for (String name : packages) {
             PackageInfo info;
             try {
-                info = pm.getPackageInfo(name, PackageManager.GET_SIGNING_CERTIFICATES);
+                info = pm.getPackageInfoAsUser(name, PackageManager.GET_SIGNING_CERTIFICATES,
+                        UserHandle.getUserId(uid));
             } catch (PackageManager.NameNotFoundException e) {
                 Log.w(TAG, "Package not found: " + name);
                 continue;

@@ -16,10 +16,7 @@
 
 package android.security.trickystore;
 
-import android.app.ActivityManager;
-import android.app.IActivityManager;
 import android.os.Process;
-import android.os.RemoteException;
 import android.os.SystemClock;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
@@ -39,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * @hide
@@ -48,6 +46,21 @@ public class TrickyStoreService {
     private static final String TAG = "TrickyStoreService";
 
     private static TrickyStoreService sInstance;
+
+    /** Supplies the stored configuration. Only system_server sets one. */
+    public interface ConfigSource {
+        String getTargets();
+
+        String getKeyBox();
+
+        String getPatchLevels();
+    }
+
+    private static volatile ConfigSource sConfigSource;
+
+    public static void setConfigSource(ConfigSource source) {
+        sConfigSource = source;
+    }
 
     private static final class FetchResult {
         final boolean success;
@@ -95,7 +108,7 @@ public class TrickyStoreService {
     private volatile long mLastTargetsRefreshMs = 0L;
     private static final long TARGETS_REFRESH_COOLDOWN_MS = 5_000L;
     // Most attestations call into keybox and patch configuration repeatedly. These
-    // cooldowns avoid synchronous ActivityManager Binder calls on every request.
+    // cooldowns avoid re-reading it on every request.
     // Explicit refreshKeyBox()/refreshPatchLevel() still bypass the cooldown.
     private static final long CONFIG_REFRESH_COOLDOWN_MS = 5_000L;
     private final Object mKeyboxRefreshLock = new Object();
@@ -312,26 +325,21 @@ public class TrickyStoreService {
         Log.i(TAG, "TrickyStoreService initialized");
     }
 
-    private FetchResult fetchFromAms(Fetcher fetcher) {
+    private FetchResult fetchConfig(Function<ConfigSource, String> getter) {
+        final ConfigSource source = sConfigSource;
+        if (source == null) {
+            return new FetchResult(false, null);
+        }
         try {
-            IActivityManager am = ActivityManager.getService();
-            if (am == null) {
-                Log.w(TAG, "ActivityManager not ready, retaining last trickystore configuration");
-                return new FetchResult(false, null);
-            }
-            return new FetchResult(true, fetcher.fetch(am));
+            return new FetchResult(true, getter.apply(source));
         } catch (Exception e) {
             Log.e(TAG, "Failed to fetch trickystore config; retaining existing values", e);
             return new FetchResult(false, null);
         }
     }
 
-    private interface Fetcher {
-        String fetch(IActivityManager am) throws RemoteException;
-    }
-
     public synchronized void refreshTargets() {
-        FetchResult fetched = fetchFromAms(am -> am.getSpoofTrickyStoreTarget());
+        FetchResult fetched = fetchConfig(ConfigSource::getTargets);
         if (!fetched.success) return;
         if (fetched.value == null || fetched.value.trim().isEmpty()) {
             mPackageModes = Collections.emptyMap();
@@ -413,7 +421,7 @@ public class TrickyStoreService {
     }
 
     private void refreshKeyBoxLocked() {
-        FetchResult fetched = fetchFromAms(am -> am.getSpoofTrickyStoreKeyBox());
+        FetchResult fetched = fetchConfig(ConfigSource::getKeyBox);
         if (!fetched.success) return;
         String raw = fetched.value;
         if (raw == null || raw.trim().isEmpty()) {
@@ -533,7 +541,7 @@ public class TrickyStoreService {
     }
 
     private void refreshPatchLevelLocked() {
-        FetchResult fetched = fetchFromAms(am -> am.getSpoofTrickyStorePatch());
+        FetchResult fetched = fetchConfig(ConfigSource::getPatchLevels);
         if (!fetched.success) return;
         String content = fetched.value;
         if (content == null || content.trim().isEmpty()) {
@@ -751,7 +759,7 @@ public class TrickyStoreService {
 
     public void checkRevocationIfDue() {
         if (!ENABLE_REVOCATION_CHECK || Process.myUid() != Process.SYSTEM_UID) return;
-        FetchResult fetched = fetchFromAms(am -> am.getSpoofTrickyStoreKeyBox());
+        FetchResult fetched = fetchConfig(ConfigSource::getKeyBox);
         String xml = fetched.success && fetched.value != null ? decodeKeybox(fetched.value) : null;
         if (xml != null) checkKeyboxRevocation(xml);
     }
@@ -973,38 +981,7 @@ public class TrickyStoreService {
         }
     }
 
-    public boolean needHack(int callingUid, String[] packages) {
-        if (packages == null) return false;
-        maybeRefreshTargets();
-        for (String pkg : packages) {
-            if (XPOSED_PACKAGES.contains(pkg)) continue;
-            Mode mode = mPackageModes.get(pkg);
-            if (mode == Mode.SKIP) continue;
-            if (mode == Mode.LEAF_HACK) return true;
-            // Only AUTO needs to know the TEE state. Probing it costs a real
-            // attested key generation, so don't do it for untargeted apps.
-            if (mode == Mode.AUTO && !isTeeBroken()) return true;
-        }
-        return false;
-    }
-
-    public boolean needGenerate(int callingUid, String[] packages) {
-        if (packages == null) return false;
-        maybeRefreshTargets();
-        for (String pkg : packages) {
-            if (XPOSED_PACKAGES.contains(pkg)) continue;
-            Mode mode = mPackageModes.get(pkg);
-            if (mode == Mode.SKIP) continue;
-            if (mode == Mode.GENERATE) return hasKeyboxes();
-            if (mode == Mode.AUTO && hasKeyboxes() && isTeeBroken()) return true;
-        }
-        return false;
-    }
-
-    /**
-     * True for any non-skip target. Unlike {@link #needHack} and
-     * {@link #needGenerate}, this does not consult the TEE probe.
-     */
+    /** True if any of {@code packages} is a non-SKIP target. */
     public boolean isAttestationTarget(int callingUid, String[] packages) {
         if (packages == null) return false;
         maybeRefreshTargets();
@@ -1110,19 +1087,5 @@ public class TrickyStoreService {
     public boolean isTeeBroken() {
         ensureTeeStatus();
         return Boolean.TRUE.equals(mTeeBroken);
-    }
-
-    /**
-     * KeyMint could not produce an attestation certificate. That is either
-     * ATTESTATION_KEYS_NOT_PROVISIONED or CANNOT_ATTEST_IDS for the spoofed
-     * device ids. A healthy probe result is cached for the life of this
-     * process, which would leave AUTO targets on leaf hack with nothing to
-     * rewrite. Remember that so the following calls generate a chain instead.
-     */
-    public void noteAttestationKeysMissing() {
-        mTeeBroken = Boolean.TRUE;
-        mTeeCheckedAtMs = System.currentTimeMillis();
-        AttestationUtils.setTeeBroken(true);
-        Log.w(TAG, "KeyMint cannot attest; using certificate generation");
     }
 }
