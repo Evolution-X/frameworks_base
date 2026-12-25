@@ -23,9 +23,12 @@ import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.log.table.TableLogBuffer
 import com.android.systemui.log.table.logDiffsForTable
+import com.android.systemui.res.R
 import com.android.systemui.statusbar.pipeline.battery.shared.BATTERY_FULL
 import com.android.systemui.statusbar.pipeline.dagger.BatteryTableLog
 import com.android.systemui.statusbar.policy.BatteryController
+import com.android.systemui.statusbar.policy.ConfigurationController
+import com.android.systemui.statusbar.policy.onThemeChanged
 import com.android.systemui.user.data.repository.UserRepository
 import com.android.systemui.utils.coroutines.flow.conflatedCallbackFlow
 import javax.inject.Inject
@@ -45,6 +48,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.stateIn
@@ -93,6 +97,7 @@ interface BatteryRepository {
         const val ICON_STYLE_CIRCLE = 1
         const val ICON_STYLE_TEXT = 2
         const val ICON_STYLE_CIRCLE_DOTTED = 3
+        const val ICON_STYLE_THEMED = 4
         const val SHOW_PERCENT_HIDDEN = 0
         const val SHOW_PERCENT_INSIDE = 1
         const val SHOW_PERCENT_NEXT_TO = 2
@@ -120,6 +125,7 @@ constructor(
     @Background private val bgDispatcher: CoroutineDispatcher,
     private val controller: BatteryController,
     private val userRepository: UserRepository,
+    private val configurationController: ConfigurationController,
     @BatteryTableLog tableLog: TableLogBuffer,
 ) : BatteryRepository {
     private val batteryState: StateFlow<BatteryCallbackState> =
@@ -310,12 +316,17 @@ constructor(
             )
 
     private fun readBatteryIconStyle(userId: Int): Int =
-        LineageSettings.System.getIntForUser(
-            context.contentResolver,
-            LineageSettings.System.STATUS_BAR_BATTERY_STYLE,
-            BatteryRepository.ICON_STYLE_DEFAULT,
-            userId,
-        )
+        if (context.resources.getInteger(R.integer.config_batteryOverrideStyle) >= 0) {
+            // A battery theme is applied
+            BatteryRepository.ICON_STYLE_THEMED
+        } else {
+            LineageSettings.System.getIntForUser(
+                context.contentResolver,
+                LineageSettings.System.STATUS_BAR_BATTERY_STYLE,
+                BatteryRepository.ICON_STYLE_DEFAULT,
+                userId,
+            )
+        }
 
     private fun lineageSystemSettingFlow(
         vararg names: String,
@@ -323,7 +334,10 @@ constructor(
     ): Flow<Int> =
         userRepository.selectedUserInfo
             .flatMapLatest { userInfo ->
-                lineageSystemSettingChanges(userInfo.id, *names)
+                merge(
+                        lineageSystemSettingChanges(userInfo.id, *names),
+                        configurationController.onThemeChanged,
+                    )
                     .onStart { emit(Unit) }
                     .map { read(userInfo.id) }
             }

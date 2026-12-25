@@ -30,6 +30,7 @@ import com.android.systemui.kosmos.useStandardTestDispatcher
 import com.android.systemui.log.table.logcatTableLogBuffer
 import com.android.systemui.statusbar.pipeline.battery.shared.BATTERY_FULL
 import com.android.systemui.statusbar.policy.batteryController
+import com.android.systemui.statusbar.policy.configurationController
 import com.android.systemui.statusbar.policy.fake
 import com.android.systemui.testKosmos
 import com.android.systemui.user.data.repository.userRepository
@@ -55,6 +56,7 @@ class BatteryRepositoryTest : SysuiTestCase() {
             testDispatcher,
             batteryController,
             userRepository,
+            configurationController,
             logcatTableLogBuffer(this, "BatteryTableLog"),
         )
     }

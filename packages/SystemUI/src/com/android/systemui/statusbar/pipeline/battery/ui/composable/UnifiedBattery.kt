@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastFirstOrNull
+import com.android.systemui.battery.ThemedBatteryBody
 import com.android.systemui.common.ui.compose.load
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.statusbar.phone.domain.interactor.IsAreaDark
@@ -143,7 +144,15 @@ fun BatteryLayout(
         content = {
             val iconStyle = iconStyleProvider()
 
-            if (
+            if (iconStyle == BatteryRepository.ICON_STYLE_THEMED) {
+                ThemedBatteryBody(
+                    levelProvider = levelProvider,
+                    colorsProvider = colorsProvider,
+                    showLevelProvider = showLevelProvider,
+                    attr = attribution,
+                    contentDescription = contentDescription,
+                )
+            } else if (
                 iconStyle == BatteryRepository.ICON_STYLE_CIRCLE ||
                     iconStyle == BatteryRepository.ICON_STYLE_CIRCLE_DOTTED
             ) {
@@ -201,6 +210,9 @@ class BatteryMeasurePolicy : MeasurePolicy {
 
         data object FrameCircle : LayoutId()
 
+        /** A frame from a theme overlay, which has its own proportions */
+        data class FrameThemed(val width: Float, val height: Float) : LayoutId()
+
         data object Cap : LayoutId()
 
         // We don't have to depend on the whole [BatteryGlyph] here, we just need to know the
@@ -214,7 +226,9 @@ class BatteryMeasurePolicy : MeasurePolicy {
     ): MeasureResult {
         val batteryFrame =
             measurables.fastFirstOrNull {
-                it.layoutId == LayoutId.Frame || it.layoutId == LayoutId.FrameCircle
+                it.layoutId == LayoutId.Frame ||
+                    it.layoutId == LayoutId.FrameCircle ||
+                    it.layoutId is LayoutId.FrameThemed
             } ?: return layout(0, 0) {}
         val isCircle = batteryFrame.layoutId == LayoutId.FrameCircle
 
@@ -225,6 +239,18 @@ class BatteryMeasurePolicy : MeasurePolicy {
         val protectionPathScaled = (scale * BatteryFrame.protectionPathWidth).roundToInt()
 
         val batterySize = BatteryFrame.bodyPathSpec.scaledSize(scale)
+
+        (batteryFrame.layoutId as? LayoutId.FrameThemed)?.let { themed ->
+            // As tall as the body of the stock battery, with nothing attached to it
+            val totalHeight = batterySize.height.roundToInt()
+            val height = (totalHeight - 2 * protectionPathScaled).coerceAtLeast(0)
+            val width = (themed.width * height / themed.height).roundToInt()
+            val placeable = batteryFrame.measure(Constraints.fixed(width, height))
+            return layout(width, totalHeight) {
+                placeable.place(0, (totalHeight - height) / 2)
+            }
+        }
+
         val batteryFramePlaceable =
             batteryFrame.measure(
                 constraints =
