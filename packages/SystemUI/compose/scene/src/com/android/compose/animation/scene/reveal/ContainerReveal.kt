@@ -82,9 +82,10 @@ fun TransitionBuilder.verticalContainerReveal(
     }
 
     // TODO(b/392534646) Add haptics back
+    // The size is unknown until the content is measured, and reading semantics while it is being
+    // attached can evaluate these before that. They are evaluated again once it is known.
     val heightInput: MotionValueInput = { progress, content, element ->
-        val idleSize = checkNotNull(element.targetSize(content))
-        val targetHeight = idleSize.height.toFloat()
+        val targetHeight = element.targetSize(content)?.height?.toFloat() ?: 0f
         targetHeight * progress
     }
 
@@ -106,8 +107,7 @@ fun TransitionBuilder.verticalContainerReveal(
                     stableThreshold = MotionValue.StableThresholdSpatial,
                     label = "verticalContainerReveal::width",
                 ) { content, element ->
-                    val idleSize = checkNotNull(element.targetSize(content))
-                    val intrinsicWidth = idleSize.width.toFloat()
+                    val intrinsicWidth = element.targetSize(content)?.width?.toFloat() ?: 0f
                     motionSpec.createWidthSpec(intrinsicWidth, motionScheme, density = this)
                 }
 
