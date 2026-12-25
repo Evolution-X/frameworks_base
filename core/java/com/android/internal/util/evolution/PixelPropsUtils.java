@@ -37,6 +37,7 @@ import android.os.Process;
 import android.os.SystemProperties;
 import android.os.UserHandle;
 import android.provider.Settings;
+import android.security.pif.PlayIntegritySpoofService;
 import android.util.ArraySet;
 import android.util.Log;
 
@@ -91,10 +92,6 @@ public final class PixelPropsUtils {
 
     private static final Map<String, Object> propsToChangeGeneric;
     private static final Map<String, ArrayList<String>> propsToKeep;
-
-    // Pixel device codename ("mustang" = Pixel 10 Pro XL) used as the GMS spoof target
-    // for Mosey / Quick Share — Phenotype gates key on the exact model.
-    private static final String MOSEY_PIXEL_CODENAME = "mustang";
 
     private static volatile Set<String> mLauncherPkgs;
     private static volatile Set<String> mExemptedUidPkgs;
@@ -290,22 +287,23 @@ public final class PixelPropsUtils {
         if (!sIsExcluded
                 && ppTargets.contains(packageName)
                 && !sIsMainlineDevice
-                && sPixelPropsSpoofEnabled) {
+                && sPixelPropsSpoofEnabled
+                && !isIntegritySpoofed(packageName, processName)) {
 
             // Resolve model profile from cache, falling back to hardcoded defaults
             final boolean isTablet = isDeviceTablet(context);
             Map<String, Object> resolvedProps = null;
             try {
-                // GMS is pinned to the Mosey codename so Quick Share Phenotype gates
+                // Quick Share's Phenotype gates only accept some models, so GMS always gets
+                // the newest phone for Mosey, whichever model or form factor is picked
                 final boolean moseySpoofEnabled = sPpTargets != null
                         && sPpTargets.contains("com.google.android.mosey");
-                final String defaultCodename = isTablet
-                        ? "tangorpro" : PixelDeviceRepository.getDefaultPhoneCodename();
+                final String newestPhone = PixelDeviceRepository.getDefaultPhoneCodename();
                 final String codename = (packageName.equals(PACKAGE_GMS) && moseySpoofEnabled)
-                        ? MOSEY_PIXEL_CODENAME
+                        ? newestPhone
                         : (sPpModel != null && !sPpModel.isEmpty()
                                 ? sPpModel
-                                : defaultCodename);
+                                : (isTablet ? "tangorpro" : newestPhone));
                 final PixelDeviceRepository.PixelProfile profile =
                         PixelDeviceRepository.getProfileByCodename(
                                 context, codename, isTablet);
@@ -353,6 +351,12 @@ public final class PixelPropsUtils {
             return;
         }
         applyAppSpecificProps(packageName);
+    }
+
+    /** DroidGuard shares the package of GMS, but already has the fingerprint of PIF. */
+    private static boolean isIntegritySpoofed(String packageName, String processName) {
+        return packageName.equals(PACKAGE_GMS)
+                && PlayIntegritySpoofService.getInstance().shouldSpoof(processName);
     }
 
     /** Build fields of [profile], including the ones an app can compare to the fingerprint. */
