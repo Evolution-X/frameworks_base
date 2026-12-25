@@ -152,7 +152,7 @@ constructor(
                 ) {
                     if (keyguardSmartspaceViewModel.isSmartspaceEnabled) {
                         LockscreenElement(Smartspace.Cards)
-                    } else if (Flags.flexiglassAospSliceView()) {
+                    } else if (Flags.flexiglassAospSliceView() && !isCustomClockEnabled) {
                         LockscreenElement(Smartspace.SliceView)
                     }
                     EvolutionBelowClockElements()
@@ -217,7 +217,7 @@ constructor(
                                 min = dimensionResource(clocksR.dimen.enhanced_smartspace_height)
                             ),
                         )
-                    } else if (Flags.flexiglassAospSliceView()) {
+                    } else if (Flags.flexiglassAospSliceView() && !isCustomClockEnabled) {
                         LockscreenElement(Smartspace.SliceView)
                     }
                 }

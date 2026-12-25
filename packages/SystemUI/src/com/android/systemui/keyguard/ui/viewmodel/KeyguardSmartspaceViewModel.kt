@@ -17,12 +17,16 @@
 package com.android.systemui.keyguard.ui.viewmodel
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.android.systemui.customization.clocks.R as clocksR
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
 import com.android.systemui.keyguard.domain.interactor.KeyguardSmartspaceInteractor
 import com.android.systemui.res.R
+import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
 import com.android.systemui.statusbar.notification.domain.interactor.ActiveNotificationsInteractor
 import com.android.systemui.statusbar.lockscreen.LockscreenSmartspaceController
@@ -33,6 +37,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 @SysUISingleton
 class KeyguardSmartspaceViewModel
@@ -47,15 +52,30 @@ constructor(
     activeNotificationsInteractor: ActiveNotificationsInteractor,
 ) {
     /**
-     * Whether the smartspace section is available in the build and enabled. This is a snapshot
-     * taken when the smartspace views are (re)built, so it always matches what is inflated.
+     * Whether the smartspace section is available in the build and enabled. Without the scene
+     * container this is a snapshot taken when the smartspace views are (re)built, so it always
+     * matches what is inflated. With it, this follows the settings and recomposes its readers.
      */
-    var isSmartspaceEnabled: Boolean = smartspaceController.isEnabled
+    var isSmartspaceEnabled: Boolean by mutableStateOf(smartspaceController.isEnabled)
         private set
 
     /** Re-reads [isSmartspaceEnabled]; only call this while (re)building the smartspace views. */
     fun refreshSmartspaceEnabled() {
         isSmartspaceEnabled = smartspaceController.isEnabled
+    }
+
+    init {
+        if (SceneContainerFlag.isEnabled) {
+            applicationScope.launch {
+                combine(
+                        keyguardClockViewModel.isCustomClockEnabled,
+                        smartspaceInteractor.isWeatherEnabled,
+                    ) { isCustomClockEnabled, isWeatherEnabled ->
+                        isCustomClockEnabled to isWeatherEnabled
+                    }
+                    .collect { refreshSmartspaceEnabled() }
+            }
+        }
     }
 
     /** Whether the weather area is available and enabled. */
