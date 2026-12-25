@@ -355,6 +355,7 @@ public class KeyguardSliceProvider extends SliceProvider implements
                 registerClockUpdate();
                 updateClockLocked();
             } catch (Exception e) {
+                Log.e(TAG, "Failed to create slice provider", e);
                 return false;
             }
         }
