@@ -1637,7 +1637,7 @@ public final class ColorDisplayService extends SystemService {
                     + cct * mColorTempCoefficients[7] + mColorTempCoefficients[8];
             mMatrix[0] = red;
             mMatrix[5] = green;
-            mMatrix[10] = blue;
+            mMatrix[10] = Math.max(0f, blue);
         }
 
         @Override
