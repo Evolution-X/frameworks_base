@@ -4326,7 +4326,9 @@ public abstract class AbsListView extends AdapterView<ListAdapter> implements Te
                                     @Override
                                     public void run() {
                                         mTouchModeReset = null;
-                                        mTouchMode = TOUCH_MODE_REST;
+                                        if (mTouchMode == TOUCH_MODE_TAP) {
+                                            mTouchMode = TOUCH_MODE_REST;
+                                        }
                                         child.setPressed(false);
                                         setPressed(false);
                                         if (!mDataChanged && !mIsDetaching
@@ -4337,6 +4339,10 @@ public abstract class AbsListView extends AdapterView<ListAdapter> implements Te
                                 };
                                 postDelayed(mTouchModeReset,
                                         ViewConfiguration.getPressedStateDuration());
+                                if (!mDataChanged && !mIsDetaching
+                                        && isAttachedToWindow()) {
+                                    performClick.run();
+                                }
                             } else {
                                 mTouchMode = TOUCH_MODE_REST;
                                 updateSelectorState();
