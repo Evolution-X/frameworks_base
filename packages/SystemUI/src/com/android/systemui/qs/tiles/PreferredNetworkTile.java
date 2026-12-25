@@ -48,6 +48,8 @@ public class PreferredNetworkTile extends QSTileImpl<State> {
     private static final boolean DEBUG = false;
 
     private static final int TYPE_UNKNOWN = 0;
+    /** 2G or 3G only, picked in Settings. */
+    private static final int TYPE_OLDER = 1;
     private static final int TYPE_4G = 3;
     private static final int TYPE_5G = 4;
 
@@ -138,7 +140,9 @@ public class PreferredNetworkTile extends QSTileImpl<State> {
         TelephonyManager tm = mTelephonyManager.createForSubscriptionId(subId);
         
         int current = getCurrentType(tm);
-        state.state = current == TYPE_UNKNOWN ? Tile.STATE_UNAVAILABLE : Tile.STATE_ACTIVE;
+        // Inactive, not unavailable, for TYPE_OLDER: QS drops taps on unavailable tiles.
+        state.state = current == TYPE_UNKNOWN ? Tile.STATE_UNAVAILABLE
+                : current == TYPE_OLDER ? Tile.STATE_INACTIVE : Tile.STATE_ACTIVE;
         switch (current) {
             case TYPE_4G:
                 if (mTelephonyDisplayInfo != null) {
@@ -154,6 +158,12 @@ public class PreferredNetworkTile extends QSTileImpl<State> {
                 }
                 break;
             case TYPE_5G: state.secondaryLabel = "5G"; break;
+            case TYPE_OLDER:
+                long allowed = tm.getAllowedNetworkTypesForReason(
+                        TelephonyManager.ALLOWED_NETWORK_TYPES_REASON_USER);
+                state.secondaryLabel =
+                        (allowed & TelephonyManager.NETWORK_CLASS_BITMASK_3G) != 0 ? "3G" : "2G";
+                break;
             default:
                 state.secondaryLabel = mContext.getString(
                         R.string.quick_settings_preferred_network_unsupported);
@@ -194,7 +204,7 @@ public class PreferredNetworkTile extends QSTileImpl<State> {
         }
     };
 
-    private long getMaskForType(int type) {
+    private long getClassForType(int type) {
         switch (type) {
             case TYPE_4G: return TelephonyManager.NETWORK_CLASS_BITMASK_4G;
             case TYPE_5G: return TelephonyManager.NETWORK_CLASS_BITMASK_5G;
@@ -202,22 +212,35 @@ public class PreferredNetworkTile extends QSTileImpl<State> {
         }
     }
 
+    /**
+     * A type and every older one, like Settings' modes: 5G alone would drop the LTE anchor,
+     * 4G alone the 2G and 3G fallback calls need without VoLTE.
+     */
+    private long getMaskForType(int type) {
+        long mask = TelephonyManager.NETWORK_CLASS_BITMASK_2G
+                | TelephonyManager.NETWORK_CLASS_BITMASK_3G;
+        for (int t = TYPE_4G; t <= type; t++) {
+            mask |= getClassForType(t);
+        }
+        return mask;
+    }
+
     private int getCurrentType(TelephonyManager tm) {
         long allowed = tm.getAllowedNetworkTypesForReason(
                 TelephonyManager.ALLOWED_NETWORK_TYPES_REASON_USER);
 
         for (int type : new int[]{TYPE_5G, TYPE_4G}) {
-            if ((allowed & getMaskForType(type)) != 0) {
+            if ((allowed & getClassForType(type)) != 0) {
                 return type;
             }
         }
 
-        return TYPE_UNKNOWN;
+        return allowed != 0 ? TYPE_OLDER : TYPE_UNKNOWN;
     }
 
     private int getNextType(TelephonyManager tm, int currentType) {
-        int[] order = {TYPE_4G, TYPE_5G};
-        int idx = 0;
+        int[] order = {TYPE_5G, TYPE_4G};
+        int idx = -1;
         long supported = tm.getAllowedNetworkTypesForReason(
                 TelephonyManager.ALLOWED_NETWORK_TYPES_REASON_CARRIER);
 
@@ -230,8 +253,7 @@ public class PreferredNetworkTile extends QSTileImpl<State> {
 
         for (int i = 1; i <= order.length; i++) {
             int nextType = order[(idx + i) % order.length];
-            long mask = getMaskForType(nextType);
-            if ((supported & mask) != 0) {
+            if ((supported & getClassForType(nextType)) != 0) {
                 return nextType;
             }
         }
