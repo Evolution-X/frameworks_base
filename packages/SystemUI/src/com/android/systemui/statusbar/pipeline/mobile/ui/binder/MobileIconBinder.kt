@@ -29,7 +29,10 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.settingslib.graph.SignalDrawable
+import com.android.systemui.common.ui.binder.ContentDescriptionViewBinder
 import com.android.systemui.common.ui.binder.IconViewBinder
+import com.android.systemui.cos.CosFeature
+import com.android.systemui.cos.CosFeatures
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.plugins.DarkIconDispatcher
 import com.android.systemui.res.R
@@ -40,8 +43,11 @@ import com.android.systemui.statusbar.pipeline.mobile.domain.model.SignalIconMod
 import com.android.systemui.statusbar.pipeline.mobile.ui.MobileViewLogger
 import com.android.systemui.statusbar.pipeline.mobile.ui.model.NetworkType
 import com.android.systemui.statusbar.pipeline.mobile.ui.viewmodel.LocationBasedMobileViewModel
+import com.android.systemui.statusbar.pipeline.shared.ui.CosNetworkTypeDrawable
+import com.android.systemui.statusbar.pipeline.shared.ui.CosSignalDrawable
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.ModernStatusBarViewBinding
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.ModernStatusBarViewVisibilityHelper
+import com.android.systemui.statusbar.pipeline.shared.ui.cosNetworkTypeParts
 import com.android.systemui.util.kotlin.pairwiseBy
 import com.android.systemui.utils.lifecycle.repeatOnLifecycle
 import com.android.systemui.utils.lifecycle.sysuiLifecycleScope
@@ -69,7 +75,10 @@ object MobileIconBinder {
         val networkTypeView = view.requireViewById<ImageView>(R.id.mobile_type)
         val networkTypeContainer = view.requireViewById<FrameLayout>(R.id.mobile_type_container)
         val iconView = view.requireViewById<ImageView>(R.id.mobile_signal)
-        val mobileDrawable = SignalDrawable(view.context)
+        // The bars and the network type label of ColorOS are a part of its experience.
+        val cosIcons = CosFeatures.state(view.context, CosFeature.MobileIcons)
+        val stockDrawable = SignalDrawable(view.context)
+        val cosDrawable = CosSignalDrawable(view.context, mobileSignalHeightSp)
         val mobileHdView = view.requireViewById<ImageView>(R.id.mobile_hd)
         val mobileHdSpace = view.requireViewById<Space>(R.id.mobile_hd_space)
         val mobileHdBadgeView = view.requireViewById<ImageView>(R.id.mobile_hd_badge)
@@ -136,11 +145,13 @@ object MobileIconBinder {
                     // Set the icon for the triangle
                     launch {
                         viewModel.icon
-                            .pairwiseBy(initialValue = null) { oldIcon, newIcon ->
+                            .combine(cosIcons) { icon, cos -> icon to cos }
+                            .pairwiseBy(initialValue = null) { old, (newIcon, cos) ->
+                                val oldIcon = old?.first
                                 // Make sure we requestLayout if the number of levels changes
                                 val shouldRequestLayout =
                                     when {
-                                        oldIcon == null -> true
+                                        old == null || oldIcon == null || old.second != cos -> true
                                         oldIcon::class != newIcon::class &&
                                             (oldIcon is SignalIconModel.Satellite ||
                                                 newIcon is SignalIconModel.Satellite) -> true
@@ -150,9 +161,9 @@ object MobileIconBinder {
                                         }
                                         else -> false
                                     }
-                                Pair(shouldRequestLayout, newIcon)
+                                Triple(shouldRequestLayout, newIcon, cos)
                             }
-                            .collect { (shouldRequestLayout, newIcon) ->
+                            .collect { (shouldRequestLayout, newIcon, cos) ->
                                 if (newIcon is SignalIconModel.CellularTypeIconModel) {
                                     val packedSignalDrawableState = newIcon.toSignalDrawableState()
                                     viewModel.verboseLogger
@@ -163,12 +174,13 @@ object MobileIconBinder {
                                             packedSignalDrawableState = packedSignalDrawableState,
                                             shouldRequestLayout = shouldRequestLayout,
                                         )
-                                    iconView.setImageDrawable(mobileDrawable)
-                                    mobileDrawable.level = packedSignalDrawableState
+                                    val drawable = if (cos) cosDrawable else stockDrawable
+                                    iconView.setImageDrawable(drawable)
+                                    drawable.level = packedSignalDrawableState
                                     viewModel.verboseLogger?.logBinderSignalIconResult(
                                         parentView = view,
                                         subId = viewModel.subscriptionId,
-                                        unpackedLevel = mobileDrawable.unpackLevel(),
+                                        unpackedLevel = packedSignalDrawableState and 0xff,
                                     )
                                 } else if (newIcon is SignalIconModel.Satellite) {
                                     viewModel.verboseLogger?.logBinderReceivedSignalSatelliteIcon(
@@ -193,22 +205,45 @@ object MobileIconBinder {
 
                     // Set the network type icon
                     launch {
-                        viewModel.networkTypeIcon.distinctUntilChanged().collect { networkType ->
-                            viewModel.verboseLogger?.logBinderReceivedNetworkTypeIcon(
-                                view,
-                                viewModel.subscriptionId,
-                                networkType as NetworkType?,
-                            )
-                            val dataTypeId = (networkType as? NetworkType.Drawable)?.wrapped
-                            dataTypeId?.let { IconViewBinder.bind(dataTypeId, networkTypeView) }
-                            val prevVis = networkTypeContainer.visibility
-                            networkTypeContainer.visibility =
-                                if (dataTypeId != null) VISIBLE else GONE
+                        viewModel.networkTypeIcon
+                            .combine(cosIcons) { networkType, cos -> networkType to cos }
+                            .distinctUntilChanged()
+                            .collect { (networkType, cos) ->
+                                viewModel.verboseLogger?.logBinderReceivedNetworkTypeIcon(
+                                    view,
+                                    viewModel.subscriptionId,
+                                    networkType as NetworkType?,
+                                )
+                                val dataTypeId = (networkType as? NetworkType.Drawable)?.wrapped
+                                dataTypeId?.let { icon ->
+                                    val parts =
+                                        if (cos) cosNetworkTypeParts(view.context, icon.resId)
+                                        else null
+                                    if (parts != null) {
+                                        networkTypeView.setImageDrawable(
+                                            CosNetworkTypeDrawable(
+                                                view.context,
+                                                parts.first,
+                                                parts.second,
+                                                mobileTypeHeightSp,
+                                            )
+                                        )
+                                        ContentDescriptionViewBinder.bind(
+                                            icon.contentDescription,
+                                            networkTypeView,
+                                        )
+                                    } else {
+                                        IconViewBinder.bind(icon, networkTypeView)
+                                    }
+                                }
+                                val prevVis = networkTypeContainer.visibility
+                                networkTypeContainer.visibility =
+                                    if (dataTypeId != null) VISIBLE else GONE
 
-                            if (prevVis != networkTypeContainer.visibility) {
-                                view.requestLayout()
+                                if (prevVis != networkTypeContainer.visibility) {
+                                    view.requestLayout()
+                                }
                             }
-                        }
                     }
 
                     // Set the network type background
@@ -334,3 +369,10 @@ object MobileIconBinder {
         }
     }
 }
+
+// The heights of the mobile_signal and mobile_type views: status_bar_mobile_*_size, or _updated with
+// the new status bar icons. The ColorOS drawables are scaled to the views, so these have to match.
+private val mobileSignalHeightSp: Float
+    get() = if (NewStatusBarIcons.isEnabled) 12f else 15f
+private val mobileTypeHeightSp: Float
+    get() = if (NewStatusBarIcons.isEnabled) 12f else 16f
