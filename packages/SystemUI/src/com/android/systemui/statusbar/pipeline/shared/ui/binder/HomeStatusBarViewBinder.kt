@@ -18,18 +18,13 @@ package com.android.systemui.statusbar.pipeline.shared.ui.binder
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
-import android.content.ComponentCallbacks
-import android.content.Context
-import android.content.res.Configuration
 import android.database.ContentObserver
-import android.graphics.Color
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
 import android.provider.Settings
 import android.view.View
-import androidx.core.graphics.ColorUtils
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import com.android.app.animation.Interpolators
@@ -53,9 +48,7 @@ import com.android.systemui.statusbar.policy.Clock
 import com.android.systemui.utils.lifecycle.repeatOnLifecycle
 import javax.inject.Inject
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -196,63 +189,14 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
 
                 if (!ClockModernization.isEnabled) {
                     val context = view.context
-                    val clockChipConfig = MutableStateFlow(context.readClockChipConfig())
                     launch {
-                        val chipObserver =
-                            object : ContentObserver(Handler(Looper.getMainLooper())) {
-                                override fun onChange(selfChange: Boolean) {
-                                    clockChipConfig.value = context.readClockChipConfig()
-                                }
-                            }
-                        listOf(
-                                Settings.System.STATUSBAR_CLOCK_CHIP,
-                                Settings.System.STATUSBAR_CLOCK_CHIP_GRADIENT_START_COLOR,
-                                Settings.System.STATUSBAR_CLOCK_CHIP_GRADIENT_END_COLOR,
-                                Settings.System.STATUSBAR_CLOCK_CHIP_GRADIENT_ANGLE,
-                                Settings.System.STATUSBAR_CLOCK_CHIP_GRADIENT_MASK_TEXT,
-                                Settings.System.STATUSBAR_CLOCK_CHIP_GRADIENT_COLOR_MODE,
-                            )
-                            .forEach { key ->
-                                context.contentResolver.registerContentObserver(
-                                    Settings.System.getUriFor(key),
-                                    false,
-                                    chipObserver,
-                                    UserHandle.USER_ALL,
-                                )
-                            }
-                        // Auto mode follows the accent palette, which changes with wallpaper/theme.
-                        val accentCallbacks =
-                            object : ComponentCallbacks {
-                                override fun onConfigurationChanged(newConfig: Configuration) {
-                                    val accent = ClockChipGradientDrawable.accentColors(context)
-                                    clockChipConfig.update {
-                                        if (it.accentColors == accent) it
-                                        else it.copy(accentColors = accent)
-                                    }
-                                }
-
-                                @Deprecated("Deprecated in Java")
-                                override fun onLowMemory() {}
-                            }
-                        context.applicationContext.registerComponentCallbacks(accentCallbacks)
-                        try {
-                            awaitCancellation()
-                        } finally {
-                            context.applicationContext.unregisterComponentCallbacks(accentCallbacks)
-                            context.contentResolver.unregisterContentObserver(chipObserver)
-                        }
-                    }
-
-                    launch {
-                        var lastChipConfig: ClockChipConfig? = null
-                        var lastGradientStart: Int? = null
-                        var lastGradientEnd: Int? = null
+                        var lastChipConfig: StatusBarClockChip.Config? = null
                         var lastActiveClock: Clock? = null
                         combine(
                                 viewModel.isClockVisible,
                                 viewModel.clockPosition,
                                 viewModel.hideStartSideContentForHeadsUp,
-                                clockChipConfig,
+                                StatusBarClockChip.configs(context),
                             ) { visibilityModel, position, hideForHeadsUp, chipConfig ->
                                 ClockBindState(visibilityModel, position, hideForHeadsUp, chipConfig)
                             }
@@ -274,47 +218,27 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                                     }
                                 )
 
-                                // Only touch chip UI when needed. Gradient colors and angle
-                                // only matter for the custom gradient style. Compare resolved
-                                // colours so auto mode only re-applies when the accent changes.
-                                val (gradientStart, gradientEnd) =
-                                    ClockChipGradientDrawable.resolveColors(
-                                        colorMode = chipConfig.gradientColorMode,
-                                        customStart = chipConfig.gradientStartColor,
-                                        customEnd = chipConfig.gradientEndColor,
-                                        accent = chipConfig.accentColors,
-                                    )
-                                val gradientParamsChanged =
-                                    chipConfig.style == CHIP_STYLE_CUSTOM_GRADIENT &&
-                                        (lastGradientStart != gradientStart ||
-                                            lastGradientEnd != gradientEnd ||
-                                            lastChipConfig?.gradientAngle !=
-                                                chipConfig.gradientAngle ||
-                                            lastChipConfig?.gradientMaskText !=
-                                                chipConfig.gradientMaskText)
                                 if (
-                                    lastChipConfig?.style != chipConfig.style ||
-                                        lastActiveClock !== activeClock ||
-                                        gradientParamsChanged
+                                    lastChipConfig != chipConfig || lastActiveClock !== activeClock
                                 ) {
-                                    applyClockChip(
-                                        context = context,
-                                        chipStyle = chipConfig.style,
-                                        activeClock = activeClock,
-                                        clocks =
-                                            listOf(
-                                                leftClock to leftPaddingInit,
-                                                centerClock to centerPaddingInit,
-                                                rightClock to rightPaddingInit,
-                                            ),
-                                        gradientStartColor = gradientStart,
-                                        gradientEndColor = gradientEnd,
-                                        gradientAngle = chipConfig.gradientAngle,
-                                        gradientMaskText = chipConfig.gradientMaskText,
-                                    )
+                                    // Reset them all, the previous active clock loses its chip.
+                                    listOf(
+                                            leftClock to leftPaddingInit,
+                                            centerClock to centerPaddingInit,
+                                            rightClock to rightPaddingInit,
+                                        )
+                                        .forEach { (clock, padding) ->
+                                            if (clock == null || padding == null) return@forEach
+                                            clock.setPaddingRelative(
+                                                padding.start,
+                                                padding.top,
+                                                padding.end,
+                                                padding.bottom,
+                                            )
+                                            StatusBarClockChip.clear(clock)
+                                        }
+                                    StatusBarClockChip.apply(activeClock, chipConfig)
                                     lastChipConfig = chipConfig
-                                    lastGradientStart = gradientStart
-                                    lastGradientEnd = gradientEnd
                                     lastActiveClock = activeClock
                                 }
                             }
@@ -430,196 +354,10 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
         val visibilityModel: VisibilityModel,
         val position: ClockPosition,
         val hideForHeadsUp: Boolean,
-        val chipConfig: ClockChipConfig,
+        val chipConfig: StatusBarClockChip.Config,
     )
-
-    private data class ClockChipConfig(
-        val style: Int,
-        val gradientStartColor: Int,
-        val gradientEndColor: Int,
-        val gradientAngle: Float,
-        val gradientMaskText: Boolean,
-        val gradientColorMode: Int = ClockChipGradientDrawable.COLOR_MODE_AUTO,
-        /** Current Material accent pair, used by auto mode and as custom-mode fallback. */
-        val accentColors: Pair<Int, Int> = 0 to 0,
-    )
-
-    private fun Context.readClockChipConfig(): ClockChipConfig =
-        ClockChipConfig(
-            style =
-                Settings.System.getIntForUser(
-                    contentResolver,
-                    Settings.System.STATUSBAR_CLOCK_CHIP,
-                    0,
-                    UserHandle.USER_CURRENT,
-                ),
-            gradientStartColor =
-                Settings.System.getIntForUser(
-                    contentResolver,
-                    Settings.System.STATUSBAR_CLOCK_CHIP_GRADIENT_START_COLOR,
-                    DEFAULT_GRADIENT_START_COLOR,
-                    UserHandle.USER_CURRENT,
-                ),
-            gradientEndColor =
-                Settings.System.getIntForUser(
-                    contentResolver,
-                    Settings.System.STATUSBAR_CLOCK_CHIP_GRADIENT_END_COLOR,
-                    DEFAULT_GRADIENT_END_COLOR,
-                    UserHandle.USER_CURRENT,
-                ),
-            gradientAngle =
-                Settings.System.getIntForUser(
-                        contentResolver,
-                        Settings.System.STATUSBAR_CLOCK_CHIP_GRADIENT_ANGLE,
-                        DEFAULT_GRADIENT_ANGLE,
-                        UserHandle.USER_CURRENT,
-                    )
-                    .toFloat(),
-            gradientMaskText =
-                Settings.System.getIntForUser(
-                    contentResolver,
-                    Settings.System.STATUSBAR_CLOCK_CHIP_GRADIENT_MASK_TEXT,
-                    0,
-                    UserHandle.USER_CURRENT,
-                ) == GRADIENT_TEXT_STYLE_MASK,
-            gradientColorMode =
-                Settings.System.getIntForUser(
-                    contentResolver,
-                    Settings.System.STATUSBAR_CLOCK_CHIP_GRADIENT_COLOR_MODE,
-                    ClockChipGradientDrawable.COLOR_MODE_AUTO,
-                    UserHandle.USER_CURRENT,
-                ),
-            accentColors = ClockChipGradientDrawable.accentColors(this),
-        )
 
     private fun View.capturePadding() = Padding(paddingStart, paddingTop, paddingEnd, paddingBottom)
-
-    private fun dpToPx(context: Context, dp: Int): Int {
-        return (dp * context.resources.displayMetrics.density).toInt()
-    }
-
-    private fun applyClockChip(
-        context: Context,
-        chipStyle: Int,
-        activeClock: Clock,
-        clocks: List<Pair<Clock?, Padding?>>,
-        gradientStartColor: Int = DEFAULT_GRADIENT_START_COLOR,
-        gradientEndColor: Int = DEFAULT_GRADIENT_END_COLOR,
-        gradientAngle: Float = DEFAULT_GRADIENT_ANGLE.toFloat(),
-        gradientMaskText: Boolean = false,
-    ) {
-        // Always reset first so the previous active clock loses chip when position changes
-        clocks.forEach { (clock, padding) ->
-            if (clock == null || padding == null) return@forEach
-            clock.setBackgroundResource(0)
-            clock.setPaddingRelative(padding.start, padding.top, padding.end, padding.bottom)
-            clock.setMaskTextMode(false)
-            // Back to the dark/light tint handled by Clock via DarkIconDispatcher, otherwise a
-            // clock that had a filled chip keeps its static colour once the chip is gone.
-            clock.setStaticColor(false)
-        }
-
-        if (chipStyle == 0) return
-
-        if (chipStyle == CHIP_STYLE_CUSTOM_GRADIENT) {
-            applyGradient(
-                activeClock,
-                gradientStartColor,
-                gradientEndColor,
-                gradientAngle,
-                context,
-                maskTextMode = gradientMaskText,
-            )
-            return
-        }
-
-        val clockBackgrounds = listOf(
-            R.drawable.sb_date_bg1,
-            R.drawable.sb_date_bg2,
-            R.drawable.sb_date_bg3,
-            R.drawable.sb_date_bg4,
-            R.drawable.sb_date_bg5,
-            R.drawable.sb_date_bg6,
-            R.drawable.sb_date_bg7,
-            R.drawable.sb_date_bg8,
-            R.drawable.sb_date_bg9,
-            R.drawable.sb_date_bg10,
-            R.drawable.sb_date_bg11,
-            R.drawable.sb_date_bg12
-        )
-
-        if (chipStyle < 1 || chipStyle > clockBackgrounds.size) {
-            activeClock.setStaticColor(false)
-            return
-        }
-
-        val chipTopBottomPadding = context.resources.getDimensionPixelSize(
-            R.dimen.status_bar_clock_chip_tb_padding)
-        val chipLeftRightPadding = context.resources.getDimensionPixelSize(
-            R.dimen.status_bar_clock_chip_lr_padding)
-
-        activeClock.setBackgroundResource(clockBackgrounds[chipStyle - 1])
-        activeClock.setPadding(
-            chipLeftRightPadding,
-            chipTopBottomPadding,
-            chipLeftRightPadding,
-            chipTopBottomPadding
-        )
-        activeClock.setTextAlignment(View.TEXT_ALIGNMENT_CENTER)
-        // Set text color for visibility on filled chip backgrounds: white on dark
-        // chips, dark on chips with a light/near-white center (LIGHT_CHIP_STYLES).
-        // Styles 2 and 8 are outline-only (transparent background), so use normal color
-        if (chipStyle != 2 && chipStyle != 8) {
-            activeClock.setStaticColor(true)
-            activeClock.setTextColor(
-                if (chipStyle in LIGHT_CHIP_STYLES) CHIP_TEXT_DARK else Color.WHITE
-            )
-        } else {
-            activeClock.setStaticColor(false)
-        }
-        // For outline styles (2, 8), let Clock's DarkIconDispatcher handle the color
-    }
-
-    private fun applyGradient(
-        clock: Clock,
-        startColor: Int,
-        endColor: Int,
-        angleDeg: Float,
-        context: Context,
-        maskTextMode: Boolean = false,
-    ) {
-        val chipTopBottomPadding = context.resources.getDimensionPixelSize(
-            R.dimen.status_bar_clock_chip_tb_padding)
-        val chipLeftRightPadding = context.resources.getDimensionPixelSize(
-            R.dimen.status_bar_clock_chip_lr_padding)
-
-        // Callers only get here when a gradient parameter changed, so just build a new pill.
-        clock.background = ClockChipGradientDrawable(
-            startColor = startColor,
-            endColor = endColor,
-            angleDeg = angleDeg,
-        )
-        clock.setPadding(chipLeftRightPadding, chipTopBottomPadding,
-            chipLeftRightPadding, chipTopBottomPadding)
-        clock.setTextAlignment(View.TEXT_ALIGNMENT_CENTER)
-        clock.setStaticColor(true)
-        if (maskTextMode) {
-            // The text is punched out of the chip, so it needs an opaque colour.
-            clock.setTextColor(Color.WHITE)
-            clock.setMaskTextMode(true)
-        } else {
-            clock.setMaskTextMode(false)
-            clock.setTextColor(chipTextColorFor(startColor, endColor))
-        }
-    }
-
-    /** White or black clock text, whichever contrasts more with the middle of the gradient. */
-    private fun chipTextColorFor(startColor: Int, endColor: Int): Int {
-        val mid = ColorUtils.setAlphaComponent(ColorUtils.blendARGB(startColor, endColor, 0.5f), 255)
-        val whiteContrast = ColorUtils.calculateContrast(Color.WHITE, mid)
-        val blackContrast = ColorUtils.calculateContrast(Color.BLACK, mid)
-        return if (whiteContrast >= blackContrast) Color.WHITE else Color.BLACK
-    }
 
     private fun SystemEventAnimationState.isAnimatingChip() =
         when (this) {
@@ -729,18 +467,6 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
     }
 
     companion object {
-        private const val CHIP_STYLE_CUSTOM_GRADIENT = 13
-        private const val DEFAULT_GRADIENT_START_COLOR = 0xFFFF6B6B.toInt()
-        private const val DEFAULT_GRADIENT_END_COLOR = 0xFF4ECDC4.toInt()
-        private const val DEFAULT_GRADIENT_ANGLE = 0
-
-        // Chip styles (1-based, matches statusbar_clock_chip) with a light/near-white
-        // center that needs dark clock text. Keep in sync with Evolver's
-        // ClockBackgroundChipPreference.
-        private val LIGHT_CHIP_STYLES = setOf(5)
-        private const val CHIP_TEXT_DARK = 0xFF1B1B1F.toInt()
-        private const val GRADIENT_TEXT_STYLE_MASK = 1
-
         /** Animation durations for status bar. Used to be defined in the fragment */
         const val FADE_IN_DURATION = 320
         const val FADE_OUT_DURATION = 160

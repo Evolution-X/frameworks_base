@@ -928,7 +928,7 @@ private fun addCenterAndEndClockComposables(
     )
     phoneStatusBarView
         .requireViewById<ViewGroup>(R.id.status_bar_end_side_content)
-        .addView(
+        .addBeforeLogo(
             createPositionedClockView(
                 phoneStatusBarView.context,
                 ClockPosition.End,
@@ -993,10 +993,15 @@ private fun StatusBarClock(
     val amPmStyle = statusBarViewModel.clockAmPmStyle
     val clockViewModel =
         rememberViewModel(traceName, key = amPmStyle) { clockViewModelFactory.create(amPmStyle) }
+    val options = rememberStatusBarClockOptions()
     WithAdaptiveTint(
         isDarkProvider = { bounds -> statusBarViewModel.areaDark.isDarkTheme(bounds) }
     ) { tint ->
-        Clock(clockViewModel = clockViewModel, textColor = tint, modifier = modifier)
+        if (options.isCustom) {
+            CustomStatusBarClock(chip = options.chip, tint = tint, modifier = modifier)
+        } else {
+            Clock(clockViewModel = clockViewModel, textColor = tint, modifier = modifier)
+        }
     }
 }
 
@@ -1204,8 +1209,13 @@ private fun addEndSideComposable(
         }
 
     phoneStatusBarView.findViewById<ViewGroup>(R.id.status_bar_end_side_content).apply {
-        addView(systemStatusIconsComposeView)
+        addBeforeLogo(systemStatusIconsComposeView)
     }
+}
+
+/** Adds an end side view after the ones that are there, but keeps the logo at the very end. */
+private fun ViewGroup.addBeforeLogo(view: View) {
+    addView(view, indexOfChild(findViewById(R.id.statusbar_logo_right)))
 }
 
 // Public for testing
