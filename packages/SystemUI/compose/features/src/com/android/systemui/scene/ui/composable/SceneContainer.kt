@@ -77,6 +77,7 @@ import com.android.systemui.scene.ui.view.SceneJankMonitor
 import com.android.systemui.scene.ui.view.SceneTransitionLatencyMonitor
 import com.android.systemui.scene.ui.viewmodel.SceneContainerSwipeDetector
 import com.android.systemui.scene.ui.viewmodel.SceneContainerViewModel
+import com.android.systemui.shade.ui.composable.CosShadeGlass
 import com.android.systemui.statusbar.notification.stack.ui.viewbinder.SharedNotificationContainerBinderNotifier
 import kotlinx.coroutines.CoroutineScope
 
@@ -377,6 +378,8 @@ private fun InternalSceneContainer(
             wallpaperViewModel = viewModel.wallpaperViewModel,
             modifier = Modifier.fillMaxSize(),
         )
+
+        CosShadeGlass(state)
 
         SceneTransitionLayout(
             state = state,

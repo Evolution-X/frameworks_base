@@ -64,7 +64,10 @@ fun ShadeGlass(
     content: @Composable () -> Unit,
 ) {
     val isFlat = ShadeColors.isNothingFlatPanel(LocalContext.current)
-    if (!blurSupported || isFlat || !liquidGlassEnabled()) {
+    val liquidGlass = liquidGlassEnabled()
+    val colorOsShade = rememberColorOsShade()
+    // The ColorOS shade has its own glass, with the colors of the theme on it.
+    if (!blurSupported || isFlat || !liquidGlass || colorOsShade) {
         content()
         return
     }

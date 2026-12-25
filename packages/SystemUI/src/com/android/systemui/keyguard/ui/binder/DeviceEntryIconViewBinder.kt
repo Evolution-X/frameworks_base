@@ -19,7 +19,6 @@ package com.android.systemui.keyguard.ui.binder
 
 import android.annotation.SuppressLint
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.util.StateSet
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -424,7 +423,7 @@ object DeviceEntryIconViewBinder {
                                 bgView.foreground =
                                     if (onGlass) GlassRimDrawable(bgView.context) else null
                                 when {
-                                    onCosGlass -> Color.TRANSPARENT
+                                    onCosGlass -> Color.Transparent.toArgb()
                                     onGlass && color != 0 -> LockscreenGlass.surface(bgView.context)
                                     else -> color
                                 }

@@ -16,6 +16,8 @@
 
 package com.android.systemui.statusbar.notification.row.wrapper;
 
+import android.content.res.Configuration;
+import com.android.systemui.qs.shared.style.LiquidGlassShade;
 import static android.view.View.GONE;
 import static android.view.View.VISIBLE;
 
@@ -215,6 +217,7 @@ public class NotificationHeaderViewWrapper extends NotificationViewWrapper imple
         updateTransformedTypes();
         addRemainingTransformTypes();
         updateCropToPaddingForImageViews();
+        applyCosExpandButtonColors();
         Notification n = row.getEntryAdapter().getSbn().getNotification();
         mIcon.setTag(ImageTransformState.ICON_TAG, n.getSmallIcon());
 
@@ -228,6 +231,36 @@ public class NotificationHeaderViewWrapper extends NotificationViewWrapper imple
             }
         }
     }
+
+    @Override
+    public void onReinflated() {
+        super.onReinflated();
+        // Reapplying the notification's views restores the app's pill colours on reused headers.
+        applyCosExpandButtonColors();
+    }
+
+    /**
+     * The ColorOS shade's cards are neutral glass, so their expand pills stay neutral too rather
+     * than taking each app's accent, which reads as a tinted button on the frost.
+     */
+    private void applyCosExpandButtonColors() {
+        // The shade's context, not the notification's, which is inflated with the app's theme.
+        final Context context = mRow.getContext();
+        if (mExpandButton == null || !LiquidGlassShade.isCosStyle(context)) {
+            return;
+        }
+        final boolean dark = (context.getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        final int pill = dark ? COS_DARK_EXPAND_PILL : COS_LIGHT_EXPAND_PILL;
+        final int text = context.getColor(com.android.internal.R.color.materialColorOnSurface);
+        mExpandButton.setDefaultPillColor(pill);
+        mExpandButton.setHighlightPillColor(pill);
+        mExpandButton.setDefaultTextColor(text);
+        mExpandButton.setHighlightTextColor(text);
+    }
+
+    private static final int COS_LIGHT_EXPAND_PILL = 0x1F000000;
+    private static final int COS_DARK_EXPAND_PILL = 0x33FFFFFF;
 
     /**
      * Adds the remaining TransformTypes to the TransformHelper. This is done to make sure that each

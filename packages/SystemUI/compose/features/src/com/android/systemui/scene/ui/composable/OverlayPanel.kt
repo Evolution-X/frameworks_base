@@ -63,6 +63,7 @@ import com.android.mechanics.behavior.verticalExpandContainerBackground
 import com.android.mechanics.compose.modifier.motionDriver
 import com.android.mechanics.compose.modifier.rememberMotionDriverState
 import com.android.systemui.qs.shared.style.ShadeGlass
+import com.android.systemui.qs.shared.style.rememberCosShadeGlass
 import com.android.systemui.qs.ui.composable.TileRevealFlag
 import com.android.systemui.res.R
 import com.android.systemui.scene.ui.composable.OverlayPanel.Colors
@@ -247,11 +248,16 @@ private fun ContentScope.Panel(
     header: (@Composable () -> Unit)?,
     content: @Composable () -> Unit,
 ) {
+    val cosShadeGlass = rememberCosShadeGlass()
     Box(
         modifier =
             modifier
                 .disableSwipesWhenScrolling()
-                .verticalExpandContainerBackground(Colors.panelBackground(enableTransparency), spec)
+                .verticalExpandContainerBackground(
+                    if (enableTransparency && cosShadeGlass) Color.Transparent
+                    else Colors.panelBackground(enableTransparency),
+                    spec,
+                )
                 .consumePanelTaps()
     ) {
         Column {

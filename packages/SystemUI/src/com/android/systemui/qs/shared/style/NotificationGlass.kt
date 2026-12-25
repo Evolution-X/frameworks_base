@@ -73,7 +73,11 @@ object NotificationGlass {
                 )
                 .map { Settings.Global.getUriFor(it) }
         // These only change the background of a card, the rest needs its views again.
-        val cards = listOf(BLUR, TINT, LiquidGlassTune.LOCK_BLUR).map { Settings.Secure.getUriFor(it) } + axTint
+        val cards =
+            listOf(BLUR, TINT, LiquidGlassTune.LOCK_BLUR).map { Settings.Secure.getUriFor(it) } +
+                axTint +
+                // The ColorOS shade comes and goes with its panel.
+                Settings.System.getUriFor(Settings.System.QS_PANEL_STYLE)
         val text =
             listOf(
                     "liquid_glass",

@@ -55,4 +55,9 @@
     <!-- Maximum status bar burn-in protection offsets. -->
     <dimen name="status_bar_burn_in_max_offset_x">2px</dimen>
     <dimen name="status_bar_burn_in_max_offset_y">2px</dimen>
+
+    <!-- The round X that clears the notifications of the ColorOS shade -->
+    <dimen name="coloros_footer_clear_all_width">104dp</dimen>
+    <dimen name="coloros_footer_clear_all_height">48dp</dimen>
+    <dimen name="coloros_footer_clear_all_icon">24dp</dimen>
 </resources>

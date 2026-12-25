@@ -11,10 +11,14 @@ import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
 import android.provider.Settings
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalContext
 import com.android.systemui.cos.CosFeature
 import com.android.systemui.cos.CosFeatures
+import com.android.systemui.cos.rememberCosFeature
+import com.android.systemui.shade.rememberShadeBlur
 
 /**
  * What Evolution X adds to [LiquidGlass]: the shade colors stay with ShadeColors and its
@@ -90,4 +94,25 @@ object LiquidGlassShade {
         LiquidGlass.isEnabled(context) &&
             LiquidGlass.dualTone(context).value &&
             !colorOsPanel(context).value
+}
+
+/** [LiquidGlassShade.isColorOsShade] for composables. */
+@Composable
+fun rememberColorOsShade(): Boolean {
+    val context = LocalContext.current
+    return rememberCosFeature(CosFeature.Shade) && LiquidGlassShade.colorOsPanel(context).value
+}
+
+/**
+ * Whether the ColorOS glass is behind the whole shade, see [LiquidGlassShade.isCosStyle]. With the
+ * shade blur off the shade has its solid panels instead.
+ */
+@Composable
+fun rememberCosShadeGlass(): Boolean {
+    // Read them all on every composition: skipping one behind && or || moves the slots of the rest.
+    val cosShade = rememberCosFeature(CosFeature.Shade)
+    val shadeBlur = rememberShadeBlur()
+    val colorOsShade = rememberColorOsShade()
+    val liquidGlass = liquidGlassEnabled()
+    return cosShade && shadeBlur && (colorOsShade || liquidGlass)
 }

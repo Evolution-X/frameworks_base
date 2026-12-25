@@ -68,7 +68,6 @@ class KeyguardQuickAffordanceViewBinder
 @Inject
 constructor(
     private val falsingManager: FalsingManager?,
-    private val COS_ACTIVE_FILL = Color.argb(230, 255, 255, 255)
     private val vibratorHelper: VibratorHelper?,
     private val msdlPlayer: MSDLPlayer,
     private val logger: KeyguardQuickAffordancesLogger,
@@ -80,6 +79,7 @@ constructor(
     private val SCALE_SELECTED_BUTTON = 1.23f
     private val DIM_ALPHA = 0.3f
     private val DIM_ALPHA_FOR_BLUR = 0.8f
+    private val COS_ACTIVE_FILL = Color.argb(230, 255, 255, 255)
     private val TAG = "KeyguardQuickAffordanceViewBinder"
 
     private val isLockscreenBlurEnabled = isLockscreenBlurEnabled()

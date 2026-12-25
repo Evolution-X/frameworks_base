@@ -99,12 +99,14 @@ import com.android.systemui.Flags
 import com.android.systemui.Flags.enableShortContentOverscrollUnconditionally
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.notifications.ui.YSpace
+import com.android.systemui.qs.shared.style.rememberColorOsShade
 import com.android.systemui.qs.shared.style.shadeGlassOn
 import com.android.systemui.qs.shared.style.shadeNotificationTint
 import com.android.systemui.res.R
 import com.android.systemui.scene.session.ui.composable.SaveableSession
 import com.android.systemui.scene.session.ui.composable.sessionCoroutineScope
 import com.android.systemui.scene.shared.model.Scenes
+import com.android.systemui.shade.rememberShadeBlur
 import com.android.systemui.statusbar.notification.shared.NsslTouchDispatchFix
 import com.android.systemui.statusbar.notification.shared.ScrollShadeOnBottomNotifExpand
 import com.android.systemui.statusbar.notification.stack.shared.model.AccessibilityScrollEvent
@@ -642,9 +644,15 @@ fun ContentScope.NestedScrollingNotificationPanel(
         },
         background = {
             // NotificationPanel background
+            val colorOsShade = rememberColorOsShade()
+            val shadeBlur = rememberShadeBlur()
             val scrimBackgroundColor =
-                if (shadeGlassOn) shadeNotificationTint()
-                else LocalAndroidColorScheme.current.surfaceEffect0
+                when {
+                    shadeGlassOn -> shadeNotificationTint()
+                    // No seam in the glass of the ColorOS shade.
+                    colorOsShade && shadeBlur -> Color.Transparent
+                    else -> LocalAndroidColorScheme.current.surfaceEffect0
+                }
             val scrimCornerRadius = dimensionResource(R.dimen.notification_scrim_corner_radius)
             Box(
                 modifier =

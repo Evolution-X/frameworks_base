@@ -32,6 +32,7 @@ import com.android.compose.animation.scene.ElementKey
 import com.android.compose.animation.scene.LowestZIndexContentPicker
 import com.android.compose.modifiers.clickableWithoutFocus
 import com.android.compose.modifiers.thenIf
+import com.android.systemui.qs.shared.style.rememberCosShadeGlass
 import com.android.systemui.shade.ui.ShadeColors
 import com.android.systemui.shade.ui.composable.OverlayScrim.Colors
 import com.android.systemui.shade.ui.composable.OverlayScrim.Elements
@@ -46,7 +47,9 @@ fun ContentScope.OverlayScrim(
     onClicked: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scrimBackgroundColor = Colors.ScrimBackground
+    // The ColorOS glass is behind the overlay, see CosShadeGlass.
+    val scrimBackgroundColor =
+        if (rememberCosShadeGlass()) Color.Transparent else Colors.ScrimBackground
     Spacer(
         modifier =
             modifier
