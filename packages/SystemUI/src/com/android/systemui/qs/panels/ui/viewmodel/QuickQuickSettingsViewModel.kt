@@ -27,11 +27,22 @@ import com.android.systemui.lifecycle.HydratedActivatable
 import com.android.systemui.media.controls.ui.controller.MediaHierarchyManager.Companion.LOCATION_QQS
 import com.android.systemui.media.remedia.ui.compose.MediaUiBehavior
 import com.android.systemui.media.remedia.ui.viewmodel.MediaCarouselVisibility
+import com.android.systemui.media.remedia.ui.viewmodel.MediaViewModel
 import com.android.systemui.qs.panels.data.repository.QSBrightnessSliderSettingsRepository
+import com.android.systemui.qs.panels.domain.interactor.QSPaginatedRowsInteractor
 import com.android.systemui.qs.panels.domain.interactor.QuickQuickSettingsRowInteractor
 import com.android.systemui.qs.panels.shared.model.BrightnessSliderPosition
 import com.android.systemui.qs.panels.shared.model.BrightnessSliderVisibility
+import com.android.systemui.qs.panels.shared.model.QsMediaPlace
+import com.android.systemui.qs.panels.shared.model.QsMediaTileSize
+import com.android.systemui.qs.panels.shared.model.QsStyle
+import com.android.systemui.qs.panels.shared.model.QsTweaks
 import com.android.systemui.qs.panels.shared.model.SizedTileImpl
+import com.android.systemui.qs.panels.shared.model.TilePlacement
+import com.android.systemui.qs.panels.shared.model.cellsOf
+import com.android.systemui.qs.panels.shared.model.packTiles
+import com.android.systemui.qs.panels.shared.model.paginateTiles
+import com.android.systemui.qs.panels.shared.model.remixRowsPerPage
 import com.android.systemui.qs.panels.shared.model.splitInRowsSequence
 import com.android.systemui.qs.pipeline.domain.interactor.CurrentTilesInteractor
 import com.android.systemui.qs.pipeline.shared.TileSpec
@@ -56,6 +67,8 @@ constructor(
     brightnessSliderViewModelFactory: BrightnessSliderViewModel.Factory,
     brightnessSliderSettingsRepository: QSBrightnessSliderSettingsRepository,
     @ShadeDisplayAware shadeDisplayTypeRepository: DisplayTypeRepository,
+    qsRowsInteractor: QSPaginatedRowsInteractor,
+    val mediaViewModelFactory: MediaViewModel.Factory,
 ) : HydratedActivatable() {
 
     private val qsColumnsViewModel = qsColumnsViewModelFactory.create(LOCATION_QQS, mediaUiBehavior)
@@ -83,6 +96,9 @@ constructor(
     private val largeTilesSpan: Int
         get() = qsColumnsViewModel.largeSpan
 
+    /** The rows of a page of the expanded panel, which the first rows of this panel come from. */
+    private val pageRows by qsRowsInteractor.rows.hydratedStateOf<Int>()
+
     private val currentTiles by tilesInteractor.currentTiles.hydratedStateOf()
 
     val tileViewModels by derivedStateOf {
@@ -108,6 +124,41 @@ constructor(
         brightnessSliderSettingsRepository.position
             .map { it == BrightnessSliderPosition.BOTTOM }
             .hydratedStateOf(initialValue = false)
+
+    /** A tile of the collapsed Remix panel, and whether it lost rows to fit there. */
+    data class PlacedTile(val tile: TileViewModel, val place: TilePlacement, val cut: Boolean)
+
+    /**
+     * The tiles in the first rows of the first Remix QS page, where QS puts them, so they stay in
+     * place while the panel expands. [columns] are the columns of the Remix grid.
+     */
+    fun placedTiles(tweaks: QsTweaks, theme: QsStyle, columns: Int): List<PlacedTile> {
+        val mediaInGrid = tweaks.mediaPlaceIn(theme) == QsMediaPlace.GRID
+        val shown =
+            currentTiles.filter { mediaInGrid || it.spec.spec != QsMediaTileSize.TILE_SPEC }
+        val cells =
+            shown.map {
+                tweaks.cellsOf(it.spec.spec, theme, largeTiles.contains(it.spec), largeTilesSpan, columns)
+            }
+        val page =
+            paginateTiles(cells, columns, tweaks.remixRowsPerPage(pageRows)).firstOrNull()
+                ?: return emptyList()
+        var pageCells = page.map { cells[it] }
+        val first = pageCells.firstOrNull() ?: return emptyList()
+        if (rows > 1 && page.size > 1 && first.columns >= columns && first.rows >= rows) {
+            pageCells = listOf(first.copy(rows = 1)) + pageCells.drop(1)
+        }
+        return packTiles(pageCells, columns).mapIndexedNotNull { index, place ->
+            if (place.row >= rows) return@mapIndexedNotNull null
+            val tile = shown[page[index]]
+            val kept = place.rows.coerceAtMost(rows - place.row)
+            PlacedTile(
+                TileViewModel(tile.tile, tile.spec, tile.expandable),
+                place.copy(rows = kept),
+                cut = kept < cells[page[index]].rows,
+            )
+        }
+    }
 
     override suspend fun onActivated() {
         coroutineScope {

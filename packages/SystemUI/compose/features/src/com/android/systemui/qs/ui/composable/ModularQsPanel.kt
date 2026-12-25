@@ -43,6 +43,7 @@ import com.android.systemui.haptics.msdl.qs.TileHapticsViewModel
 import com.android.systemui.qs.composefragment.ui.GridAnchor
 import com.android.systemui.qs.panels.data.repository.AxQsSettingsRepository
 import com.android.systemui.qs.panels.domain.interactor.EditTilesResetInteractor
+import com.android.systemui.qs.panels.domain.interactor.RemixQsInteractor
 import com.android.systemui.qs.panels.shared.model.ModularQsStyle
 import com.android.systemui.qs.panels.shared.model.NothingQsPalette
 import com.android.systemui.qs.panels.ui.compose.AxQsControlPreview
@@ -92,6 +93,8 @@ constructor(
     private val editTilesResetInteractor: Provider<EditTilesResetInteractor>,
     private val tileHapticsViewModelFactory: TileHapticsViewModel.Factory,
     private val bluetoothDevicesInteractor: Provider<ConnectedBluetoothDevicesInteractor>,
+    /** The Remix style, which the AOSP panel draws. */
+    val remixQsInteractor: RemixQsInteractor,
 ) {
     val style: StateFlow<ModularQsStyle?> = settingsRepository.style
 

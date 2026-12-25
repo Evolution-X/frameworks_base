@@ -133,7 +133,10 @@ import com.android.systemui.qs.panels.shared.flags.QsLayoutMode
 import com.android.systemui.qs.panels.shared.model.QsShadeComponent
 import com.android.systemui.qs.panels.shared.model.QsShadeComponentOrdering
 import com.android.systemui.qs.panels.ui.compose.EditMode
+import com.android.systemui.qs.panels.ui.compose.LocalRemixQsPanel
 import com.android.systemui.qs.panels.ui.compose.QuickQuickSettings
+import com.android.systemui.qs.panels.ui.compose.RemixQsTheme
+import com.android.systemui.qs.panels.ui.compose.remixPlayerInQqs
 import com.android.systemui.qs.panels.ui.viewmodel.QsShadeComponentsViewModel
 import com.android.systemui.qs.shared.style.ShadeGlass
 import com.android.systemui.qs.shared.ui.QuickSettings
@@ -233,17 +236,19 @@ constructor(
         val animatedBlurRadiusPxState: Float by
             animateFloatAsState(targetValue = targetBlur, label = "Shade-blurRadius")
         ShadeGlass(viewModel.isTransparencyEnabled) {
-            ShadeScene(
-                notificationStackScrollView.get(),
-                viewModel = viewModel,
-                headerViewModel = headerViewModel,
-                notificationsPlaceholderViewModel = notificationsPlaceholderViewModel,
-                notificationRulesParentViewModel = notificationRulesParentViewModel,
-                modularPanel = rememberModularQsPanel(modularQsPanelFactory),
-                jankMonitor = jankMonitor,
-                modifier = modifier.blur("shade-Scene") { animatedBlurRadiusPxState },
-                shadeSession = shadeSession,
-            )
+            RemixQsTheme(modularQsPanelFactory.remixQsInteractor) {
+                ShadeScene(
+                    notificationStackScrollView.get(),
+                    viewModel = viewModel,
+                    headerViewModel = headerViewModel,
+                    notificationsPlaceholderViewModel = notificationsPlaceholderViewModel,
+                    notificationRulesParentViewModel = notificationRulesParentViewModel,
+                    modularPanel = rememberModularQsPanel(modularQsPanelFactory),
+                    jankMonitor = jankMonitor,
+                    modifier = modifier.blur("shade-Scene") { animatedBlurRadiusPxState },
+                    shadeSession = shadeSession,
+                )
+            }
         }
     }
 
@@ -466,6 +471,7 @@ private fun ContentScope.SingleShade(
                     rememberViewModel(traceName = "shade_scene_qqs") {
                         viewModel.quickQuickSettingsViewModel.create()
                     }
+                val playerInGrid = remixPlayerInQqs(qqsViewModel)
                 MediaAndQqsLayout(
                     modifier =
                         Modifier.element(QuickSettings.Elements.QuickQuickSettingsAndMedia)
@@ -559,7 +565,7 @@ private fun ContentScope.SingleShade(
                         },
                     media = {
                         if (isAlwaysComposedContentVisible()) {
-                            if (viewModel.isQsEnabled && viewModel.showMedia) {
+                            if (viewModel.isQsEnabled && viewModel.showMedia && !playerInGrid) {
                                 val expansion = {
                                     if (Flags.mediaComposeCompressedDefaultTransition()) {
                                         val state = layoutState.transitionState
@@ -705,6 +711,7 @@ private fun ContentScope.SingleShade(
                         @Composable {
                             if (
                                 modularPanel == null &&
+                                    LocalRemixQsPanel.current?.brightnessInGrid != true &&
                                     viewModel.isQsEnabled &&
                                     qqsViewModel.isBrightnessSliderVisible
                             ) {
@@ -744,7 +751,7 @@ private fun ContentScope.SingleShade(
                             }
                         },
                     ordering = shadeComponentsViewModel?.qsShadeComponents,
-                    mediaInRow = mediaInRow,
+                    mediaInRow = mediaInRow && !playerInGrid,
                     isBrightnessAtBottom = qqsViewModel.isBrightnessSliderAtBottom,
                 )
             },

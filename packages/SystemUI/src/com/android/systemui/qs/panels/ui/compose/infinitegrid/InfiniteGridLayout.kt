@@ -18,6 +18,8 @@ package com.android.systemui.qs.panels.ui.compose.infinitegrid
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +34,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.booleanResource
 import androidx.compose.ui.res.dimensionResource
@@ -43,7 +46,16 @@ import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.grid.ui.compose.VerticalSpannedGrid
 import com.android.systemui.haptics.msdl.qs.TileHapticsViewModel
 import com.android.systemui.lifecycle.rememberViewModel
+import com.android.systemui.media.remedia.ui.compose.QsMediaTile
+import com.android.systemui.media.remedia.ui.viewmodel.MediaViewModel
+import com.android.systemui.qs.panels.shared.model.LocalQsStyle
+import com.android.systemui.qs.panels.shared.model.LocalQsTweaks
+import com.android.systemui.qs.panels.shared.model.QsMediaTileSize
 import com.android.systemui.qs.panels.shared.model.SizedTileImpl
+import com.android.systemui.qs.panels.shared.model.cellsOf
+import com.android.systemui.qs.panels.shared.model.isBeside
+import com.android.systemui.qs.panels.shared.model.packTiles
+import com.android.systemui.qs.panels.shared.model.remixColumns
 import com.android.systemui.qs.panels.ui.compose.EditTileListState
 import com.android.systemui.qs.panels.ui.compose.PaginatableGridLayout
 import com.android.systemui.qs.panels.ui.compose.TileListener
@@ -77,6 +89,7 @@ constructor(
     private val tileHapticsViewModelFactory: TileHapticsViewModel.Factory,
     private val shadeModeInteractor: ShadeModeInteractor,
     private val editModeHapticsViewModel: EditModeHapticsViewModel,
+    private val mediaViewModelFactory: MediaViewModel.Factory,
 ) : PaginatableGridLayout {
 
     @Composable
@@ -96,6 +109,18 @@ constructor(
             rememberViewModel(traceName = "InfiniteGridLayout.TileGrid", key = context) {
                 textFeedbackContentViewModelFactory.create(context)
             }
+
+        if (LocalRemixQsStyle.current) {
+            RemixTileGrid(
+                tiles = tiles,
+                viewModel = viewModel,
+                textFeedbackViewModel = textFeedbackViewModel,
+                modifier = modifier,
+                listening = listening,
+                enableRevealEffect = enableRevealEffect,
+            )
+            return
+        }
 
         val columns = viewModel.columnsWithMediaViewModel.columns
         val largeTilesSpan = viewModel.columnsWithMediaViewModel.largeSpan
@@ -147,6 +172,109 @@ constructor(
                         requestToggleTextFeedback = textFeedbackViewModel::requestShowFeedback,
                         enableRevealEffect = enableRevealEffect,
                     )
+                }
+            }
+        }
+
+        TileListener(tiles, listening)
+    }
+
+    /**
+     * Remix style: places the tiles of a page on a grid of cells. The player takes the cells of its
+     * size, and a look that makes every tile one column draws only icon tiles.
+     */
+    @Composable
+    private fun ContentScope.RemixTileGrid(
+        tiles: List<TileViewModel>,
+        viewModel: InfiniteGridViewModel,
+        textFeedbackViewModel: TextFeedbackContentViewModel,
+        modifier: Modifier,
+        listening: () -> Boolean,
+        enableRevealEffect: Boolean,
+    ) {
+        val tweaks = LocalQsTweaks.current
+        val theme = LocalQsStyle.current
+        val columns = tweaks.remixColumns(theme, viewModel.columnsWithMediaViewModel.columns)
+        val largeTilesSpan = viewModel.columnsWithMediaViewModel.largeSpan
+        val largeTiles by viewModel.iconTilesViewModel.largeTilesState
+        val tileHeight = tileLook(tileShapeStyle()).height
+        val mediaTileSize = tweaks.mediaSize ?: QsMediaTileSize.SQUARE
+        val placements =
+            remember(tiles, tweaks, theme, largeTiles, largeTilesSpan, columns) {
+                packTiles(
+                    tiles.map {
+                        tweaks.cellsOf(
+                            spec = it.spec.spec,
+                            theme = theme,
+                            isLarge = largeTiles.contains(it.spec),
+                            largeSpan = largeTilesSpan,
+                            columns = columns,
+                        )
+                    },
+                    columns,
+                )
+            }
+        val squishiness by viewModel.squishinessViewModel.squishiness.collectAsStateWithLifecycle()
+        val scope = rememberCoroutineScope()
+        val columnSpacing = tweaks.spacing?.dp ?: dimensionResource(R.dimen.qs_tile_margin_horizontal)
+        val rowSpacing = tweaks.spacing?.dp ?: dimensionResource(R.dimen.qs_tile_margin_vertical)
+        val rowGap = with(LocalDensity.current) { rowSpacing.roundToPx() }
+
+        val bounceables = remember(tiles) { List(tiles.size) { BounceableTileViewModel() } }
+        TilePlacementGrid(
+            placements = placements,
+            columns = columns,
+            columnSpacing = columnSpacing,
+            rowSpacing = rowSpacing,
+            keys = { tiles[it].spec },
+            modifier = modifier,
+        ) { index ->
+            val tile = tiles[index]
+            val place = placements[index]
+            // The glass is a blur region of the window, which ignores the fade of the element.
+            val key = tile.spec.toElementKey(enableRevealEffect)
+            Element(key, Modifier) {
+                GlassFade({ key.currentAlpha() ?: 1f }) {
+                    if (tile.spec.spec == QsMediaTileSize.TILE_SPEC) {
+                        QsMediaTile(
+                            viewModelFactory = mediaViewModelFactory,
+                            size = mediaTileSize,
+                            modifier =
+                                Modifier.fillMaxWidth()
+                                    .height(tileHeight * place.rows + rowSpacing * (place.rows - 1)),
+                            squishGaps = { rowGap * (place.rows - 1) },
+                            squishiness = { squishiness },
+                        )
+                    } else {
+                        Tile(
+                            tile = tile,
+                            iconOnly = place.columns == 1,
+                            squishiness = { squishiness },
+                            tileHapticsViewModelFactory = tileHapticsViewModelFactory,
+                            coroutineScope = scope,
+                            bounceableInfo =
+                                bounceables.bounceableInfo(
+                                    SizedTileImpl(tile, place.columns),
+                                    index = index,
+                                    column = place.column,
+                                    columns = columns,
+                                    isFirstInRow = !placements.isBeside(index, index - 1),
+                                    isLastInRow = !placements.isBeside(index, index + 1),
+                                    // Icon tiles bounce their content instead of their container, and
+                                    // the player does not bounce.
+                                    bouncesContainer = { other ->
+                                        placements[other].columns > 1 &&
+                                            tiles[other].spec.spec != QsMediaTileSize.TILE_SPEC
+                                    },
+                                ),
+                            detailsViewModel = detailsViewModel,
+                            isVisible = listening,
+                            requestToggleTextFeedback = textFeedbackViewModel::requestShowFeedback,
+                            enableRevealEffect = enableRevealEffect,
+                            rows = place.rows,
+                            height = tileHeight * place.rows + rowSpacing * (place.rows - 1),
+                        )
+                    }
                 }
             }
         }

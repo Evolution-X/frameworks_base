@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -55,9 +56,12 @@ import com.android.systemui.media.remedia.ui.compose.Media
 import com.android.systemui.media.remedia.ui.compose.MediaPresentationStyle
 import com.android.systemui.qs.composefragment.ui.GridAnchor
 import com.android.systemui.qs.panels.shared.flags.QsLayoutMode
+import com.android.systemui.qs.panels.shared.model.QsMediaPlace
 import com.android.systemui.qs.panels.shared.model.QsShadeComponent
 import com.android.systemui.qs.panels.shared.model.QsShadeComponentOrdering
+import com.android.systemui.qs.panels.ui.compose.LocalRemixQsPanel
 import com.android.systemui.qs.panels.ui.compose.TileGrid
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalQsBrightness
 import com.android.systemui.qs.panels.ui.viewmodel.QsShadeComponentsViewModel
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
@@ -84,10 +88,14 @@ fun ContentScope.QuickSettingsContent(
             null
         }
 
+    // The slider and player tiles of the Remix style take the place of the bar and the card.
+    val remix = LocalRemixQsPanel.current
+    val playerInGrid = remix?.mediaInGrid == true
+
     QuickSettingsPanelLayout(
         brightness =
             @Composable {
-                if (viewModel.isBrightnessSliderVisible) {
+                if (viewModel.isBrightnessSliderVisible && remix?.brightnessInGrid != true) {
                     var isBrightnessSliderInteractable by remember { mutableStateOf(false) }
                     LaunchedEffect(Unit) {
                         snapshotFlow { Elements.QuickSettingsContent.currentAlpha() }
@@ -147,13 +155,17 @@ fun ContentScope.QuickSettingsContent(
                             Modifier
                         }
 
-                    TileGrid(
-                        viewModel.tileGridViewModel,
-                        listening = { listening },
-                        modifier =
-                            Modifier.element(Elements.QuickSettingsTiles).then(revealModifier),
-                        enableRevealEffect = enableRevealEffect,
-                    )
+                    CompositionLocalProvider(
+                        LocalQsBrightness provides viewModel.brightnessSliderViewModel
+                    ) {
+                        TileGrid(
+                            viewModel.tileGridViewModel,
+                            listening = { listening },
+                            modifier =
+                                Modifier.element(Elements.QuickSettingsTiles).then(revealModifier),
+                            enableRevealEffect = enableRevealEffect,
+                        )
+                    }
                 }
             },
         media =
@@ -199,8 +211,9 @@ fun ContentScope.QuickSettingsContent(
                 }
             },
         ordering = shadeComponentsViewModel?.qsShadeComponents,
-        mediaInRow = mediaInRow,
-        showMedia = viewModel.showMedia,
+        mediaInRow = mediaInRow && !playerInGrid,
+        showMedia = viewModel.showMedia && !playerInGrid,
+        isMediaAbove = remix != null && remix.tweaks.mediaPlaceIn(remix.look) == QsMediaPlace.ABOVE,
         isBrightnessAtBottom = viewModel.isBrightnessSliderAtBottom,
         modifier =
             modifier
@@ -218,6 +231,7 @@ private fun QuickSettingsPanelLayout(
     ordering: QsShadeComponentOrdering?,
     mediaInRow: Boolean,
     showMedia: Boolean,
+    isMediaAbove: Boolean,
     isBrightnessAtBottom: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -261,11 +275,14 @@ private fun QuickSettingsPanelLayout(
                 if (!isBrightnessAtBottom) {
                     brightness()
                 }
+                if (showMedia && isMediaAbove) {
+                    media()
+                }
                 tiles()
                 if (isBrightnessAtBottom) {
                     brightness()
                 }
-                if (showMedia) {
+                if (showMedia && !isMediaAbove) {
                     media()
                 }
             }

@@ -128,6 +128,9 @@ import com.android.systemui.haptics.slider.SeekableSliderTrackerConfig
 import com.android.systemui.haptics.slider.SliderHapticFeedbackConfig
 import com.android.systemui.haptics.slider.compose.ui.SliderHapticsViewModel
 import com.android.systemui.lifecycle.rememberViewModel
+import com.android.systemui.qs.panels.ui.compose.QsStyleSliderFrame
+import com.android.systemui.qs.panels.ui.compose.qsSliderStyle
+import com.android.systemui.qs.panels.ui.compose.qsStyleSliderDimensions
 import com.android.systemui.qs.shared.style.LiquidGlassBrightness
 import com.android.systemui.qs.shared.style.shadeButtonColor
 import com.android.systemui.qs.shared.style.shadeButtonIconColor
@@ -384,6 +387,9 @@ fun BrightnessSliderContainer(
     drawSliderBackground: Boolean = true,
     allowVolumeSlider: Boolean = false,
 ) {
+    // The Remix looks size the slider, and put a frame around it.
+    val sliderStyle = qsSliderStyle()
+    val sliderDimensions = qsStyleSliderDimensions(sliderStyle, dimensions)
     val volumeSliderSetting by rememberVolumeSliderMode()
     val volumeSliderMode = if (allowVolumeSlider) volumeSliderSetting else VolumeSliderMode.OFF
 
@@ -410,7 +416,7 @@ fun BrightnessSliderContainer(
             1 -> 50.dp // Circle
             2 -> 24.dp // Rounded square
             3 -> 0.dp // Square
-            else -> dimensions.backgroundRoundedCorner
+            else -> sliderDimensions.backgroundRoundedCorner
         }
 
     DisposableEffectWithLifecycle(Unit) {
@@ -465,8 +471,8 @@ fun BrightnessSliderContainer(
                         .thenIf(drawSliderBackground) {
                             Modifier.sliderBackground(
                                 DpSize(
-                                    dimensions.backgroundFrameWidth,
-                                    dimensions.backgroundFrameHeight,
+                                    sliderDimensions.backgroundFrameWidth,
+                                    sliderDimensions.backgroundFrameHeight,
                                 ),
                                 backgroundRoundedCorner,
                                 containerColor,
@@ -497,7 +503,7 @@ fun BrightnessSliderContainer(
                         },
                     )
                 },
-                dimensions = dimensions,
+                dimensions = sliderDimensions,
             )
         }
     }
@@ -514,48 +520,50 @@ fun BrightnessSliderContainer(
                     Modifier.thenIf(drawSliderBackground) {
                             Modifier.sliderBackground(
                                 DpSize(
-                                    dimensions.backgroundFrameWidth,
-                                    dimensions.backgroundFrameHeight,
+                                    sliderDimensions.backgroundFrameWidth,
+                                    sliderDimensions.backgroundFrameHeight,
                                 ),
                                 backgroundRoundedCorner,
                                 containerColors.idleColor,
                             )
                         }
                         .fillMaxWidth(),
-                dimensions = dimensions,
+                dimensions = sliderDimensions,
             )
         }
     }
 
-    Box(
-        modifier =
-            modifier
-                .padding(vertical = { dimensions.verticalPadding.roundToPx() })
-                .fillMaxWidth()
-                .sysuiResTag("brightness_slider")
-    ) {
-        when {
-            volumeSliderMode == VolumeSliderMode.OFF -> brightnessSlider()
+    QsStyleSliderFrame(sliderStyle) {
+        Box(
+            modifier =
+                modifier
+                    .padding(vertical = { sliderDimensions.verticalPadding.roundToPx() })
+                    .fillMaxWidth()
+                    .sysuiResTag("brightness_slider")
+        ) {
+            when {
+                volumeSliderMode == VolumeSliderMode.OFF -> brightnessSlider()
 
-            !brightnessReady || volumeSliderMode == VolumeSliderMode.VOLUME_ONLY -> volumeSlider()
+                !brightnessReady || volumeSliderMode == VolumeSliderMode.VOLUME_ONLY -> volumeSlider()
 
-            volumeSliderMode == VolumeSliderMode.BELOW ->
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    brightnessSlider()
-                    // Leave room for both background frames plus a small gap.
-                    Spacer(modifier = Modifier.height(dimensions.backgroundFrameHeight * 2 + 4.dp))
-                    volumeSlider()
-                }
+                volumeSliderMode == VolumeSliderMode.BELOW ->
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        brightnessSlider()
+                        // Leave room for both background frames plus a small gap.
+                        Spacer(modifier = Modifier.height(sliderDimensions.backgroundFrameHeight * 2 + 4.dp))
+                        volumeSlider()
+                    }
 
-            else ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Box(modifier = Modifier.weight(1f)) { brightnessSlider() }
-                    Spacer(modifier = Modifier.width(dimensions.backgroundFrameWidth * 2 + 4.dp))
-                    Box(modifier = Modifier.weight(1f)) { volumeSlider() }
-                }
+                else ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) { brightnessSlider() }
+                        Spacer(modifier = Modifier.width(sliderDimensions.backgroundFrameWidth * 2 + 4.dp))
+                        Box(modifier = Modifier.weight(1f)) { volumeSlider() }
+                    }
+            }
         }
     }
 }

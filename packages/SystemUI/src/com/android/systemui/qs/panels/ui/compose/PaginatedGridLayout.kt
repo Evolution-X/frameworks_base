@@ -57,12 +57,19 @@ import com.android.systemui.log.core.LogLevel
 import com.android.systemui.log.table.TableLogBuffer
 import com.android.systemui.qs.footer.ui.compose.rememberSystemSettingEnabled
 import com.android.systemui.qs.panels.dagger.PaginatedBaseLayoutType
+import com.android.systemui.qs.panels.shared.model.LocalQsStyle
+import com.android.systemui.qs.panels.shared.model.LocalQsTweaks
 import com.android.systemui.qs.panels.shared.model.LogPagerState
 import com.android.systemui.qs.panels.shared.model.QSPagerLog
 import com.android.systemui.qs.panels.shared.model.QSPagerTableLog
+import com.android.systemui.qs.panels.shared.model.QsMediaPlace
+import com.android.systemui.qs.panels.shared.model.QsMediaTileSize
+import com.android.systemui.qs.panels.shared.model.remixRowsPerPage
 import com.android.systemui.qs.panels.ui.compose.Dimensions.FooterHeight
 import com.android.systemui.qs.panels.ui.compose.Dimensions.InterPageSpacing
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalRemixQsStyle
 import com.android.systemui.qs.panels.ui.compose.toolbar.EditModeButton
+import com.android.systemui.qs.panels.ui.viewmodel.InfiniteGridViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.PaginatedGridViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toolbar.EditModeButtonViewModel
@@ -96,9 +103,36 @@ constructor(
             }
 
         val rows = viewModel.rows
+        // The Remix looks have tiles that span rows, so their pages are cut by cells.
+        val remixStyle = LocalRemixQsStyle.current
+        val remixTweaks = LocalQsTweaks.current
+        val remixTheme = LocalQsStyle.current
         val pages =
-            remember(tiles, rows, *delegateGridViewModel.pageKeys) {
-                delegateGridViewModel.splitIntoPages(tiles, rows)
+            remember(
+                tiles,
+                rows,
+                remixStyle,
+                remixTweaks,
+                remixTheme,
+                *delegateGridViewModel.pageKeys,
+            ) {
+                if (remixStyle && delegateGridViewModel is InfiniteGridViewModel) {
+                    // A player above or below the tiles is the card, so its tile is left out.
+                    val remixTiles =
+                        if (remixTweaks.mediaPlaceIn(remixTheme) == QsMediaPlace.GRID) {
+                            tiles
+                        } else {
+                            tiles.filter { it.spec.spec != QsMediaTileSize.TILE_SPEC }
+                        }
+                    delegateGridViewModel.splitIntoRemixPages(
+                        remixTiles,
+                        remixTweaks.remixRowsPerPage(rows),
+                        remixTheme,
+                        remixTweaks,
+                    )
+                } else {
+                    delegateGridViewModel.splitIntoPages(tiles, rows)
+                }
             }
 
         val pagerState = rememberPagerState(0) { pages.size }

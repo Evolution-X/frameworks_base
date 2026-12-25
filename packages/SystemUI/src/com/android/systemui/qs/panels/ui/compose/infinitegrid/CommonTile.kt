@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.DefaultAlpha
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
@@ -75,6 +76,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -129,6 +131,14 @@ fun LargeTileContent(
     textScale: () -> Float = { 1f },
     toggleClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
+    // The Remix looks: the clip and size of the icon target, the icon's size and label styles.
+    iconClip: Shape = iconShape,
+    alwaysBacked: Boolean = false,
+    toggleSize: Dp = CommonTileDefaults.ToggleTargetSize,
+    iconSize: Dp = CommonTileDefaults.LargeTileIconSize,
+    labelStyle: TextStyle? = null,
+    secondaryLabelStyle: TextStyle? = null,
+    showChevron: Boolean = false,
 ) {
     val isDualTarget = toggleClick != null
     Row(
@@ -146,49 +156,53 @@ fun LargeTileContent(
         val currentOnLongClick by rememberUpdatedState(onLongClick)
         Box(
             modifier =
-                Modifier.size(CommonTileDefaults.ToggleTargetSize).thenIf(isDualTarget) {
-                    Modifier.clip(iconShape)
-                        .drawBehind {
-                            drawRect(animatedBackgroundColor)
-                            colors.gradient?.let { drawRect(it) }
-                        }
-                        // apply the squish effect after the bg is drawn
-                        .verticalSquish(squishiness)
-                        .combinedClickable(
-                            onClick = toggleClick!!,
-                            onLongClick = onLongClick,
-                            onLongClickLabel = longPressLabel,
-                            hapticFeedbackEnabled = false, // Haptics handled separately
-                            interactionSource = interactionSource,
-                            indication = ripple(focusRingShape = iconShape),
-                        )
-                        .thenIf(Flags.qsInterceptMouseClicks()) {
-                            Modifier.pointerInput(Unit) {
-                                handleMouseClick(
-                                    onPrimaryClick = { currentToggleClick?.invoke() },
-                                    onSecondaryClick = { currentOnLongClick?.invoke() },
-                                )
+                Modifier.size(toggleSize)
+                    .thenIf(alwaysBacked && !isDualTarget) {
+                        Modifier.clip(iconClip).drawBehind { drawRect(animatedBackgroundColor) }
+                    }
+                    .thenIf(isDualTarget) {
+                        Modifier.clip(iconClip)
+                            .drawBehind {
+                                drawRect(animatedBackgroundColor)
+                                colors.gradient?.let { drawRect(it) }
                             }
-                        }
-                        .thenIf(accessibilityUiState != null) {
-                            Modifier.semantics {
-                                    accessibilityUiState as AccessibilityUiState
-                                    contentDescription = accessibilityUiState.contentDescription
-                                    stateDescription = accessibilityUiState.stateDescription
-                                    accessibilityUiState.toggleableState?.let {
-                                        toggleableState = it
-                                    }
-                                    role = Role.Switch
+                            // apply the squish effect after the bg is drawn
+                            .verticalSquish(squishiness)
+                            .combinedClickable(
+                                onClick = toggleClick!!,
+                                onLongClick = onLongClick,
+                                onLongClickLabel = longPressLabel,
+                                hapticFeedbackEnabled = false, // Haptics handled separately
+                                interactionSource = interactionSource,
+                                indication = ripple(focusRingShape = iconShape),
+                            )
+                            .thenIf(Flags.qsInterceptMouseClicks()) {
+                                Modifier.pointerInput(Unit) {
+                                    handleMouseClick(
+                                        onPrimaryClick = { currentToggleClick?.invoke() },
+                                        onSecondaryClick = { currentOnLongClick?.invoke() },
+                                    )
                                 }
-                                .sysuiResTag(TEST_TAG_TOGGLE)
-                        }
-                },
+                            }
+                            .thenIf(accessibilityUiState != null) {
+                                Modifier.semantics {
+                                        accessibilityUiState as AccessibilityUiState
+                                        contentDescription = accessibilityUiState.contentDescription
+                                        stateDescription = accessibilityUiState.stateDescription
+                                        accessibilityUiState.toggleableState?.let {
+                                            toggleableState = it
+                                        }
+                                        role = Role.Switch
+                                    }
+                                    .sysuiResTag(TEST_TAG_TOGGLE)
+                            }
+                    },
             contentAlignment = Alignment.Center,
         ) {
             SmallTileContent(
                 iconProvider = iconProvider,
                 color = colors.icon,
-                size = { CommonTileDefaults.LargeTileIconSize },
+                size = { iconSize },
             )
         }
 
@@ -199,8 +213,19 @@ fun LargeTileContent(
             colors = colors,
             accessibilityUiState = accessibilityUiState,
             isVisible = isVisible,
+            labelStyle = labelStyle,
+            secondaryLabelStyle = secondaryLabelStyle,
             modifier = Modifier.weight(1f).bounceScale(TransformOrigin(0f, .5f), textScale),
         )
+
+        if (showChevron) {
+            Image(
+                painter = painterResource(R.drawable.ic_chevron_right),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(colors.label.copy(alpha = .6f)),
+                modifier = Modifier.size(CommonTileDefaults.ChevronSize),
+            )
+        }
 
         if (sideDrawable != null) {
             Image(
@@ -221,6 +246,8 @@ fun LargeTileLabels(
     modifier: Modifier = Modifier,
     isVisible: () -> Boolean = { true },
     accessibilityUiState: AccessibilityUiState? = null,
+    labelStyle: TextStyle? = null,
+    secondaryLabelStyle: TextStyle? = null,
 ) {
     val animatedLabelColor by animateColorAsState(colors.label, label = "QSTileLabelColor")
     val animatedSecondaryLabelColor by
@@ -228,7 +255,7 @@ fun LargeTileLabels(
     Column(verticalArrangement = Arrangement.Center, modifier = modifier) {
         TileLabel(
             text = label,
-            style = MaterialTheme.typography.titleSmallEmphasized,
+            style = labelStyle ?: MaterialTheme.typography.titleSmallEmphasized,
             color = { animatedLabelColor },
             isVisible = isVisible,
         )
@@ -236,7 +263,7 @@ fun LargeTileLabels(
             TileLabel(
                 secondaryLabel ?: "",
                 color = { animatedSecondaryLabelColor },
-                style = MaterialTheme.typography.labelMedium,
+                style = secondaryLabelStyle ?: MaterialTheme.typography.labelMedium,
                 isVisible = isVisible,
                 modifier =
                     Modifier.thenIf(

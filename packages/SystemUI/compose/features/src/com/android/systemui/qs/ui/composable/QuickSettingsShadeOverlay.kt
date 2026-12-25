@@ -50,6 +50,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.derivedStateOf
@@ -114,8 +115,11 @@ import com.android.systemui.qs.panels.shared.flags.QsLayoutMode
 import com.android.systemui.qs.panels.shared.model.QsShadeComponent
 import com.android.systemui.qs.panels.shared.model.QsShadeComponentOrdering
 import com.android.systemui.qs.panels.ui.compose.EditMode
+import com.android.systemui.qs.panels.ui.compose.LocalRemixQsPanel
+import com.android.systemui.qs.panels.ui.compose.RemixQsTheme
 import com.android.systemui.qs.panels.ui.compose.TileDetails
 import com.android.systemui.qs.panels.ui.compose.TileGrid
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalQsBrightness
 import com.android.systemui.qs.panels.ui.compose.toolbar.Toolbar
 import com.android.systemui.qs.panels.ui.viewmodel.QsShadeComponentsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toolbar.ToolbarViewModel
@@ -272,11 +276,13 @@ constructor(
                     }
                 },
             ) {
-                QuickSettingsContainer(
-                    contentViewModel = contentViewModel,
-                    containerViewModel = quickSettingsContainerViewModel,
-                    modularPanel = modularPanel,
-                )
+                RemixQsTheme(modularQsPanelFactory.remixQsInteractor) {
+                    QuickSettingsContainer(
+                        contentViewModel = contentViewModel,
+                        containerViewModel = quickSettingsContainerViewModel,
+                        modularPanel = modularPanel,
+                    )
+                }
             }
             SnoozableHeadsUpPlaceholder(
                 tag = "QSShadeOverlay",
@@ -538,12 +544,16 @@ private fun ContentScope.QuickSettingsLayout(
                 null
             }
 
+        // The slider and player tiles of the Remix style take the place of the sliders and the card.
+        val remix = LocalRemixQsPanel.current
+        val showBrightness =
+            qsContainerViewModel.isBrightnessSliderVisible && remix?.brightnessInGrid != true
+
         QuickSettingsLayoutContent(
             buildNumberViewModelFactory = buildNumberViewModelFactory,
-            showMedia = qsContainerViewModel.showMedia,
+            showMedia = qsContainerViewModel.showMedia && remix?.mediaInGrid != true,
             isBrightnessAtBottom =
-                qsContainerViewModel.isBrightnessSliderVisible &&
-                    qsContainerViewModel.isBrightnessSliderAtBottom,
+                showBrightness && qsContainerViewModel.isBrightnessSliderAtBottom,
             shadeComponentsViewModel = shadeComponentsViewModel,
             media = {
                 Media(
@@ -556,7 +566,7 @@ private fun ContentScope.QuickSettingsLayout(
                 )
             },
             brightness = {
-                if (qsContainerViewModel.isBrightnessSliderVisible) {
+                if (showBrightness) {
                     Box(
                         Modifier.systemGestureExclusionInShade(
                             enabled = { layoutState.transitionState is TransitionState.Idle }
@@ -589,7 +599,7 @@ private fun ContentScope.QuickSettingsLayout(
                 }
             },
             sliders = {
-                if (volumeSliderViewModel != null) {
+                if (volumeSliderViewModel != null && remix?.volumeInGrid != true) {
                     val volumeSliderState by
                         volumeSliderViewModel.slider.collectAsStateWithLifecycle()
 
@@ -660,11 +670,15 @@ private fun ContentScope.QuickSettingsLayout(
             },
             tiles = {
                 GridAnchor()
-                TileGrid(
-                    viewModel = qsContainerViewModel.tileGridViewModel,
-                    modifier = Modifier.fillMaxWidth(),
-                    enableRevealEffect = TileRevealFlag.isEnabledInDualShade,
-                )
+                CompositionLocalProvider(
+                    LocalQsBrightness provides qsContainerViewModel.brightnessSliderViewModel
+                ) {
+                    TileGrid(
+                        viewModel = qsContainerViewModel.tileGridViewModel,
+                        modifier = Modifier.fillMaxWidth(),
+                        enableRevealEffect = TileRevealFlag.isEnabledInDualShade,
+                    )
+                }
             },
         )
     }

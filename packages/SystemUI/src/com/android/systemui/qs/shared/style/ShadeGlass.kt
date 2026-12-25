@@ -24,6 +24,11 @@ import com.android.compose.theme.LocalAndroidColorScheme
 import com.android.compose.theme.PlatformTheme
 import com.android.systemui.common.shared.colors.SystemUISliderColors
 import com.android.systemui.gradient.GradientColors
+import com.android.systemui.qs.panels.shared.model.LocalQsGlass
+import com.android.systemui.qs.panels.shared.model.LocalQsGlassTune
+import com.android.systemui.qs.panels.ui.compose.glassy
+import com.android.systemui.qs.panels.ui.compose.qsSliderStyle
+import com.android.systemui.qs.panels.ui.compose.qsStyleSliderColors
 import com.android.systemui.res.R
 import com.android.systemui.shade.ui.ShadeColors
 import kotlinx.coroutines.flow.Flow
@@ -108,6 +113,12 @@ fun shadeNotificationTint(): Color {
  */
 @Composable
 fun shadeSliderColors(accent: Color, gradient: GradientColors? = null): SliderColors {
+    if (gradient == null) {
+        // The Remix looks color the slider themselves.
+        qsStyleSliderColors(qsSliderStyle())?.let {
+            return it.glassy(LocalQsGlass.current, LocalQsGlassTune.current)
+        }
+    }
     val colors = SystemUISliderColors.Defaults
     return when {
         !shadeGlassOn -> colors

@@ -135,7 +135,7 @@ import kotlinx.coroutines.CoroutineScope
 import platform.test.motion.compose.values.MotionTestValueKey
 import platform.test.motion.compose.values.motionTestValues
 
-private val TileViewModel.traceName
+internal val TileViewModel.traceName
     get() = spec.toString().takeLast(Trace.MAX_SECTION_NAME_LEN)
 
 /**
@@ -158,6 +158,8 @@ private val TileViewModel.traceName
  * @param detailsViewModel An optional [DetailsViewModel] used to handle navigation to a detailed
  *   view when a tile is clicked, if applicable.
  * @param enableRevealEffect If `true`, the tiles will animate using the reveal animation.
+ * @param rows The rows the tile spans in the grid of the Remix style.
+ * @param height The height of a tile of the Remix style, null for that of one row.
  */
 @Composable
 fun ContentScope.Tile(
@@ -172,7 +174,28 @@ fun ContentScope.Tile(
     requestToggleTextFeedback: (TileSpec) -> Unit = {},
     detailsViewModel: DetailsViewModel?,
     enableRevealEffect: Boolean = false,
+    rows: Int = 1,
+    height: Dp? = null,
 ) {
+    // The Remix panel style draws its own tiles.
+    if (LocalRemixQsStyle.current) {
+        RemixTile(
+            tile = tile,
+            iconOnly = iconOnly,
+            squishiness = squishiness,
+            coroutineScope = coroutineScope,
+            bounceableInfo = bounceableInfo,
+            tileHapticsViewModelFactory = tileHapticsViewModelFactory,
+            modifier = modifier,
+            isVisible = isVisible,
+            requestToggleTextFeedback = requestToggleTextFeedback,
+            detailsViewModel = detailsViewModel,
+            enableRevealEffect = enableRevealEffect,
+            rows = rows,
+            height = height,
+        )
+        return
+    }
     trace(tile.traceName) {
         val currentBounceableInfo by rememberUpdatedState(bounceableInfo)
         val resources = resources()
@@ -407,7 +430,7 @@ fun ContentScope.Tile(
 }
 
 @Composable
-private fun rememberTileHaptic(): Boolean {
+internal fun rememberTileHaptic(): Boolean {
     val context = LocalContext.current
     val contentResolver = context.contentResolver
 
@@ -477,12 +500,13 @@ fun TileContainer(
     enabled: Boolean = true,
     gradient: Brush? = null,
     gradientShape: Shape = RectangleShape,
+    height: Dp? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(
         modifier =
             modifier
-                .height(TileHeight)
+                .height(height ?: TileHeight)
                 .fillMaxWidth()
                 .thenIf(gradient != null) {
                     // With the shape, as an expanding tile draws its content without the clip
@@ -566,7 +590,7 @@ fun LargeStaticTile(
     }
 }
 
-private fun Context.getTileIcon(icon: IconProvider): Icon {
+internal fun Context.getTileIcon(icon: IconProvider): Icon {
     return icon.icon?.let {
         if (it is QSTileImpl.ResourceIcon) {
             Icon.Resource(it.resId, null)
@@ -838,7 +862,7 @@ private object TileDefaults {
  */
 @Composable
 @ReadOnlyComposable
-private fun resources(): Resources {
+internal fun resources(): Resources {
     LocalConfiguration.current
     return LocalResources.current
 }
