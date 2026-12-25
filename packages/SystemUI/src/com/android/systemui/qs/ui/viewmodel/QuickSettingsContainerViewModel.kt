@@ -63,7 +63,7 @@ constructor(
     brightnessSliderSettingsRepository: QSBrightnessSliderSettingsRepository,
 ) : HydratedActivatable() {
 
-    private val isBrightnessSliderSupportedOnDisplay by
+    val isBrightnessSliderSupportedOnDisplay by
         shadeDisplayTypeRepository.displayType
             // The shade could be on an external display: in that case the slider shouldn't be
             // visible.

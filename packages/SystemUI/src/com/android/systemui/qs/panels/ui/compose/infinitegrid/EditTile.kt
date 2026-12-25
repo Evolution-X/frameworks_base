@@ -249,7 +249,8 @@ sealed interface EditAction {
 
     data class RemoveTile(val tileSpec: TileSpec) : EditAction
 
-    data class SetTiles(val tileSpecs: List<TileSpec>) : EditAction
+    /** [undo] takes back what else changes with the tiles. */
+    data class SetTiles(val tileSpecs: List<TileSpec>, val undo: (() -> Unit)? = null) : EditAction
 
     data class ResizeTile(val tileSpec: TileSpec, val toIcon: Boolean) : EditAction
 

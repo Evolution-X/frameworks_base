@@ -44,10 +44,13 @@ import com.android.systemui.qs.panels.shared.model.QsMediaBar
 import com.android.systemui.qs.panels.shared.model.QsStyle
 import com.android.systemui.qs.panels.shared.model.QsTweaks
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.BlobShape
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.OriginOn
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.SoftSurface
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.glassAlphas
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.inkOn
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.liquidRim
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.originInk
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.originVeil
 
 /** Media card look for the QS style: a plain card with the artwork as a thumbnail. */
 internal data class MediaCardLook(
@@ -68,6 +71,7 @@ internal data class MediaCardLook(
     val borderWidth: Dp = 1.5.dp,
     /** Soft: a light rim at the top left and a dark one at the bottom right. */
     val bevel: Boolean = false,
+    val veil: Boolean = false,
 )
 
 /** How the styled card shows playback progress. */
@@ -291,6 +295,21 @@ internal fun mediaCardLook(): MediaCardLook? {
                 progress = MediaProgress.Channel,
                 bevel = true,
             )
+        QsStyle.ORIGIN ->
+            MediaCardLook(
+                background = originVeil(),
+                border = null,
+                radius = tweaks.radius?.dp ?: if (lock) 24.dp else 18.dp,
+                text = scheme.onSurface,
+                accent = OriginOn,
+                onAccent = originInk(tone),
+                playButton = OriginOn,
+                playIcon = originInk(tone),
+                playBorder = null,
+                artShape = RoundedCornerShape(12.dp),
+                translucent = true,
+                veil = true,
+            )
         // Circles and Cards.
         else ->
             MediaCardLook(
@@ -339,7 +358,7 @@ internal fun StyledCardBackground(look: MediaCardLook, modifier: Modifier = Modi
     val base = if (look.translucent && lockscreen) LockscreenBase else Color.Transparent
     val glass = if (lockscreen) QsGlass.SOLID else LocalQsGlass.current
     val tune = LocalQsGlassTune.current
-    val see = glassAlphas(glass, tune)?.first ?: 1f
+    val see = glassAlphas(glass, tune)?.let { if (look.veil) it.second else it.first } ?: 1f
     Box(
         modifier =
             modifier

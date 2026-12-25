@@ -17,6 +17,7 @@
 package com.android.systemui.qs.panels.ui.compose
 
 import android.provider.Settings
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Arrangement.spacedBy
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,7 +31,11 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
@@ -42,9 +47,12 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.integerResource
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.modifiers.padding
 import com.android.systemui.common.ui.compose.PagerDots
@@ -62,8 +70,7 @@ import com.android.systemui.qs.panels.shared.model.LocalQsTweaks
 import com.android.systemui.qs.panels.shared.model.LogPagerState
 import com.android.systemui.qs.panels.shared.model.QSPagerLog
 import com.android.systemui.qs.panels.shared.model.QSPagerTableLog
-import com.android.systemui.qs.panels.shared.model.QsMediaPlace
-import com.android.systemui.qs.panels.shared.model.QsMediaTileSize
+import com.android.systemui.qs.panels.shared.model.TilePlacement
 import com.android.systemui.qs.panels.shared.model.remixRowsPerPage
 import com.android.systemui.qs.panels.ui.compose.Dimensions.FooterHeight
 import com.android.systemui.qs.panels.ui.compose.Dimensions.InterPageSpacing
@@ -73,9 +80,12 @@ import com.android.systemui.qs.panels.ui.viewmodel.InfiniteGridViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.PaginatedGridViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toolbar.EditModeButtonViewModel
+import com.android.systemui.qs.pipeline.shared.TileSpec
 import com.android.systemui.qs.ui.composable.TileRevealFlag
 import com.android.systemui.res.R
 import javax.inject.Inject
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collect
 
 class PaginatedGridLayout
@@ -107,6 +117,9 @@ constructor(
         val remixStyle = LocalRemixQsStyle.current
         val remixTweaks = LocalQsTweaks.current
         val remixTheme = LocalQsStyle.current
+        val freePlacement = remixFreePlacement()
+        val remixFree = remixStyle && freePlacement
+        val pageRows = if (remixStyle) remixTweaks.remixRowsPerPage(rows) else rows
         val pages =
             remember(
                 tiles,
@@ -114,21 +127,16 @@ constructor(
                 remixStyle,
                 remixTweaks,
                 remixTheme,
+                remixFree,
                 *delegateGridViewModel.pageKeys,
             ) {
                 if (remixStyle && delegateGridViewModel is InfiniteGridViewModel) {
-                    // A player above or below the tiles is the card, so its tile is left out.
-                    val remixTiles =
-                        if (remixTweaks.mediaPlaceIn(remixTheme) == QsMediaPlace.GRID) {
-                            tiles
-                        } else {
-                            tiles.filter { it.spec.spec != QsMediaTileSize.TILE_SPEC }
-                        }
                     delegateGridViewModel.splitIntoRemixPages(
-                        remixTiles,
-                        remixTweaks.remixRowsPerPage(rows),
+                        tiles,
+                        pageRows,
                         remixTheme,
                         remixTweaks,
+                        remixFree,
                     )
                 } else {
                     delegateGridViewModel.splitIntoPages(tiles, rows)
@@ -151,9 +159,39 @@ constructor(
                 }
         }
 
-        // Used to track if this is currently in the first page or not, for animations
-        LaunchedEffect(key1 = pagerState) {
-            snapshotFlow { pagerState.currentPage == 0 }.collect { viewModel.inFirstPage = it }
+        // The Remix editor shows the panel again, which is not the one that expands.
+        val preview = LocalQsPreviewTiles.current
+        if (preview == null) {
+            // Used to track if this is currently in the first page or not, for animations
+            LaunchedEffect(key1 = pagerState) {
+                snapshotFlow { pagerState.currentPage == 0 }.collect { viewModel.inFirstPage = it }
+            }
+        }
+        val dragging = preview?.dragging != null
+        val places =
+            if (remixStyle && (preview != null || remixFree)) {
+                remember(
+                    tiles,
+                    pageRows,
+                    remixTweaks,
+                    remixTheme,
+                    remixFree,
+                    *delegateGridViewModel.pageKeys,
+                ) {
+                    (delegateGridViewModel as? InfiniteGridViewModel)?.remixPlaces(
+                        tiles,
+                        pageRows,
+                        remixTheme,
+                        remixTweaks,
+                        remixFree,
+                    )
+                }
+            } else {
+                null
+            }
+        val freePlaces = places.takeIf { remixFree }
+        if (preview != null) {
+            PreviewPagerEffects(preview, pagerState, pages, places.orEmpty())
         }
 
         Column(modifier.logNestedScroll(logBuffer)) {
@@ -184,40 +222,121 @@ constructor(
                     Modifier.sysuiResTag("qs_pager")
                         .padding(horizontal = { -contentPaddingValue.roundToPx() })
                         .logPointerInput(logBuffer)
-                        .nestedScroll(nestedScrollConnection),
+                        .nestedScroll(nestedScrollConnection)
+                        .then(
+                            if (preview != null) {
+                                Modifier.onGloballyPositioned { preview.pager = it.boundsInRoot() }
+                            } else {
+                                Modifier
+                            }
+                        ),
                 contentPadding = contentPadding,
                 // Disable user scroll when the content is not visible to release any active
                 // MutatorMutex locks (e.g. if a gesture is interrupted by lock/transition).
                 // This prevents the pager from getting stuck in a scrolling state (b/506608442).
-                userScrollEnabled = isAlwaysComposedContentVisible(),
+                userScrollEnabled = isAlwaysComposedContentVisible() && !dragging,
                 pageSpacing = if (pages.size > 1) InterPageSpacing else 0.dp,
-                beyondViewportPageCount = 1,
+                // A free tile can be dragged to any page, which has to be there for it.
+                beyondViewportPageCount = if (dragging && remixFree) pages.size else 1,
                 verticalAlignment = Alignment.Top,
             ) { pageIndex ->
                 val page = pages[pageIndex]
 
-                with(delegateGridLayout) {
-                    TileGrid(
-                        tiles = page,
-                        modifier = Modifier,
-                        listening = listening,
-                        enableRevealEffect =
-                            if (TileRevealFlag.isEnabledInSingleShade && pageIndex == 0) {
-                                enableRevealEffect
-                            } else {
-                                false
-                            },
-                    )
+                val previewPage =
+                    if (preview != null) QsPreviewPage(pageIndex == pages.lastIndex, pageRows)
+                    else null
+                // The page of the dragged tile goes over the page that it is dragged to.
+                val lifted = preview?.dragging?.let { spec -> page.any { it.spec == spec } } == true
+
+                CompositionLocalProvider(
+                    LocalQsPreviewPage provides previewPage,
+                    LocalQsTilePlaces provides freePlaces,
+                ) {
+                    with(delegateGridLayout) {
+                        TileGrid(
+                            tiles = page,
+                            modifier = if (lifted) Modifier.zIndex(1f) else Modifier,
+                            listening = listening,
+                            enableRevealEffect =
+                                if (TileRevealFlag.isEnabledInSingleShade && pageIndex == 0) {
+                                    enableRevealEffect
+                                } else {
+                                    false
+                                },
+                        )
+                    }
                 }
             }
-            FooterBar(
-                buildNumberViewModelFactory = viewModel.buildNumberViewModelFactory,
-                pagerState = pagerState,
-                showArrowsInPager = viewModel.showArrowsInPagerDots,
-                editButtonViewModelFactory = viewModel.editModeButtonViewModelFactory,
-                isVisible = { listening() && layoutState.isIdle() },
-            )
+            if (preview != null) {
+                Row(
+                    modifier = Modifier.requiredHeight(FooterHeight).fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    PagerDots(
+                        pagerState = pagerState,
+                        activeColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        nonActiveColor =
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .5f),
+                        modifier = Modifier.wrapContentWidth(),
+                        showArrows = viewModel.showArrowsInPagerDots,
+                        clickToCyclePages = !viewModel.showArrowsInPagerDots,
+                    )
+                }
+            } else {
+                FooterBar(
+                    buildNumberViewModelFactory = viewModel.buildNumberViewModelFactory,
+                    pagerState = pagerState,
+                    showArrowsInPager = viewModel.showArrowsInPagerDots,
+                    editButtonViewModelFactory = viewModel.editModeButtonViewModelFactory,
+                    isVisible = { listening() && layoutState.isIdle() },
+                )
+            }
         }
+    }
+}
+
+/** Where the pager put the tiles with free placement, null while they fill the grid in order. */
+val LocalQsTilePlaces = compositionLocalOf<Map<TileSpec, TilePlacement>?> { null }
+
+/** Scrolls the preview of the Remix editor to the tile that is picked, added or dragged away. */
+@Composable
+private fun PreviewPagerEffects(
+    preview: QsPreviewTiles,
+    pagerState: PagerState,
+    pages: List<List<TileViewModel>>,
+    places: Map<TileSpec, TilePlacement>,
+) {
+    val selected = preview.selected
+    val reveal = preview.reveal
+    val dragging = preview.dragging != null
+    LaunchedEffect(selected, reveal, pages, dragging) {
+        if (dragging) return@LaunchedEffect
+        val spec = reveal ?: selected
+        val page = pages.indexOfFirst { page -> page.any { it.spec == spec } }
+        if (page >= 0) {
+            pagerState.animateScrollToPage(page)
+            if (reveal != null) preview.reveal = null
+        }
+    }
+    // A tile held at an edge of the pager asks for the page beside it.
+    LaunchedEffect(preview, pagerState) {
+        for (direction in preview.flips) {
+            val target = (pagerState.currentPage + direction).coerceIn(0, pagerState.pageCount - 1)
+            if (target != pagerState.currentPage) {
+                try {
+                    pagerState.animateScrollToPage(target)
+                } catch (e: CancellationException) {
+                    // A finger that takes over the pager ends the scroll, not the waiting.
+                    ensureActive()
+                }
+            }
+        }
+    }
+    SideEffect { preview.places = places }
+    DisposableEffect(preview, pagerState) {
+        preview.canFlip = { (pagerState.currentPage + it) in 0 until pagerState.pageCount }
+        onDispose { preview.canFlip = { true } }
     }
 }
 

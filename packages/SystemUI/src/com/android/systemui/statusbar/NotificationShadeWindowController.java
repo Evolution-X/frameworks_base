@@ -33,6 +33,9 @@ import java.util.function.Consumer;
  */
 public interface NotificationShadeWindowController extends RemoteInputController.Callback {
 
+    /** Sets whether the tile search of the QS editor has the focus, which needs the keyboard. */
+    default void setQsSearchFocused(boolean focused) {}
+
     /**
      * Registers a {@link StatusBarWindowCallback} to receive notifications about status bar
      * window state changes.

@@ -143,6 +143,7 @@ public class NotificationShadeWindowControllerImpl
     private boolean mHasTopUi;
     private float mScreenBrightnessDoze;
     private NotificationShadeWindowState mCurrentState = new NotificationShadeWindowState();
+    private boolean mQsSearchFocused;
     private NotificationShadeWindowState mPreviousState;
     private OtherwisedCollapsedListener mListener;
     private ForcePluginOpenListener mForcePluginOpenListener;
@@ -568,6 +569,12 @@ public class NotificationShadeWindowControllerImpl
         }
     }
 
+    @Override
+    public void setQsSearchFocused(boolean focused) {
+        mQsSearchFocused = focused;
+        apply(mCurrentState);
+    }
+
     private void applyFocusableFlag(NotificationShadeWindowState state) {
         boolean isQuickActionsVisible = SceneContainerFlag.isEnabled()
                 && mSceneInteractor.get().getTransitionState().getCurrentOverlays()
@@ -576,6 +583,7 @@ public class NotificationShadeWindowControllerImpl
                 && (state.shadeOrQsExpanded || isQuickActionsVisible);
         if (state.bouncerShowing && (state.keyguardOccluded || state.keyguardNeedsInput)
                 || (ENABLE_REMOTE_INPUT && state.remoteInputActive)
+                || (panelFocusable && mQsSearchFocused)
                 || state.glanceableHubShowing
                 || (StatusBarHeadline.isEnabled()
                         && state.headsUpPinnedStatus == PinnedStatus.PinnedByUser)) {

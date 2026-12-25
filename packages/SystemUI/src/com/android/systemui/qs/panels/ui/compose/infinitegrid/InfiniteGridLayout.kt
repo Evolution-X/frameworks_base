@@ -25,41 +25,66 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.nonInteractiveScrollbar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.booleanResource
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastMap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.scene.ContentScope
+import com.android.compose.modifiers.thenIf
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.grid.ui.compose.VerticalSpannedGrid
 import com.android.systemui.haptics.msdl.qs.TileHapticsViewModel
 import com.android.systemui.lifecycle.rememberViewModel
-import com.android.systemui.media.remedia.ui.compose.QsMediaTile
 import com.android.systemui.media.remedia.ui.viewmodel.MediaViewModel
 import com.android.systemui.qs.panels.shared.model.LocalQsStyle
 import com.android.systemui.qs.panels.shared.model.LocalQsTweaks
-import com.android.systemui.qs.panels.shared.model.QsMediaTileSize
+import com.android.systemui.qs.panels.shared.model.ONE_PAGE_ROWS
+import com.android.systemui.qs.panels.shared.model.QsModuleSlot
+import com.android.systemui.qs.panels.shared.model.QsModules
 import com.android.systemui.qs.panels.shared.model.SizedTileImpl
+import com.android.systemui.qs.panels.shared.model.TileCells
+import com.android.systemui.qs.panels.shared.model.TileMetrics
 import com.android.systemui.qs.panels.shared.model.cellsOf
+import com.android.systemui.qs.panels.shared.model.freeSpot
 import com.android.systemui.qs.panels.shared.model.isBeside
+import com.android.systemui.qs.panels.shared.model.isInGrid
 import com.android.systemui.qs.panels.shared.model.packTiles
+import com.android.systemui.qs.panels.shared.model.placeTiles
 import com.android.systemui.qs.panels.shared.model.remixColumns
 import com.android.systemui.qs.panels.ui.compose.EditTileListState
+import com.android.systemui.qs.panels.ui.compose.LocalQsEditPreview
+import com.android.systemui.qs.panels.ui.compose.LocalQsPreviewPage
+import com.android.systemui.qs.panels.ui.compose.LocalQsPreviewTiles
+import com.android.systemui.qs.panels.ui.compose.LocalQsTilePlaces
+import com.android.systemui.qs.panels.ui.compose.LocalRemixQsInteractor
 import com.android.systemui.qs.panels.ui.compose.PaginatableGridLayout
+import com.android.systemui.qs.panels.ui.compose.QsPlusTile
+import com.android.systemui.qs.panels.ui.compose.QsPreviewGrid
+import com.android.systemui.qs.panels.ui.compose.QsPreviewTile
 import com.android.systemui.qs.panels.ui.compose.TileListener
 import com.android.systemui.qs.panels.ui.compose.bounceableInfo
+import com.android.systemui.qs.panels.ui.compose.remixFreePlacement
 import com.android.systemui.qs.panels.ui.viewmodel.BounceableTileViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.DetailsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.EditModeHapticsViewModel
@@ -181,7 +206,8 @@ constructor(
 
     /**
      * Remix style: places the tiles of a page on a grid of cells. The player takes the cells of its
-     * size, and a look that makes every tile one column draws only icon tiles.
+     * size, and a look that makes every tile one column draws only icon tiles. In the editor this is
+     * the preview, whose tiles can be picked, moved and resized.
      */
     @Composable
     private fun ContentScope.RemixTileGrid(
@@ -197,55 +223,167 @@ constructor(
         val columns = tweaks.remixColumns(theme, viewModel.columnsWithMediaViewModel.columns)
         val largeTilesSpan = viewModel.columnsWithMediaViewModel.largeSpan
         val largeTiles by viewModel.iconTilesViewModel.largeTilesState
-        val tileHeight = tileLook(tileShapeStyle()).height
-        val mediaTileSize = tweaks.mediaSize ?: QsMediaTileSize.SQUARE
-        val placements =
-            remember(tiles, tweaks, theme, largeTiles, largeTilesSpan, columns) {
-                packTiles(
-                    tiles.map {
-                        tweaks.cellsOf(
-                            spec = it.spec.spec,
-                            theme = theme,
-                            isLarge = largeTiles.contains(it.spec),
-                            largeSpan = largeTilesSpan,
-                            columns = columns,
-                        )
-                    },
-                    columns,
-                )
+        val look = tileLook(tileShapeStyle())
+        val tileHeight = look.height
+        val preview = LocalQsPreviewTiles.current
+        val previewPage = LocalQsPreviewPage.current
+        val free = remixFreePlacement()
+        val shownTiles =
+            remember(tiles, tweaks, theme) { tiles.filter { tweaks.isInGrid(it.spec, theme) } }
+        val cells =
+            remember(shownTiles, tweaks, theme, largeTiles, largeTilesSpan, columns) {
+                shownTiles.map {
+                    tweaks.cellsOf(
+                        spec = it.spec.spec,
+                        theme = theme,
+                        isLarge = largeTiles.contains(it.spec),
+                        largeSpan = largeTilesSpan,
+                        columns = columns,
+                    )
+                }
             }
+        // The pager says where the tiles are. The Dual Shade panel has no pager, so it is all here.
+        val pagerPlaces = LocalQsTilePlaces.current
+        val unpaged = preview != null && previewPage == null
+        val ownPlaces =
+            remember(shownTiles, tweaks, theme, largeTiles, largeTilesSpan, columns, free, unpaged) {
+                if (pagerPlaces == null && (free || unpaged)) {
+                    viewModel.remixPlaces(shownTiles, ONE_PAGE_ROWS, theme, tweaks, free)
+                } else {
+                    null
+                }
+            }
+        val places = pagerPlaces ?: ownPlaces.takeIf { free }
+        // In the editor the last page ends with the plus tile, when a cell is left for it.
+        val plus = preview != null && previewPage?.last != false
+        val grid = remember { QsPreviewGrid() }
+        val pushed =
+            if (preview != null) grid.pushed?.takeIf { places == grid.pushedFrom } else null
+        val shoved =
+            pushed?.let {
+                shownTiles.mapIndexed { index, tile ->
+                    it[tile.spec]?.takeIf { place ->
+                        place.columns == cells[index].columns &&
+                            place.rows == cells[index].rows &&
+                            place.column + place.columns <= columns
+                    } ?: return@let null
+                }
+            }
+        val packed =
+            remember(shownTiles, cells, columns, plus, places, pushed) {
+                val all = if (plus) cells + TileCells(1, 1) else cells
+                if (shoved != null) {
+                    val taken = pushed.orEmpty().values.filter { it.column + it.columns <= columns }
+                    if (plus) shoved + taken.freeSpot(TileCells(1, 1), columns) else shoved
+                } else if (places == null) {
+                    packTiles(all, columns)
+                } else {
+                    val shown = shownTiles.map { places[it.spec]?.slot }
+                    val top = shown.mapNotNull { it?.row }.minOrNull() ?: 0
+                    val slots = shown.map { it?.copy(row = it.row - top) }
+                    placeTiles(all, if (plus) slots + listOf(null) else slots, columns)
+                }
+            }
+        val plusPlace =
+            packed.getOrNull(cells.size)?.takeIf {
+                previewPage == null || it.row < previewPage.rows
+            }
+        val placements = if (plusPlace != null) packed else packed.take(cells.size)
         val squishiness by viewModel.squishinessViewModel.squishiness.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
-        val columnSpacing = tweaks.spacing?.dp ?: dimensionResource(R.dimen.qs_tile_margin_horizontal)
-        val rowSpacing = tweaks.spacing?.dp ?: dimensionResource(R.dimen.qs_tile_margin_vertical)
+        val columnSpacing =
+            tweaks.spacing?.dp
+                ?: look.spacing
+                ?: dimensionResource(R.dimen.qs_tile_margin_horizontal)
+        val rowSpacing =
+            tweaks.spacing?.dp ?: look.spacing ?: dimensionResource(R.dimen.qs_tile_margin_vertical)
         val rowGap = with(LocalDensity.current) { rowSpacing.roundToPx() }
 
-        val bounceables = remember(tiles) { List(tiles.size) { BounceableTileViewModel() } }
+        // One cell with its gap, for the resize handle to snap to.
+        var gridWidth by remember { mutableIntStateOf(0) }
+        val (cellWidth, rowHeight) =
+            with(LocalDensity.current) {
+                val gapX = columnSpacing.toPx()
+                val cell = if (gridWidth > 0) (gridWidth - gapX * (columns - 1)) / columns else 0f
+                (if (cell > 0f) cell + gapX else 0f) to tileHeight.toPx() + rowSpacing.toPx()
+            }
+        if (preview != null) {
+            val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+            val metrics =
+                with(LocalDensity.current) {
+                    val gapX = columnSpacing.toPx()
+                    TileMetrics(cellWidth - gapX, tileHeight.toPx(), gapX, rowSpacing.toPx())
+                }
+            SideEffect {
+                grid.tiles = shownTiles.map { it.spec }
+                grid.columns = columns
+                grid.rows = previewPage?.rows ?: ONE_PAGE_ROWS
+                grid.metrics = metrics
+                grid.rtl = rtl
+                if (unpaged) preview.places = ownPlaces.orEmpty()
+            }
+            DisposableEffect(preview, unpaged) {
+                preview.grids.add(grid)
+                if (unpaged) preview.canFlip = { false }
+                onDispose {
+                    preview.grids.remove(grid)
+                    if (unpaged) preview.canFlip = { true }
+                }
+            }
+        }
+
+        val bounceables =
+            remember(shownTiles) { List(shownTiles.size) { BounceableTileViewModel() } }
         TilePlacementGrid(
             placements = placements,
             columns = columns,
             columnSpacing = columnSpacing,
             rowSpacing = rowSpacing,
-            keys = { tiles[it].spec },
-            modifier = modifier,
+            keys = { if (it < shownTiles.size) shownTiles[it].spec else PlusTileKey },
+            raised = {
+                preview != null && it < shownTiles.size && shownTiles[it].spec == preview.dragging
+            },
+            animate = preview?.settling == true,
+            emptyRowHeight = if (places != null) tileHeight else 0.dp,
+            modifier =
+                modifier.thenIf(preview != null) {
+                    Modifier.onSizeChanged { gridWidth = it.width }
+                        .onGloballyPositioned {
+                            grid.coordinates = it
+                            if (unpaged) preview?.pager = it.boundsInRoot()
+                        }
+                },
         ) { index ->
-            val tile = tiles[index]
+            if (index >= shownTiles.size) {
+                if (preview != null) {
+                    QsPlusTile(
+                        preview = preview,
+                        radius = look.inactiveRadius,
+                        modifier = Modifier.fillMaxWidth().height(tileHeight),
+                    )
+                }
+                return@TilePlacementGrid
+            }
+            val tile = shownTiles[index]
             val place = placements[index]
-            // The glass is a blur region of the window, which ignores the fade of the element.
-            val key = tile.spec.toElementKey(enableRevealEffect)
-            Element(key, Modifier) {
-                GlassFade({ key.currentAlpha() ?: 1f }) {
-                    if (tile.spec.spec == QsMediaTileSize.TILE_SPEC) {
-                        QsMediaTile(
-                            viewModelFactory = mediaViewModelFactory,
-                            size = mediaTileSize,
-                            modifier =
-                                Modifier.fillMaxWidth()
-                                    .height(tileHeight * place.rows + rowSpacing * (place.rows - 1)),
+            val height = tileHeight * place.rows + rowSpacing * (place.rows - 1)
+            val draw = QsModules[tile.spec.spec]?.draw
+            val content: @Composable () -> Unit = {
+                if (draw != null) {
+                    draw(
+                        QsModuleSlot(
+                            columns = place.columns,
+                            rows = place.rows,
+                            cut = false,
+                            gridColumns = columns,
+                            modifier = Modifier.fillMaxWidth().height(height),
                             squishGaps = { rowGap * (place.rows - 1) },
                             squishiness = { squishiness },
+                            mediaViewModelFactory = mediaViewModelFactory,
                         )
-                    } else {
+                    )
+                } else {
+                    PerTileLook(tile.spec) {
                         Tile(
                             tile = tile,
                             iconOnly = place.columns == 1,
@@ -264,7 +402,9 @@ constructor(
                                     // the player does not bounce.
                                     bouncesContainer = { other ->
                                         placements[other].columns > 1 &&
-                                            tiles[other].spec.spec != QsMediaTileSize.TILE_SPEC
+                                            shownTiles.getOrNull(other)?.let {
+                                                QsModules[it.spec.spec]?.draw == null
+                                            } == true
                                     },
                                 ),
                             detailsViewModel = detailsViewModel,
@@ -272,10 +412,27 @@ constructor(
                             requestToggleTextFeedback = textFeedbackViewModel::requestShowFeedback,
                             enableRevealEffect = enableRevealEffect,
                             rows = place.rows,
-                            height = tileHeight * place.rows + rowSpacing * (place.rows - 1),
+                            height = height,
                         )
                     }
                 }
+            }
+            if (preview != null) {
+                QsPreviewTile(
+                    preview = preview,
+                    spec = tile.spec,
+                    columns = place.columns,
+                    rows = place.rows,
+                    maxColumns = columns,
+                    cellWidth = cellWidth,
+                    rowHeight = rowHeight,
+                    radius = look.activeRadius,
+                    content = content,
+                )
+            } else {
+                // The glass is a blur region of the window, which ignores the fade of the element.
+                val key = tile.spec.toElementKey(enableRevealEffect)
+                Element(key, Modifier) { GlassFade({ key.currentAlpha() ?: 1f }) { content() } }
             }
         }
 
@@ -391,6 +548,46 @@ constructor(
             }
         LaunchedEffect(currentTiles, largeTiles) { listState.updateTiles(currentTiles, largeTiles) }
 
+        val remix = LocalRemixQsInteractor.current
+        if (LocalRemixQsStyle.current && LocalQsEditPreview.current != null && remix != null) {
+            // The Remix editor is the panel itself, which draws the tiles on its own columns.
+            RemixEditTileGrid(
+                tiles =
+                    RemixEditTiles(
+                        specs = currentTiles.map { it.tileSpec },
+                        columns = LocalQsTweaks.current.remixColumns(LocalQsStyle.current, columns),
+                        largeTilesSpecs = largeTiles,
+                        largeTilesSpan = largeTilesSpan,
+                    ),
+                allTiles = tiles,
+                modifier = modifier,
+                snapshotViewModel = snapshotViewModel,
+                qsStyleRepository = remix.repository,
+                onStopEditing = onStopEditing,
+                topBarActions = actions,
+            ) { action ->
+                // Opening the dialog doesn't require a snapshot
+                if (action != EditAction.ResetGrid) {
+                    snapshotViewModel.takeSnapshot(
+                        currentTiles.map { it.tileSpec },
+                        largeTiles,
+                        (action as? EditAction.SetTiles)?.undo,
+                    )
+                }
+
+                when (action) {
+                    is EditAction.AddTile -> onAddTile(action.tileSpec, currentTiles.size)
+                    is EditAction.InsertTile -> onAddTile(action.tileSpec, action.position)
+                    is EditAction.RemoveTile -> onRemoveTile(action.tileSpec)
+                    EditAction.ResetGrid -> dialogDelegate.showDialog()
+                    is EditAction.ResizeTile ->
+                        iconTilesViewModel.resize(action.tileSpec, action.toIcon)
+                    is EditAction.SetTiles -> onSetTiles(action.tileSpecs)
+                }
+            }
+            return
+        }
+
         DefaultEditTileGrid(
             listState = listState,
             allTiles = tiles,
@@ -435,3 +632,5 @@ constructor(
         }
     }
 }
+
+private object PlusTileKey

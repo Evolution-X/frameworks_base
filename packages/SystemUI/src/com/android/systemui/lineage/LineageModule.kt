@@ -32,6 +32,7 @@ import com.android.systemui.qs.tiles.DataSwitchTile
 import com.android.systemui.qs.tiles.FPSInfoTile
 import com.android.systemui.qs.tiles.HeadsUpTile
 import com.android.systemui.qs.tiles.LocaleTile
+import com.android.systemui.qs.tiles.ModesTile
 import com.android.systemui.qs.tiles.OnTheGoTile
 import com.android.systemui.qs.tiles.PowerShareTile
 import com.android.systemui.qs.tiles.PreferredNetworkTile
@@ -39,7 +40,9 @@ import com.android.systemui.qs.tiles.ProfilesTile
 import com.android.systemui.qs.tiles.ReadingModeTile
 import com.android.systemui.qs.tiles.RefreshRateTile
 import com.android.systemui.qs.tiles.RemixBrightnessTile
+import com.android.systemui.qs.tiles.RemixFocusTile
 import com.android.systemui.qs.tiles.RemixMediaTile
+import com.android.systemui.qs.tiles.RemixNetworkTile
 import com.android.systemui.qs.tiles.RemixSoundTile
 import com.android.systemui.qs.tiles.RemixVolumeTile
 import com.android.systemui.qs.tiles.ScreenshotTile
@@ -171,6 +174,18 @@ interface LineageModule {
     @IntoMap
     @StringKey(RemixSoundTile.TILE_SPEC)
     fun bindRemixSoundTile(remixSoundTile: RemixSoundTile): QSTileImpl<*>
+
+    /** Inject RemixNetworkTile into tileMap in QSModule */
+    @Binds
+    @IntoMap
+    @StringKey(RemixNetworkTile.TILE_SPEC)
+    fun bindRemixNetworkTile(remixNetworkTile: RemixNetworkTile): QSTileImpl<*>
+
+    /** Inject RemixFocusTile into tileMap in QSModule */
+    @Binds
+    @IntoMap
+    @StringKey(RemixFocusTile.TILE_SPEC)
+    fun bindRemixFocusTile(remixFocusTile: RemixFocusTile): QSTileImpl<*>
 
     /** Inject ProfilesTile into tileMap in QSModule */
     @Binds
@@ -594,6 +609,36 @@ interface LineageModule {
                     QSTileUIConfig.Resource(
                         iconRes = R.drawable.ic_volume_ringer,
                         labelRes = R.string.qs_sound_tile_label
+                    ),
+                instanceId = uiEventLogger.getNewInstanceId(),
+                category = TileCategory.UTILITIES,
+            )
+
+        @Provides
+        @IntoMap
+        @StringKey(RemixNetworkTile.TILE_SPEC)
+        fun provideRemixNetworkTile(uiEventLogger: QsEventLogger): QSTileConfig =
+            QSTileConfig(
+                tileSpec = TileSpec.create(RemixNetworkTile.TILE_SPEC),
+                uiConfig =
+                    QSTileUIConfig.Resource(
+                        iconRes = R.drawable.ic_qs_category_connectivty,
+                        labelRes = R.string.qs_network_tile_label
+                    ),
+                instanceId = uiEventLogger.getNewInstanceId(),
+                category = TileCategory.CONNECTIVITY,
+            )
+
+        @Provides
+        @IntoMap
+        @StringKey(RemixFocusTile.TILE_SPEC)
+        fun provideRemixFocusTile(uiEventLogger: QsEventLogger): QSTileConfig =
+            QSTileConfig(
+                tileSpec = TileSpec.create(RemixFocusTile.TILE_SPEC),
+                uiConfig =
+                    QSTileUIConfig.Resource(
+                        iconRes = ModesTile.ICON_RES_ID,
+                        labelRes = R.string.qs_focus_tile_label
                     ),
                 instanceId = uiEventLogger.getNewInstanceId(),
                 category = TileCategory.UTILITIES,

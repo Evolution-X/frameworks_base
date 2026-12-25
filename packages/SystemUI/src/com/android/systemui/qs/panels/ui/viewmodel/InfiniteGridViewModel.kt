@@ -23,8 +23,14 @@ import com.android.systemui.qs.panels.domain.interactor.QsShadeComponentsInterac
 import com.android.systemui.qs.panels.shared.model.QsStyle
 import com.android.systemui.qs.panels.shared.model.QsTweaks
 import com.android.systemui.qs.panels.shared.model.SizedTileImpl
+import com.android.systemui.qs.panels.shared.model.TileCells
+import com.android.systemui.qs.panels.shared.model.TilePlacement
 import com.android.systemui.qs.panels.shared.model.cellsOf
+import com.android.systemui.qs.panels.shared.model.isInGrid
+import com.android.systemui.qs.panels.shared.model.packPages
+import com.android.systemui.qs.panels.shared.model.pageTiles
 import com.android.systemui.qs.panels.shared.model.paginateTiles
+import com.android.systemui.qs.panels.shared.model.placeTiles
 import com.android.systemui.qs.panels.shared.model.remixColumns
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.EditModeLayoutTab
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.EditModeTabs
@@ -86,23 +92,69 @@ constructor(
 
     /**
      * The pages of the Remix grid. A tile can take several rows and columns, so the pages are cut
-     * by cells and not by rows of tiles.
+     * by cells and not by rows of tiles. With [free] the tiles stay in the cells they were put in.
      */
     fun splitIntoRemixPages(
         tiles: List<TileViewModel>,
         rows: Int,
         theme: QsStyle,
         tweaks: QsTweaks,
+        free: Boolean,
     ): List<List<TileViewModel>> {
-        val columns = tweaks.remixColumns(theme, columnsWithMediaViewModel.columns)
-        val largeTilesSpan = columnsWithMediaViewModel.largeSpan
-        val largeTiles = iconTilesViewModel.largeTilesState.value
-        val cells =
-            tiles.map {
-                val large = largeTiles.contains(it.spec)
-                tweaks.cellsOf(it.spec.spec, theme, large, largeTilesSpan, columns)
+        val shown = tiles.filter { tweaks.isInGrid(it.spec, theme) }
+        val pages =
+            if (free) {
+                pageTiles(placeFreely(shown, theme, tweaks), rows)
+            } else {
+                paginateTiles(remixCells(shown, theme, tweaks), remixColumns(theme, tweaks), rows)
             }
-        return paginateTiles(cells, columns, rows).map { page -> page.map { tiles[it] } }
+        return pages.map { page -> page.map { shown[it] } }
+    }
+
+    /** Where each tile of the Remix grid is, with the rows of its pages under each other. */
+    fun remixPlaces(
+        tiles: List<TileViewModel>,
+        rows: Int,
+        theme: QsStyle,
+        tweaks: QsTweaks,
+        free: Boolean,
+    ): Map<TileSpec, TilePlacement> {
+        val shown = tiles.filter { tweaks.isInGrid(it.spec, theme) }
+        val places =
+            if (free) {
+                placeFreely(shown, theme, tweaks)
+            } else {
+                packPages(remixCells(shown, theme, tweaks), remixColumns(theme, tweaks), rows)
+            }
+        return shown.map { it.spec }.zip(places).toMap()
+    }
+
+    private fun placeFreely(tiles: List<TileViewModel>, theme: QsStyle, tweaks: QsTweaks) =
+        placeTiles(
+            remixCells(tiles, theme, tweaks),
+            tiles.map { tweaks.tiles[it.spec.spec]?.slot },
+            remixColumns(theme, tweaks),
+        )
+
+    private fun remixColumns(theme: QsStyle, tweaks: QsTweaks): Int =
+        tweaks.remixColumns(theme, columnsWithMediaViewModel.columns)
+
+    private fun remixCells(
+        tiles: List<TileViewModel>,
+        theme: QsStyle,
+        tweaks: QsTweaks,
+    ): List<TileCells> {
+        val columns = remixColumns(theme, tweaks)
+        val largeTiles = iconTilesViewModel.largeTilesState.value
+        return tiles.map {
+            tweaks.cellsOf(
+                spec = it.spec.spec,
+                theme = theme,
+                isLarge = largeTiles.contains(it.spec),
+                largeSpan = columnsWithMediaViewModel.largeSpan,
+                columns = columns,
+            )
+        }
     }
 
     private fun widthOf(spec: TileSpec): Int {

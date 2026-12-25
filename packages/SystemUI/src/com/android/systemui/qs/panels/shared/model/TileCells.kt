@@ -8,8 +8,13 @@ package com.android.systemui.qs.panels.shared.model
 /** The grid cells a tile takes. */
 data class TileCells(val columns: Int, val rows: Int)
 
+data class TileSlot(val column: Int, val row: Int)
+
 /** Where a tile sits in the grid. */
-data class TilePlacement(val column: Int, val row: Int, val columns: Int, val rows: Int)
+data class TilePlacement(val column: Int, val row: Int, val columns: Int, val rows: Int) {
+    val slot: TileSlot
+        get() = TileSlot(column, row)
+}
 
 /** Tracks the taken cells of a grid and finds the first free spot for a tile. */
 private class CellGrid(private val columns: Int) {
@@ -39,7 +44,7 @@ private class CellGrid(private val columns: Int) {
         return true
     }
 
-    private fun take(column: Int, row: Int, tile: TileCells) {
+    fun take(column: Int, row: Int, tile: TileCells) {
         while (taken.size < row + tile.rows) taken.add(BooleanArray(columns))
         for (y in row until row + tile.rows) {
             for (x in column until column + tile.columns) taken[y][x] = true
@@ -51,6 +56,48 @@ private class CellGrid(private val columns: Int) {
 fun packTiles(tiles: List<TileCells>, columns: Int): List<TilePlacement> {
     val grid = CellGrid(columns)
     return tiles.map { checkNotNull(grid.place(it, Int.MAX_VALUE)) }
+}
+
+fun placeTiles(tiles: List<TileCells>, slots: List<TileSlot?>, columns: Int): List<TilePlacement> {
+    val fixed = HashMap<Int, TilePlacement>()
+    tiles.forEachIndexed { index, tile ->
+        val slot = slots[index] ?: return@forEachIndexed
+        val place =
+            TilePlacement(
+                slot.column.coerceIn(0, columns - tile.columns),
+                slot.row.coerceAtLeast(0),
+                tile.columns,
+                tile.rows,
+            )
+        if (fixed.values.none { it.overlaps(place) }) fixed[index] = place
+    }
+    val room = tiles.indices.sumOf { if (it in fixed) 0L else tiles[it].rows.toLong() }
+    val placed = HashMap(fixed.closeRows(room))
+    val grid = CellGrid(columns)
+    placed.values.forEach { grid.take(it.column, it.row, TileCells(it.columns, it.rows)) }
+    tiles.forEachIndexed { index, tile ->
+        if (index !in placed) placed[index] = checkNotNull(grid.place(tile, Int.MAX_VALUE))
+    }
+    val closed = placed.closeRows()
+    return tiles.indices.map { closed.getValue(it) }
+}
+
+internal fun TilePlacement.overlaps(other: TilePlacement): Boolean =
+    column < other.column + other.columns &&
+        other.column < column + columns &&
+        row - other.row < other.rows &&
+        other.row - row < rows
+
+internal fun <K> Map<K, TilePlacement>.closeRows(keep: Long = 0): Map<K, TilePlacement> {
+    var end = 0L
+    var closed = 0L
+    return entries
+        .sortedBy { it.value.row }
+        .associate { (key, place) ->
+            if (place.row - end > keep) closed += place.row - end - keep
+            end = maxOf(end, place.row.toLong() + place.rows)
+            key to place.copy(row = (place.row - closed).toInt())
+        }
 }
 
 fun List<TilePlacement>.isBeside(index: Int, other: Int): Boolean {
@@ -76,6 +123,48 @@ fun paginateTiles(tiles: List<TileCells>, columns: Int, rows: Int): List<List<In
     return pages
 }
 
+fun packPages(tiles: List<TileCells>, columns: Int, rows: Int): List<TilePlacement> {
+    val places = HashMap<Int, TilePlacement>()
+    var top = 0
+    paginateTiles(tiles, columns, rows).forEach { page ->
+        val packed = packTiles(page.map { tiles[it] }, columns)
+        page.forEachIndexed { at, index ->
+            places[index] = packed[at].copy(row = top + packed[at].row)
+        }
+        top += packed.maxOf { it.row + it.rows }
+    }
+    return tiles.indices.map { places.getValue(it) }
+}
+
+fun pageTiles(placements: List<TilePlacement>, rows: Int): List<List<Int>> {
+    val total = placements.maxOfOrNull { it.row + it.rows } ?: 0
+    val order =
+        placements.indices.sortedWith(compareBy({ placements[it].row }, { placements[it].column }))
+    val pages = mutableListOf<List<Int>>()
+    var start = 0
+    while (start < total) {
+        val full = if (total - start > rows) start + rows.coerceAtLeast(1) else total
+        var end = full
+        while (end > start && placements.crossed(end)) end--
+        if (end == start) {
+            end = full
+            while (placements.crossed(end)) end++
+        }
+        pages.add(order.filter { placements[it].row in start until end })
+        start = end
+    }
+    return pages
+}
+
+private fun List<TilePlacement>.crossed(row: Int): Boolean =
+    any { it.row < row && row < it.row + it.rows }
+
+fun List<TilePlacement>.freeSpot(tile: TileCells, columns: Int): TilePlacement {
+    val grid = CellGrid(columns)
+    forEach { grid.take(it.column, it.row, TileCells(it.columns, it.rows)) }
+    return checkNotNull(grid.place(tile, Int.MAX_VALUE))
+}
+
 /** The cells of the tile [spec], on a grid of [columns] columns. */
 fun QsTweaks.cellsOf(
     spec: String,
@@ -85,20 +174,8 @@ fun QsTweaks.cellsOf(
     columns: Int,
 ): TileCells {
     val shape = shapeFrom ?: theme
-    if (spec == QsMediaTileSize.TILE_SPEC) return mediaCells(shape, columns)
-    if (spec == QsVolumeSize.TILE_SPEC) {
-        return levelCells(shape, columns, volumeSize ?: QsVolumeSize.TALL, volumeLook)
-    }
-    if (spec == QsVolumeSize.BRIGHTNESS_SPEC) {
-        return levelCells(shape, columns, brightnessSize ?: QsVolumeSize.TALL, null)
-    }
-    if (spec == QsVolumeSize.SOUND_SPEC) {
-        return when (soundSize) {
-            QsVolumeSize.SMALL -> TileCells(1, 1)
-            QsVolumeSize.WIDE -> TileCells(columns, 1)
-            else -> TileCells(2.coerceAtMost(columns), 1)
-        }
-    }
+    val module = QsModules[spec]
+    if (module != null) return module.cellsIn(this, shape, columns)
     val long = TileCells(largeSpan.coerceAtMost(columns), 1)
     val own = tiles[spec]
     val auto =
@@ -114,38 +191,20 @@ fun QsTweaks.cellsOf(
     )
 }
 
-private fun QsTweaks.levelCells(
-    shape: QsStyle,
+/**
+ * The tweaks after [spec]'s corner was dragged to [columns] by [rows] cells on a grid of
+ * [gridColumns]. The player and the slider tiles keep their named sizes, so the nearest one is picked.
+ */
+fun QsTweaks.resized(
+    spec: String,
+    theme: QsStyle,
     columns: Int,
-    size: QsVolumeSize,
-    look: QsVolumeLook?,
-): TileCells {
-    val short = (tileHeight ?: if (shape == QsStyle.COMPACT) 48 else 64) < 56
-    val rows = if (short) 3 else 2
-    val half = 2.coerceAtMost(columns)
-    if (look == QsVolumeLook.STACK) {
-        return TileCells(if (size == QsVolumeSize.WIDE) columns else half, rows)
-    }
-    return when (size) {
-        QsVolumeSize.SMALL -> TileCells(1, 1)
-        QsVolumeSize.HALF -> TileCells(half, 1)
-        QsVolumeSize.WIDE -> TileCells(columns, 1)
-        QsVolumeSize.TALL -> TileCells(1, rows)
-        QsVolumeSize.SQUARE -> TileCells(half, rows)
-    }
-}
-
-private fun QsTweaks.mediaCells(shape: QsStyle, columns: Int): TileCells {
-    val short = (tileHeight ?: if (shape == QsStyle.COMPACT) 48 else 64) < 56
-    val block = if (columns >= 5) 3 else 2.coerceAtMost(columns)
-    val rows = if (short) 3 else 2
-    return when (mediaSize ?: QsMediaTileSize.SQUARE) {
-        QsMediaTileSize.SMALL -> TileCells(1, 1)
-        QsMediaTileSize.WIDE -> TileCells(columns, 1)
-        QsMediaTileSize.SQUARE -> TileCells(block, rows)
-        QsMediaTileSize.TALL -> TileCells(block, rows + 1)
-        QsMediaTileSize.FULL -> TileCells(columns, rows)
-    }
+    rows: Int,
+    gridColumns: Int,
+): QsTweaks {
+    val module = QsModules[spec]
+    if (module != null) return module.resized(this, shapeFrom ?: theme, columns, rows, gridColumns)
+    return withTile(spec) { it.copy(columns = columns, rows = rows.takeIf { r -> r > 1 }) }
 }
 
 /**
@@ -163,53 +222,5 @@ fun QsTweaks.remixColumns(theme: QsStyle, base: Int): Int =
 fun QsTweaks.remixRowsPerPage(base: Int): Int =
     if (scroll) ONE_PAGE_ROWS else (rowsPerPage ?: base).coerceAtLeast(1)
 
-private const val ONE_PAGE_ROWS = 1000
-
-/**
- * The tweaks after [spec]'s corner was dragged to [columns] by [rows] cells on a grid of
- * [gridColumns]. The player and the slider tiles keep their named sizes, so the nearest one is picked.
- */
-fun QsTweaks.resized(
-    spec: String,
-    theme: QsStyle,
-    columns: Int,
-    rows: Int,
-    gridColumns: Int,
-): QsTweaks {
-    val shape = shapeFrom ?: theme
-    val short = (tileHeight ?: if (shape == QsStyle.COMPACT) 48 else 64) < 56
-    val tall = if (short) 3 else 2
-    if (spec == QsMediaTileSize.TILE_SPEC) {
-        val size =
-            when {
-                rows == 1 && columns == 1 -> QsMediaTileSize.SMALL
-                rows == 1 -> QsMediaTileSize.WIDE
-                columns >= gridColumns -> QsMediaTileSize.FULL
-                rows > tall -> QsMediaTileSize.TALL
-                else -> QsMediaTileSize.SQUARE
-            }
-        return copy(mediaSize = size.takeIf { it != QsMediaTileSize.SQUARE })
-    }
-    if (spec == QsVolumeSize.TILE_SPEC || spec == QsVolumeSize.BRIGHTNESS_SPEC) {
-        val size =
-            when {
-                rows == 1 && columns == 1 -> QsVolumeSize.SMALL
-                rows == 1 && columns >= gridColumns -> QsVolumeSize.WIDE
-                rows == 1 -> QsVolumeSize.HALF
-                columns == 1 -> QsVolumeSize.TALL
-                else -> QsVolumeSize.SQUARE
-            }.takeIf { it != QsVolumeSize.TALL }
-        return if (spec == QsVolumeSize.TILE_SPEC) copy(volumeSize = size)
-        else copy(brightnessSize = size)
-    }
-    if (spec == QsVolumeSize.SOUND_SPEC) {
-        val size =
-            when {
-                columns == 1 -> QsVolumeSize.SMALL
-                columns >= gridColumns -> QsVolumeSize.WIDE
-                else -> null
-            }
-        return copy(soundSize = size)
-    }
-    return withTile(spec) { it.copy(columns = columns, rows = rows.takeIf { r -> r > 1 }) }
-}
+/** The rows of a page that holds every tile. */
+const val ONE_PAGE_ROWS = 1000

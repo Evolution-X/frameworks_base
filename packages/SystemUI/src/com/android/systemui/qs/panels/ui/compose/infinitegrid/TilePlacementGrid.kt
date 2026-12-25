@@ -17,13 +17,20 @@ import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.android.compose.modifiers.thenIf
 import com.android.systemui.qs.panels.shared.model.TilePlacement
+import com.android.systemui.qs.panels.ui.compose.animatePlacement
 import kotlin.math.roundToInt
 
 /**
  * A grid whose tiles can span rows as well as columns. One row tiles set the height of their row
  * and sit in the middle of it, and a taller tile only stretches the rows it spans when it doesn't
  * fit in them.
+ *
+ * @param raised whether a tile is drawn over the others, like the one that is dragged in the editor
+ * @param animate whether the tiles glide to a new place
+ * @param emptyRowHeight the height of a row without tiles
  */
 @Composable
 internal fun TilePlacementGrid(
@@ -33,7 +40,9 @@ internal fun TilePlacementGrid(
     rowSpacing: Dp,
     keys: (index: Int) -> Any,
     modifier: Modifier = Modifier,
-    itemModifier: (index: Int) -> Modifier = { Modifier },
+    raised: (index: Int) -> Boolean = { false },
+    animate: Boolean = false,
+    emptyRowHeight: Dp = 0.dp,
     content: @Composable (index: Int) -> Unit,
 ) {
     Layout(
@@ -41,7 +50,10 @@ internal fun TilePlacementGrid(
             placements.indices.forEach { index ->
                 key(keys(index)) {
                     val info = CollectionItemInfo(index, 1, 0, 1)
-                    Box(itemModifier(index).semantics { collectionItemInfo = info }) {
+                    Box(
+                        Modifier.thenIf(animate && !raised(index)) { Modifier.animatePlacement() }
+                            .semantics { collectionItemInfo = info }
+                    ) {
                         content(index)
                     }
                 }
@@ -81,6 +93,8 @@ internal fun TilePlacementGrid(
                 }
             }
         }
+        val emptyRow = emptyRowHeight.roundToPx()
+        heights.indices.forEach { if (heights[it] == 0) heights[it] = emptyRow }
         val tops = IntArray(rows)
         for (row in 1 until rows) tops[row] = tops[row - 1] + heights[row - 1] + gapY
         val height = if (rows == 0) 0 else tops[rows - 1] + heights[rows - 1]
@@ -91,6 +105,7 @@ internal fun TilePlacementGrid(
                 placeable.placeRelative(
                     (place.column * (cellWidth + gapX)).roundToInt(),
                     tops[place.row] + offset,
+                    zIndex = if (raised(index)) 1f else 0f,
                 )
             }
         }

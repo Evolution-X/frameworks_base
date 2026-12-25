@@ -62,6 +62,7 @@ import com.android.systemui.qs.panels.shared.model.QsShadeComponentOrdering
 import com.android.systemui.qs.panels.ui.compose.LocalRemixQsPanel
 import com.android.systemui.qs.panels.ui.compose.TileGrid
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalQsBrightness
+import com.android.systemui.qs.panels.ui.compose.remixSliderPlace
 import com.android.systemui.qs.panels.ui.viewmodel.QsShadeComponentsViewModel
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
@@ -91,11 +92,62 @@ fun ContentScope.QuickSettingsContent(
     // The slider and player tiles of the Remix style take the place of the bar and the card.
     val remix = LocalRemixQsPanel.current
     val playerInGrid = remix?.mediaInGrid == true
+    val slider =
+        remixSliderPlace(
+            isSupported = viewModel.isBrightnessSliderSupportedOnDisplay,
+            isVisible = viewModel.isBrightnessSliderVisible,
+            isAtBottom = viewModel.isBrightnessSliderAtBottom,
+        )
+    // Tall brightness and volume sliders can sit next to the player.
+    val showMedia = viewModel.showMedia && !playerInGrid
+    val slidersByMedia = remixSlidersByMedia(showMedia && !mediaInRow)
+
+    val mediaCard: @Composable () -> Unit = {
+        if (isAlwaysComposedContentVisible()) {
+            val currentIsTransitioningFromQuickSettingsToShade by
+                rememberUpdatedState(isTransitioningFromQuickSettingsToShade)
+            if (StatusBarHeadline.isEnabled) {
+                contentScope.Media(
+                    viewModelFactory = viewModel.mediaViewModelFactory,
+                    presentationStyle = MediaPresentationStyle.Default,
+                    behavior = QuickSettingsContainerViewModel.mediaUiBehavior,
+                    onDismissed = viewModel::onMediaSwipeToDismiss,
+                    mediaSquishiness = mediaSquishiness,
+                    location = Media.Location.QS,
+                    canShowMediaSettings = {
+                        !QuickSettingsContainerViewModel.mediaUiBehavior
+                            .isCarouselDismissible &&
+                            !currentIsTransitioningFromQuickSettingsToShade()
+                    },
+                )
+            } else { // StatusBarHeadline.isEnabled is false
+                Element(key = Media.Elements.MediaCarousel, modifier = Modifier) {
+                    contentScope.Media(
+                        viewModelFactory = viewModel.mediaViewModelFactory,
+                        presentationStyle = MediaPresentationStyle.Default,
+                        behavior = QuickSettingsContainerViewModel.mediaUiBehavior,
+                        onDismissed = viewModel::onMediaSwipeToDismiss,
+                        mediaSquishiness = mediaSquishiness,
+                        location = Media.Location.QS,
+                        canShowMediaSettings = {
+                            !QuickSettingsContainerViewModel.mediaUiBehavior
+                                .isCarouselDismissible &&
+                                !currentIsTransitioningFromQuickSettingsToShade()
+                        },
+                    )
+                }
+            }
+        } else {
+            // Add an empty box when QS content is not visible to keep the same number of
+            // elements.
+            Box(modifier = Modifier)
+        }
+    }
 
     QuickSettingsPanelLayout(
         brightness =
             @Composable {
-                if (viewModel.isBrightnessSliderVisible && remix?.brightnessInGrid != true) {
+                if (slider.isVisible && !slidersByMedia) {
                     var isBrightnessSliderInteractable by remember { mutableStateOf(false) }
                     LaunchedEffect(Unit) {
                         snapshotFlow { Elements.QuickSettingsContent.currentAlpha() }
@@ -170,51 +222,21 @@ fun ContentScope.QuickSettingsContent(
             },
         media =
             @Composable {
-                if (isAlwaysComposedContentVisible()) {
-                    val currentIsTransitioningFromQuickSettingsToShade by
-                        rememberUpdatedState(isTransitioningFromQuickSettingsToShade)
-                    if (StatusBarHeadline.isEnabled) {
-                        contentScope.Media(
-                            viewModelFactory = viewModel.mediaViewModelFactory,
-                            presentationStyle = MediaPresentationStyle.Default,
-                            behavior = QuickSettingsContainerViewModel.mediaUiBehavior,
-                            onDismissed = viewModel::onMediaSwipeToDismiss,
-                            mediaSquishiness = mediaSquishiness,
-                            location = Media.Location.QS,
-                            canShowMediaSettings = {
-                                !QuickSettingsContainerViewModel.mediaUiBehavior
-                                    .isCarouselDismissible &&
-                                    !currentIsTransitioningFromQuickSettingsToShade()
-                            },
-                        )
-                    } else { // StatusBarHeadline.isEnabled is false
-                        Element(key = Media.Elements.MediaCarousel, modifier = Modifier) {
-                            contentScope.Media(
-                                viewModelFactory = viewModel.mediaViewModelFactory,
-                                presentationStyle = MediaPresentationStyle.Default,
-                                behavior = QuickSettingsContainerViewModel.mediaUiBehavior,
-                                onDismissed = viewModel::onMediaSwipeToDismiss,
-                                mediaSquishiness = mediaSquishiness,
-                                location = Media.Location.QS,
-                                canShowMediaSettings = {
-                                    !QuickSettingsContainerViewModel.mediaUiBehavior
-                                        .isCarouselDismissible &&
-                                        !currentIsTransitioningFromQuickSettingsToShade()
-                                },
-                            )
-                        }
-                    }
+                if (slidersByMedia) {
+                    RemixMediaRow(
+                        media = mediaCard,
+                        brightness =
+                            viewModel.brightnessSliderViewModel.takeIf { slider.isVisible },
+                    )
                 } else {
-                    // Add an empty box when QS content is not visible to keep the same number of
-                    // elements.
-                    Box(modifier = Modifier)
+                    mediaCard()
                 }
             },
         ordering = shadeComponentsViewModel?.qsShadeComponents,
         mediaInRow = mediaInRow && !playerInGrid,
-        showMedia = viewModel.showMedia && !playerInGrid,
+        showMedia = showMedia,
         isMediaAbove = remix != null && remix.tweaks.mediaPlaceIn(remix.look) == QsMediaPlace.ABOVE,
-        isBrightnessAtBottom = viewModel.isBrightnessSliderAtBottom,
+        isBrightnessAtBottom = slider.isAtBottom,
         modifier =
             modifier
                 .element(Elements.QuickSettingsContent)

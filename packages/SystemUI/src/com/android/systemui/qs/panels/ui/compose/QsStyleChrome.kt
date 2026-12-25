@@ -37,9 +37,12 @@ import com.android.systemui.qs.panels.shared.model.LocalQsTweaks
 import com.android.systemui.qs.panels.shared.model.QsGlass
 import com.android.systemui.qs.panels.shared.model.QsGlassTune
 import com.android.systemui.qs.panels.shared.model.QsStyle
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.OriginOn
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.glassAlphas
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.inkOn
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.liquidRim
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.originInk
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.originVeil
 import com.android.systemui.res.R
 
 fun SliderColors.glassy(glass: QsGlass, tune: QsGlassTune): SliderColors {
@@ -125,6 +128,15 @@ fun qsStyleSliderColors(style: QsStyle): SliderColors? {
                     activeTrackColor = vivid,
                     inactiveTrackColor = Color(0xFF110D0C),
                 )
+        QsStyle.ORIGIN ->
+            SliderDefaults.colors()
+                .copy(
+                    thumbColor = OriginOn,
+                    activeTrackColor = OriginOn,
+                    inactiveTrackColor = originVeil(),
+                    activeTickColor = originInk(tone),
+                    inactiveTickColor = scheme.onSurface,
+                )
         else -> null
     }
 }
@@ -184,6 +196,8 @@ fun qsStyleSliderDimensions(
                 trackHeight = 18.dp,
                 verticalPadding = 8.dp,
             )
+        QsStyle.ORIGIN ->
+            default.copy(iconSize = DpSize(24.dp, 24.dp), trackHeight = 48.dp, thumbHeight = 56.dp)
         else -> default
     }
 

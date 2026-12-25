@@ -126,6 +126,7 @@ enum class QsSliderPercent {
 fun levelLookFor(own: QsVolumeLook?, theme: QsStyle, liquidGlass: Boolean): QsVolumeLook =
     own
         ?: when {
+            theme == QsStyle.ORIGIN -> QsVolumeLook.FILL
             liquidGlass -> QsVolumeLook.LIQUID
             theme == QsStyle.CLASSIC || theme == QsStyle.SOFT -> QsVolumeLook.SLIDER
             theme == QsStyle.BLUEPRINT -> QsVolumeLook.BLOCKS
@@ -154,11 +155,13 @@ enum class QsVolumeTap {
 data class QsTileTweak(
     val columns: Int? = null,
     val rows: Int? = null,
+    val slot: TileSlot? = null,
     val color: Int? = null,
     val icon: String? = null,
     val hideLabel: Boolean = false,
     /** The theme this one tile is drawn in, on the panel's grid. */
     val look: QsStyle? = null,
+    val chips: List<String>? = null,
 ) {
     val isEmpty: Boolean
         get() = this == QsTileTweak()
@@ -169,6 +172,7 @@ data class QsTweaks(
     val columns: Int? = null,
     val rowsPerPage: Int? = null,
     val scroll: Boolean = false,
+    val freePlacement: Boolean = false,
     val tileHeight: Int? = null,
     val spacing: Int? = null,
     val sizing: QsTileSizing? = null,
@@ -213,15 +217,26 @@ data class QsTweaks(
         return copy(tiles = if (tile.isEmpty) tiles - spec else tiles + (spec to tile))
     }
 
-    /**
-     * Where the media player sits. In the grid it is the Media tile when that is added, and the
-     * stock card under the tiles when it is not. Above and below put the card there and keep the
-     * Media tile out of the grid.
-     */
-    fun mediaPlaceIn(theme: QsStyle): QsMediaPlace = mediaPlace ?: QsMediaPlace.GRID
+    fun withSlots(slots: Map<String, TileSlot>): QsTweaks =
+        slots.entries.fold(this) { tweaks, (spec, slot) ->
+            tweaks.withTile(spec) { it.copy(slot = slot) }
+        }
+
+    fun withoutSlots(): QsTweaks =
+        tiles.keys.fold(this) { tweaks, spec -> tweaks.withTile(spec) { it.copy(slot = null) } }
+
+    /** Circles keeps its player under the tiles, with tall sliders beside it. */
+    fun mediaPlaceIn(theme: QsStyle): QsMediaPlace =
+        mediaPlace
+            ?: if ((shapeFrom ?: theme) == QsStyle.CIRCLES) QsMediaPlace.BELOW else QsMediaPlace.GRID
 
     fun slidersByMediaIn(theme: QsStyle): Boolean =
         slidersByMedia ?: ((shapeFrom ?: theme) == QsStyle.CIRCLES)
+
+    fun sliderPercentIn(theme: QsStyle): QsSliderPercent =
+        sliderPercent
+            ?: if ((sliderFrom ?: theme) == QsStyle.ORIGIN) QsSliderPercent.DRAG
+            else QsSliderPercent.ALWAYS
 }
 
 val LocalQsTweaks = staticCompositionLocalOf { QsTweaks() }
@@ -304,6 +319,7 @@ object QsTweaksCodec {
             putOpt("columns", columns)
             putOpt("rowsPerPage", rowsPerPage)
             if (scroll) put("scroll", true)
+            if (freePlacement) put("freePlacement", true)
             putOpt("tileHeight", tileHeight)
             putOpt("spacing", spacing)
             putOpt("sizing", sizing?.name)
@@ -353,6 +369,7 @@ object QsTweaksCodec {
             columns = intOrNull("columns"),
             rowsPerPage = intOrNull("rowsPerPage"),
             scroll = optBoolean("scroll"),
+            freePlacement = optBoolean("freePlacement"),
             tileHeight = intOrNull("tileHeight"),
             spacing = intOrNull("spacing"),
             sizing = enumOrNull<QsTileSizing>("sizing"),
@@ -397,10 +414,13 @@ object QsTweaksCodec {
         JSONObject().apply {
             putOpt("columns", columns)
             putOpt("rows", rows)
+            putOpt("column", slot?.column)
+            putOpt("row", slot?.row)
             putOpt("color", color)
             putOpt("icon", icon)
             if (hideLabel) put("hideLabel", true)
             putOpt("look", look?.value)
+            putOpt("chips", chips?.joinToString(","))
         }
 
     private fun JSONObject.toTiles(): Map<String, QsTileTweak> = buildMap {
@@ -411,16 +431,24 @@ object QsTweaksCodec {
                 QsTileTweak(
                     columns = tile.intOrNull("columns"),
                     rows = tile.intOrNull("rows"),
+                    slot = tile.slotOrNull(),
                     color = tile.intOrNull("color"),
                     icon = tile.optString("icon").takeIf { it.isNotEmpty() },
                     hideLabel = tile.optBoolean("hideLabel"),
                     look = tile.styleOrNull("look"),
+                    chips = tile.optString("chips").takeIf { it.isNotEmpty() }?.split(","),
                 ),
             )
         }
     }
 
     private fun JSONObject.intOrNull(key: String): Int? = if (has(key)) optInt(key) else null
+
+    private fun JSONObject.slotOrNull(): TileSlot? {
+        val column = intOrNull("column") ?: return null
+        val row = intOrNull("row") ?: return null
+        return TileSlot(column, row)
+    }
 
     private fun JSONObject.styleOrNull(key: String): QsStyle? =
         intOrNull(key)?.let { value -> QsStyle.entries.firstOrNull { it.value == value } }

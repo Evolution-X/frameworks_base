@@ -19,15 +19,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -50,11 +53,13 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -77,6 +82,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.android.compose.theme.LocalAndroidColorScheme
 import com.android.systemui.common.shared.model.Icon
+import com.android.systemui.qs.panels.shared.model.LocalQsGlass
 import com.android.systemui.qs.panels.shared.model.LocalQsStyle
 import com.android.systemui.qs.panels.shared.model.LocalQsTweaks
 import com.android.systemui.qs.shared.style.liquidGlassRim
@@ -108,6 +114,7 @@ internal data class TileLook(
     val labelStyle: TextStyle?,
     val secondaryLabelStyle: TextStyle?,
     val caps: Boolean = false,
+    val spacing: Dp? = null,
 )
 
 /** The style a tile takes its shape and layout from. */
@@ -203,6 +210,8 @@ internal fun themeTileLook(style: QsStyle): TileLook {
         // The toggle is Duo's whole left segment, as tall as the tile.
         QsStyle.DUO -> look(60, 20, 60, 22, 22, type.titleSmall, type.labelMedium)
         QsStyle.SOFT -> look(64, 22, 40, 22, 22, type.titleSmall, type.labelMedium)
+        QsStyle.ORIGIN ->
+            look(74, 18, 42, 24, 30, type.titleSmall, type.labelMedium).copy(spacing = 20.dp)
     }
 }
 
@@ -228,6 +237,26 @@ private val RemixOff = Color(0xFF1E2024)
 private val RemixOffChip = Color(0xFF2B2E33)
 private val RemixOffText = Color(0xFFE9EAEC)
 private val RemixOffMuted = Color(0xFF9DA1A7)
+
+internal val OriginOn = Color.White.copy(alpha = .95f)
+internal val OriginVeil = Color(0x40EBEBEB)
+private val OriginGlassVeil = Color(0x8CEBEBEB)
+internal val OriginChip = 56.dp
+private val OriginGap = 4.dp
+private val OriginLine = 14.sp
+private val OriginLabelSizes =
+    TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 12.sp, stepSize = .5.sp)
+
+@Composable
+@ReadOnlyComposable
+internal fun originVeil(): Color =
+    if (LocalQsGlass.current == QsGlass.SOLID) OriginVeil else OriginGlassVeil
+
+@Composable
+@ReadOnlyComposable
+internal fun originInk(tone: Color?): Color =
+    tone?.let { if (it.luminance() > .3f) lerpColor(it, Color.Black, .5f) else it }
+        ?: colorResource(android.R.color.system_primary_light)
 
 /** A dark version of a light color, or white on a dark one, to draw on top of it. */
 fun Color.inkOn(): Color =
@@ -365,6 +394,33 @@ internal fun styledTileColors(
                     secondaryLabel = if (active) vivid else scheme.onSurfaceVariant,
                     icon = if (active) vivid else scheme.onSurface.copy(alpha = .75f),
                 )
+            QsStyle.ORIGIN -> {
+                val veil = originVeil()
+                val ink = originInk(tone)
+                when {
+                    !active ->
+                        TileColors(
+                            background = if (iconOnly) Color.Transparent else veil,
+                            iconBackground =
+                                if (iconOnly) veil else scheme.onSurface.copy(alpha = .1f),
+                            label = scheme.onSurface,
+                            secondaryLabel = scheme.onSurfaceVariant,
+                            icon = scheme.onSurface,
+                        )
+                    iconOnly ->
+                        TileColors(Color.Transparent, OriginOn, scheme.onSurface,
+                            scheme.onSurfaceVariant, ink)
+                    else ->
+                        TileColors(
+                            background = OriginOn,
+                            iconBackground = ink.copy(alpha = .12f),
+                            label = colorResource(android.R.color.system_on_surface_light),
+                            secondaryLabel =
+                                colorResource(android.R.color.system_on_surface_variant_light),
+                            icon = ink,
+                        )
+                }
+            }
             // Compact and Cards: stock colors, but dual target tiles fill too.
             else -> filled(active, surface, tone)
         }
@@ -462,14 +518,18 @@ internal fun TileColors.withFills(
                 null -> this
             }
         }
-        STATE_INACTIVE ->
+        STATE_INACTIVE -> {
+            fun off(fill: Color) =
+                if (chipFills) copy(background = Color.Transparent, iconBackground = fill)
+                else copy(background = fill)
             when (tweaks.offFill) {
-                QsOffFill.SURFACE -> copy(background = surface)
+                QsOffFill.SURFACE -> off(surface)
                 QsOffFill.CLEAR,
                 QsOffFill.OUTLINE -> copy(background = Color.Transparent)
-                QsOffFill.DARK -> copy(background = TweakOffDark)
+                QsOffFill.DARK -> off(TweakOffDark)
                 null -> this
             }
+        }
         else -> this
     }
 }
@@ -552,8 +612,11 @@ internal fun tileLayout(
         shape == QsStyle.CARDS -> TileLayout.Stack
         shape == QsStyle.CLASSIC || shape == QsStyle.SHAPES -> TileLayout.Under
         small ->
-            if (shape == QsStyle.CIRCLES || shape == QsStyle.BENTO) TileLayout.Under
-            else TileLayout.Icon
+            if (shape == QsStyle.CIRCLES || shape == QsStyle.BENTO || shape == QsStyle.ORIGIN) {
+                TileLayout.Under
+            } else {
+                TileLayout.Icon
+            }
         rows >= 2 -> TileLayout.Stack
         shape == QsStyle.DUO -> TileLayout.Duo
         else -> TileLayout.Row
@@ -718,15 +781,24 @@ internal fun Modifier.remixFill(active: Boolean, opacity: Float = 1f, tone: Colo
 }
 
 @Composable
-private fun StyledLabel(text: String, color: Color, style: TextStyle, modifier: Modifier = Modifier) {
+private fun StyledLabel(
+    text: String,
+    color: Color,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    lines: Int = 1,
+    autoSize: TextAutoSize? = null,
+) {
     val animated by animateColorAsState(color, label = "QSTileStyledLabelColor")
     val font = LocalQsTweaks.current.font
     BasicText(
         text = if (font == QsTileFont.CAPS) text.uppercase() else text,
         style = if (font == QsTileFont.MONO) style.copy(fontFamily = MonoFont) else style,
         color = { animated },
-        maxLines = 1,
+        maxLines = lines,
+        minLines = lines,
         overflow = TextOverflow.Ellipsis,
+        autoSize = autoSize,
         modifier = modifier.clearAndSetSemantics {},
     )
 }
@@ -796,6 +868,61 @@ internal fun CircleTileContent(
                     textAlign = TextAlign.Center,
                 ),
         )
+    }
+}
+
+@Composable
+internal fun OriginTileContent(
+    label: String?,
+    iconProvider: Context.() -> Icon,
+    colors: TileColors,
+    iconSize: Dp,
+    room: Dp,
+    glass: Modifier,
+    modifier: Modifier = Modifier,
+    iconModifier: Modifier = Modifier,
+    decor: Modifier = Modifier,
+) {
+    val chip by animateColorAsState(colors.iconBackground, label = "QSTileOriginChip")
+    val line = with(LocalDensity.current) { OriginLine.toDp() }
+    // A second label line only where the full chip still fits above it.
+    val lines = if (room - OriginGap - line * 2 >= OriginChip) 2 else 1
+    val size =
+        minOf(OriginChip, if (label == null) room - 8.dp else room - OriginGap - line * lines)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(OriginGap, Alignment.CenterVertically),
+        modifier = modifier.fillMaxSize(),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier =
+                iconModifier
+                    .sizeIn(maxWidth = size, maxHeight = size)
+                    .aspectRatio(1f)
+                    .then(decor)
+                    .clip(CircleShape)
+                    .drawBehind { drawRect(chip) }
+                    .then(glass),
+        ) {
+            SmallTileContent(iconProvider = iconProvider, color = colors.icon, size = { iconSize })
+        }
+        if (label != null) {
+            StyledLabel(
+                text = label,
+                color = colors.label,
+                style =
+                    MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 12.sp,
+                        lineHeight = OriginLine,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                    ),
+                modifier = Modifier.padding(horizontal = 4.dp),
+                lines = lines,
+                autoSize = OriginLabelSizes,
+            )
+        }
     }
 }
 

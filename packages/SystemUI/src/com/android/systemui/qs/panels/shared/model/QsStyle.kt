@@ -21,11 +21,12 @@ enum class QsStyle(val value: Int) {
     SHAPES(10),
     BLUEPRINT(11),
     DUO(12),
-    SOFT(13);
+    SOFT(13),
+    ORIGIN(14);
 
     /** Every tile is one column wide and shows its label. */
     val uniformTiles: Boolean
-        get() = this == CLASSIC || this == CARDS || this == SHAPES
+        get() = this == CLASSIC || this == CARDS || this == SHAPES || this == ORIGIN
 
     fun columns(base: Int): Int =
         when (this) {

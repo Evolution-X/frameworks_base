@@ -114,12 +114,12 @@ import com.android.systemui.qs.flags.QsDetailedView
 import com.android.systemui.qs.panels.shared.flags.QsLayoutMode
 import com.android.systemui.qs.panels.shared.model.QsShadeComponent
 import com.android.systemui.qs.panels.shared.model.QsShadeComponentOrdering
-import com.android.systemui.qs.panels.ui.compose.EditMode
 import com.android.systemui.qs.panels.ui.compose.LocalRemixQsPanel
 import com.android.systemui.qs.panels.ui.compose.RemixQsTheme
 import com.android.systemui.qs.panels.ui.compose.TileDetails
 import com.android.systemui.qs.panels.ui.compose.TileGrid
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalQsBrightness
+import com.android.systemui.qs.panels.ui.compose.remixSliderPlace
 import com.android.systemui.qs.panels.ui.compose.toolbar.Toolbar
 import com.android.systemui.qs.panels.ui.viewmodel.QsShadeComponentsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toolbar.ToolbarViewModel
@@ -429,8 +429,9 @@ private fun ContentScope.QuickSettingsContainer(
                     // If the scrollbar is enabled, the horizontal padding will be
                     // set in the scrollable content instead of in the container so
                     // that to position the scrollbar at the edge.
-                    EditMode(
-                        viewModel = containerViewModel.editModeViewModel,
+                    QsEditMode(
+                        containerViewModel = containerViewModel,
+                        isDualShade = true,
                         modifier =
                             Modifier.fillMaxWidth()
                                 .padding(vertical = QuickSettingsShade.Dimensions.VerticalPadding)
@@ -546,14 +547,18 @@ private fun ContentScope.QuickSettingsLayout(
 
         // The slider and player tiles of the Remix style take the place of the sliders and the card.
         val remix = LocalRemixQsPanel.current
-        val showBrightness =
-            qsContainerViewModel.isBrightnessSliderVisible && remix?.brightnessInGrid != true
+        val slider =
+            remixSliderPlace(
+                isSupported = qsContainerViewModel.isBrightnessSliderSupportedOnDisplay,
+                isVisible = qsContainerViewModel.isBrightnessSliderVisible,
+                isAtBottom = qsContainerViewModel.isBrightnessSliderAtBottom,
+            )
+        val showBrightness = slider.isVisible
 
         QuickSettingsLayoutContent(
             buildNumberViewModelFactory = buildNumberViewModelFactory,
             showMedia = qsContainerViewModel.showMedia && remix?.mediaInGrid != true,
-            isBrightnessAtBottom =
-                showBrightness && qsContainerViewModel.isBrightnessSliderAtBottom,
+            isBrightnessAtBottom = showBrightness && slider.isAtBottom,
             shadeComponentsViewModel = shadeComponentsViewModel,
             media = {
                 Media(

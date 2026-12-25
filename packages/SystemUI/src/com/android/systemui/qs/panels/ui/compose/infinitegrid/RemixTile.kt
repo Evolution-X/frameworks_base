@@ -15,6 +15,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -38,6 +39,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -67,6 +69,7 @@ import com.android.systemui.qs.panels.shared.model.LocalQsGlass
 import com.android.systemui.qs.panels.shared.model.LocalQsGlassTune
 import com.android.systemui.qs.panels.shared.model.LocalQsTweaks
 import com.android.systemui.qs.panels.shared.model.QsGlass
+import com.android.systemui.qs.panels.shared.model.QsModules
 import com.android.systemui.qs.panels.shared.model.QsOffFill
 import com.android.systemui.qs.panels.shared.model.QsOnFill
 import com.android.systemui.qs.panels.shared.model.QsStyle
@@ -79,9 +82,6 @@ import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toIconProvider
 import com.android.systemui.qs.panels.ui.viewmodel.toUiState
 import com.android.systemui.qs.pipeline.shared.TileSpec
-import com.android.systemui.qs.tiles.RemixBrightnessTile
-import com.android.systemui.qs.tiles.RemixSoundTile
-import com.android.systemui.qs.tiles.RemixVolumeTile
 import com.android.systemui.qs.shared.style.glassPress
 import com.android.systemui.qs.shared.style.glassRim
 import com.android.systemui.qs.tunable.qsTileRevealTunableAsState
@@ -130,19 +130,11 @@ fun ContentScope.RemixTile(
 
         val tweaks = LocalQsTweaks.current
         val tileTweak = tweaks.tiles[tile.spec.spec]
-        val volume =
-            when (tile.spec.spec) {
-                RemixVolumeTile.TILE_SPEC -> rememberVolumeTile(tweaks)
-                RemixBrightnessTile.TILE_SPEC -> rememberBrightnessTile(tweaks)
-                else -> null
-            }
-        val sound =
-            if (tile.spec.spec == RemixSoundTile.TILE_SPEC && !iconOnly) rememberSoundMode()
-            else null
-        // A slider tile is drawn as an off tile, and its fill is the level.
-        val paintState =
-            if (volume != null || sound != null) uiState.copy(visualState = STATE_INACTIVE)
-            else uiState
+        // The sliders, the sound modes and the network card draw their own content.
+        val body = QsModules[tile.spec.spec]?.body?.invoke(tweaks, iconOnly, isVisible)
+        val volume = body as? VolumeTileState
+        // They are drawn as an off tile, and the fill of a slider is the level.
+        val paintState = if (body != null) uiState.copy(visualState = STATE_INACTIVE) else uiState
         val shape = tileShapeStyle()
         val paint = tilePaintStyle()
         val glass = LocalQsGlass.current
@@ -153,8 +145,19 @@ fun ContentScope.RemixTile(
         val tone = ownColor ?: tweaks.accent?.let { Color(it) }
         val layout =
             tileLayout(shape, tweaks.label, tileTweak?.hideLabel == true, iconOnly, rows)
+        // An Origin tile is a round chip with its label under it, not a filled tile.
+        val originChip =
+            shape == QsStyle.ORIGIN &&
+                iconOnly &&
+                body == null &&
+                tweaks.iconBacking == null &&
+                (layout == TileLayout.Under || layout == TileLayout.Icon)
         val chipFills =
-            layout == TileLayout.Under && (shape == QsStyle.CIRCLES || shape == QsStyle.SHAPES)
+            originChip ||
+                layout == TileLayout.Under &&
+                    (shape == QsStyle.CIRCLES ||
+                        shape == QsStyle.SHAPES ||
+                        shape == QsStyle.ORIGIN && iconOnly)
         val chipShape =
             tweaks.iconBacking.chipShape(uiState.label)
                 ?: CircleShape.takeIf {
@@ -165,7 +168,7 @@ fun ContentScope.RemixTile(
                 }
         val colors =
             RemixTileDefaults.getColorForState(paintState, iconOnly, paint, tone)
-                .let { if (volume != null || sound != null) it.withLevelTrack(paint) else it }
+                .let { if (body != null) it.withLevelTrack(paint) else it }
                 .withFills(tweaks, paintState.visualState, tone, ownColor != null, chipFills)
                 .withBacking(tweaks.iconBacking, active, tone)
                 .let {
@@ -180,7 +183,9 @@ fun ContentScope.RemixTile(
                         it
                     }
                 }
-                .glassy(glass, active, tune)
+                .let {
+                    if (active && paint == QsStyle.ORIGIN) it else it.glassy(glass, active, tune)
+                }
         val hapticsViewModel: TileHapticsViewModel? =
             if (rememberTileHaptic()) {
                 rememberViewModel(traceName = "TileHapticsViewModel") {
@@ -191,23 +196,25 @@ fun ContentScope.RemixTile(
             }
 
         val tileShape by RemixTileDefaults.animateTileShapeAsState(paintState, look)
+        val decorShape = if (originChip) CircleShape else tileShape
+        val decorRadius = if (originChip) OriginChip / 2 else look.activeRadius
         // A picked fill replaces the theme's outline and glow.
         val repainted =
             if (active) tweaks.onFill != null || ownColor != null else tweaks.offFill != null
         val styleModifier =
             when {
                 tweaks.glow != null ->
-                    Modifier.tweakGlow(active, look.activeRadius, tweaks.glow, tone)
+                    Modifier.tweakGlow(active, decorRadius, tweaks.glow, tone)
                 repainted -> Modifier
-                paint == QsStyle.GLASS -> Modifier.glassGlow(active, look.activeRadius, tone)
-                paint == QsStyle.NEON -> Modifier.neonGlow(active, look.activeRadius, tone)
+                paint == QsStyle.GLASS -> Modifier.glassGlow(active, decorRadius, tone)
+                paint == QsStyle.NEON -> Modifier.neonGlow(active, decorRadius, tone)
                 else -> Modifier
             }.then(
                 when {
                     tweaks.depth == QsTileDepth.FLAT -> Modifier
-                    tweaks.depth == QsTileDepth.RAISED -> Modifier.softRaise(active, tileShape)
+                    tweaks.depth == QsTileDepth.RAISED -> Modifier.softRaise(active, decorShape)
                     repainted -> Modifier
-                    paint == QsStyle.SOFT -> Modifier.softRaise(active, tileShape)
+                    paint == QsStyle.SOFT -> Modifier.softRaise(active, decorShape)
                     else -> Modifier
                 }
             )
@@ -217,26 +224,26 @@ fun ContentScope.RemixTile(
                 active && tweaks.onFill == QsOnFill.GRADIENT && !chipFills ->
                     Modifier.remixFill(true, see, tone)
                 active && tweaks.onFill == QsOnFill.OUTLINE ->
-                    Modifier.styleOutline(true, tileShape, Color.Transparent, 1.5.dp, tone)
+                    Modifier.styleOutline(true, decorShape, Color.Transparent, 1.5.dp, tone)
                 !active && tweaks.offFill == QsOffFill.OUTLINE ->
-                    Modifier.styleOutline(false, tileShape, Color.White.copy(alpha = .18f), 1.dp)
+                    Modifier.styleOutline(false, decorShape, Color.White.copy(alpha = .18f), 1.dp)
                 repainted -> Modifier
                 paint == QsStyle.REMIX -> Modifier.remixFill(active, see, tone)
                 // Liquid Glass draws its own rim.
                 paint == QsStyle.GLASS && glass != QsGlass.LIQUID ->
-                    Modifier.glassBorder(active, tileShape, tone)
+                    Modifier.glassBorder(active, decorShape, tone)
                 paint == QsStyle.NEON ->
                     Modifier.styleOutline(
                         active,
-                        tileShape,
+                        decorShape,
                         Color.White.copy(alpha = .12f),
                         if (active) 1.5.dp else 1.dp,
                         tone,
                     )
                 paint == QsStyle.BLUEPRINT ->
-                    Modifier.styleOutline(active, tileShape, Color.White.copy(alpha = .18f), 1.dp, tone)
+                    Modifier.styleOutline(active, decorShape, Color.White.copy(alpha = .18f), 1.dp, tone)
                 paint == QsStyle.SOFT && tweaks.depth != QsTileDepth.FLAT ->
-                    Modifier.softInset(active, tileShape)
+                    Modifier.softInset(active, decorShape)
                 else -> Modifier
             }
         val levelModifier =
@@ -259,8 +266,8 @@ fun ContentScope.RemixTile(
         // Evolution X Liquid Glass: the blur region and lit rim of the glass, and its press.
         val glassModifier =
             if (glass == QsGlass.LIQUID) {
-                (if (tune.sheen) Modifier.liquidSheen(tileShape) else Modifier)
-                    .glassRim(tileShape)
+                (if (tune.sheen) Modifier.liquidSheen(decorShape) else Modifier)
+                    .glassRim(decorShape)
                     .glassPress()
             } else {
                 Modifier
@@ -311,16 +318,17 @@ fun ContentScope.RemixTile(
             RemixTileExpandable(
                 expandable = expandable,
                 color = { animatedColor },
-                shape = tileShape,
+                // The bare chip has no surface around it, whose corners would cut into the label.
+                shape = if (originChip) RectangleShape else tileShape,
                 squishiness = squishiness,
                 squishGaps = { squishGaps },
                 hapticsViewModel = hapticsViewModel,
-                glassModifier = glassModifier,
+                glassModifier = if (originChip) Modifier else glassModifier,
                 modifier =
                     modifier
                         .then(if (mirrored) Modifier.drawInOverlay() else Modifier)
                         .then(surfaceRevealModifier)
-                        .then(styleModifier)
+                        .then(if (originChip) Modifier else styleModifier)
                         .borderOnFocus(
                             color = MaterialTheme.colorScheme.secondary,
                             tileShape.topEnd,
@@ -406,7 +414,10 @@ fun ContentScope.RemixTile(
                     isDualTarget = isDualTarget,
                     enabled = isClickable || longClick != null || volume != null,
                     height = height ?: look.height,
-                    modifier = fillModifier.then(levelModifier).then(contentRevealModifier),
+                    modifier =
+                        (if (originChip) Modifier else fillModifier)
+                            .then(levelModifier)
+                            .then(contentRevealModifier),
                 ) {
                     val iconProvider: Context.() -> Icon = {
                         tileTweak?.icon?.let { name ->
@@ -430,10 +441,8 @@ fun ContentScope.RemixTile(
                                 tile.toggleClick()
                             }
                             .takeIf { isDualTarget && !tapToggles }
-                    if (volume != null) {
-                        VolumeTileContent(volume, colors, look, paint, iconOnly, rows, longClick)
-                    } else if (sound != null) {
-                        SoundModeContent(sound, colors, look)
+                    if (body != null) {
+                        with(body) { Content(colors, look, paint, iconOnly, rows, longClick) }
                     } else when (layout) {
                         TileLayout.Under ->
                             when {
@@ -462,6 +471,17 @@ fun ContentScope.RemixTile(
                                         colors = colors,
                                         iconSize = look.smallIconSize,
                                         iconModifier = iconBounce,
+                                    )
+                                originChip ->
+                                    OriginTileContent(
+                                        label = label,
+                                        iconProvider = iconProvider,
+                                        colors = colors,
+                                        iconSize = look.smallIconSize,
+                                        room = height ?: look.height,
+                                        glass = glassModifier.then(fillModifier),
+                                        iconModifier = iconBounce,
+                                        decor = styleModifier,
                                     )
                                 else ->
                                     RemixClassicTileContent(
@@ -506,6 +526,17 @@ fun ContentScope.RemixTile(
                                     iconSize = look.smallIconSize,
                                     modifier = Modifier.align(Alignment.Center).then(iconBounce),
                                 )
+                            } else if (originChip) {
+                                OriginTileContent(
+                                    label = null,
+                                    iconProvider = iconProvider,
+                                    colors = colors,
+                                    iconSize = look.smallIconSize,
+                                    room = height ?: look.height,
+                                    glass = glassModifier.then(fillModifier),
+                                    iconModifier = iconBounce,
+                                    decor = styleModifier,
+                                )
                             } else {
                                 SmallTileContent(
                                     iconProvider = iconProvider,
@@ -527,7 +558,7 @@ fun ContentScope.RemixTile(
                                 colors = colors,
                                 iconShape = iconShape,
                                 iconClip = chipShape ?: iconShape,
-                                alwaysBacked = chipShape != null,
+                                alwaysBacked = chipShape != null || shape == QsStyle.ORIGIN,
                                 toggleClick = secondaryClick,
                                 onLongClick = longClick,
                                 accessibilityUiState = uiState.accessibilityUiState,
@@ -577,6 +608,34 @@ private fun RemixTileExpandable(
     ) {
         content(hapticsViewModel?.createStateAwareExpandable(it) ?: it)
     }
+}
+
+/** What a tile draws in place of its icon and label, like a slider or the network card. */
+internal interface QsModuleBody {
+    @Composable
+    fun BoxScope.Content(
+        colors: TileColors,
+        look: TileLook,
+        paint: QsStyle,
+        iconOnly: Boolean,
+        rows: Int,
+        onLongClick: (() -> Unit)?,
+    )
+}
+
+/** The colors of a tile that is a chip inside the network card. */
+@Composable
+@ReadOnlyComposable
+internal fun chipColors(uiState: TileUiState, tone: Color?, ownColor: Boolean): TileColors {
+    val tweaks = LocalQsTweaks.current
+    val paint = tilePaintStyle()
+    val active = uiState.visualState == STATE_ACTIVE
+    val colors =
+        RemixTileDefaults.getColorForState(uiState, true, paint, tone)
+            .withFills(tweaks, uiState.visualState, tone, ownColor, true)
+            .withBacking(tweaks.iconBacking, active, tone)
+    return if (active && paint == QsStyle.ORIGIN) colors
+    else colors.glassy(LocalQsGlass.current, active, LocalQsGlassTune.current)
 }
 
 /** How much of its content a tile that cannot be used keeps on Liquid Glass. */

@@ -93,7 +93,6 @@ import com.android.systemui.notifications.ui.composable.StackPlaceholder
 import com.android.systemui.notifications.ui.modifier.drawPunchHole
 import com.android.systemui.qs.composefragment.ui.GridAnchor
 import com.android.systemui.qs.footer.ui.compose.FooterActionsWithAnimatedVisibility
-import com.android.systemui.qs.panels.ui.compose.EditMode
 import com.android.systemui.qs.panels.ui.compose.RemixQsTheme
 import com.android.systemui.qs.shared.style.GlassFade
 import com.android.systemui.qs.shared.style.ShadeGlass
@@ -319,8 +318,8 @@ private fun ContentScope.QuickSettingsScene(
                         )
                     } else {
                         GridAnchor()
-                        EditMode(
-                            viewModel.qsContainerViewModel.editModeViewModel,
+                        QsEditMode(
+                            viewModel.qsContainerViewModel,
                             Modifier.testTag("edit_mode_scene")
                                 // Apply horizontal display cutout padding to cover landscape mode.
                                 .windowInsetsPadding(

@@ -114,11 +114,13 @@ constructor(
     }
 
     /** Changes the selected Remix look. Quick edits, like a slider drag, are saved together. */
-    fun editTweaks(edit: (QsTweaks) -> QsTweaks) {
-        val look = remixStyle.value.value
+    fun editTweaks(edit: (QsTweaks) -> QsTweaks) = editTweaks(remixStyle.value, edit)
+
+    /** Changes the Remix look [style]. */
+    fun editTweaks(style: QsStyle, edit: (QsTweaks) -> QsTweaks) {
         tweakStore.update { store ->
-            val tweaks = edit(store[look] ?: QsTweaks())
-            if (tweaks == QsTweaks()) store - look else store + (look to tweaks)
+            val tweaks = edit(store[style.value] ?: QsTweaks())
+            if (tweaks == QsTweaks()) store - style.value else store + (style.value to tweaks)
         }
         saveTweaks()
     }

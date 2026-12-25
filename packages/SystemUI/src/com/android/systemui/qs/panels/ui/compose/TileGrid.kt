@@ -33,7 +33,16 @@ fun ContentScope.TileGrid(
     listening: () -> Boolean = { true },
     enableRevealEffect: Boolean = false,
 ) {
-    val tiles = viewModel.tileViewModels
+    // In the Remix editor the tiles follow the drag before the new order is saved.
+    val order = LocalQsPreviewTiles.current?.order
+    val tiles =
+        if (order == null) {
+            viewModel.tileViewModels
+        } else {
+            viewModel.tileViewModels.sortedBy { tile ->
+                order.indexOf(tile.spec).takeIf { it >= 0 } ?: Int.MAX_VALUE
+            }
+        }
     with(viewModel.gridLayout) {
         TileGrid(
             tiles = tiles,

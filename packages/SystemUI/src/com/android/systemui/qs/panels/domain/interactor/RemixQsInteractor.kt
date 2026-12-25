@@ -6,6 +6,7 @@
 
 package com.android.systemui.qs.panels.domain.interactor
 
+import com.android.settingslib.volume.domain.interactor.AudioVolumeInteractor
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.qs.panels.data.repository.RemixStyleRepository
@@ -14,7 +15,10 @@ import com.android.systemui.qs.panels.shared.model.QsMediaTileSize
 import com.android.systemui.qs.panels.shared.model.QsStyle
 import com.android.systemui.qs.panels.shared.model.QsTweaks
 import com.android.systemui.qs.panels.shared.model.QsVolumeSize
+import com.android.systemui.qs.panels.ui.viewmodel.QsChipTilesViewModel
 import com.android.systemui.qs.pipeline.domain.interactor.CurrentTilesInteractor
+import com.android.systemui.statusbar.NotificationShadeWindowController
+import dagger.Lazy
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
@@ -44,7 +48,12 @@ class RemixQsInteractor
 @Inject
 constructor(
     @Application scope: CoroutineScope,
-    repository: RemixStyleRepository,
+    val repository: RemixStyleRepository,
+    /** The tiles inside the Network card. */
+    val chipTilesViewModel: QsChipTilesViewModel,
+    /** The volume that the upright slider next to the player sets. */
+    val audioVolumeInteractor: AudioVolumeInteractor,
+    private val shadeWindowController: Lazy<NotificationShadeWindowController>,
     currentTilesInteractor: CurrentTilesInteractor,
     defaultTilesInteractor: RemixDefaultTilesInteractor,
 ) {
@@ -75,6 +84,11 @@ constructor(
                 }
             }
             .stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** Lets the shade have the keyboard while the tile search of the editor has the focus. */
+    fun setSearchFocused(isFocused: Boolean) {
+        shadeWindowController.get().setQsSearchFocused(isFocused)
+    }
 
     init {
         defaultTilesInteractor.start()

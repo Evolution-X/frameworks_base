@@ -34,17 +34,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.scene.ContentScope
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.grid.ui.compose.VerticalSpannedGrid
-import com.android.systemui.media.remedia.ui.compose.QsMediaTile
 import com.android.systemui.qs.composefragment.ui.GridAnchor
 import com.android.systemui.qs.panels.shared.model.LocalQsStyle
 import com.android.systemui.qs.panels.shared.model.LocalQsTweaks
 import com.android.systemui.qs.panels.shared.model.QsMediaTileSize
+import com.android.systemui.qs.panels.shared.model.QsModuleSlot
+import com.android.systemui.qs.panels.shared.model.QsModules
 import com.android.systemui.qs.panels.shared.model.SizedTileImpl
 import com.android.systemui.qs.panels.shared.model.isBeside
 import com.android.systemui.qs.panels.shared.model.remixColumns
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalQsBrightness
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalQsCollapsed
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalRemixQsStyle
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.PerTileLook
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.Tile
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.TilePlacementGrid
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.tileLook
@@ -139,20 +141,23 @@ private fun ContentScope.RemixQuickQuickSettings(
     val tweaks = LocalQsTweaks.current
     val theme = LocalQsStyle.current
     val columns = tweaks.remixColumns(theme, viewModel.columns)
+    val free = remixFreePlacement()
     val placedTiles by
-        remember(viewModel, tweaks, theme, columns) {
-            derivedStateOf { viewModel.placedTiles(tweaks, theme, columns) }
+        remember(viewModel, tweaks, theme, columns, free) {
+            derivedStateOf { viewModel.placedTiles(tweaks, theme, columns, free) }
         }
     val tiles = placedTiles.fastMap { it.tile }
     val placements = remember(placedTiles) { placedTiles.fastMap { it.place } }
     val squishiness by viewModel.squishinessViewModel.squishiness.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val tileHeight = tileLook(tileShapeStyle()).height
+    val look = tileLook(tileShapeStyle())
+    val tileHeight = look.height
     // Share the QS spacing so tiles don't shift when the panel expands.
-    val columnSpacing = tweaks.spacing?.dp ?: dimensionResource(R.dimen.qs_tile_margin_horizontal)
-    val rowSpacing = tweaks.spacing?.dp ?: dimensionResource(R.dimen.qs_tile_margin_vertical)
+    val columnSpacing =
+        tweaks.spacing?.dp ?: look.spacing ?: dimensionResource(R.dimen.qs_tile_margin_horizontal)
+    val rowSpacing =
+        tweaks.spacing?.dp ?: look.spacing ?: dimensionResource(R.dimen.qs_tile_margin_vertical)
     val rowGap = with(LocalDensity.current) { rowSpacing.roundToPx() }
-    val mediaTileSize = tweaks.mediaSize ?: QsMediaTileSize.SQUARE
 
     Box(modifier = modifier) {
         GridAnchor()
@@ -165,6 +170,8 @@ private fun ContentScope.RemixQuickQuickSettings(
             columnSpacing = columnSpacing,
             rowSpacing = rowSpacing,
             keys = { placedTiles[it].tile.spec },
+            // A row that free placement left empty keeps its height, as in the expanded panel.
+            emptyRowHeight = if (free) tileHeight else 0.dp,
             modifier = Modifier.sysuiResTag("qqs_tile_layout"),
         ) { index ->
             val placed = placedTiles[index]
@@ -174,52 +181,52 @@ private fun ContentScope.RemixQuickQuickSettings(
             val key = placed.tile.spec.toElementKey(enableRevealEffect)
             Element(key, Modifier) {
                 GlassFade({ key.currentAlpha() ?: 1f }) {
-                    if (placed.tile.spec.spec == QsMediaTileSize.TILE_SPEC) {
-                        QsMediaTile(
-                            viewModelFactory = viewModel.mediaViewModelFactory,
-                            size =
-                                when {
-                                    !placed.cut -> mediaTileSize
-                                    place.rows > 1 && place.columns >= columns ->
-                                        QsMediaTileSize.FULL
-                                    place.rows > 1 -> QsMediaTileSize.SQUARE
-                                    place.columns > 1 -> QsMediaTileSize.WIDE
-                                    else -> QsMediaTileSize.SMALL
-                                },
-                            modifier = Modifier.fillMaxWidth().height(height),
-                            squishGaps = { rowGap * (place.rows - 1) },
-                            squishiness = { squishiness },
+                    val draw = QsModules[placed.tile.spec.spec]?.draw
+                    if (draw != null) {
+                        draw(
+                            QsModuleSlot(
+                                columns = place.columns,
+                                rows = place.rows,
+                                cut = placed.cut,
+                                gridColumns = columns,
+                                modifier = Modifier.fillMaxWidth().height(height),
+                                squishGaps = { rowGap * (place.rows - 1) },
+                                squishiness = { squishiness },
+                                mediaViewModelFactory = viewModel.mediaViewModelFactory,
+                            )
                         )
                     } else {
-                        Tile(
-                            tile = placed.tile,
-                            iconOnly = place.columns == 1,
-                            squishiness = { squishiness },
-                            coroutineScope = scope,
-                            bounceableInfo =
-                                bounceables.bounceableInfo(
-                                    SizedTileImpl(placed.tile, place.columns),
-                                    index = index,
-                                    column = place.column,
-                                    columns = columns,
-                                    isFirstInRow = !placements.isBeside(index, index - 1),
-                                    isLastInRow = !placements.isBeside(index, index + 1),
-                                    // Icon tiles bounce their content instead of their
-                                    // container, and the player does not bounce.
-                                    bouncesContainer = { other ->
-                                        placements[other].columns > 1 &&
-                                            tiles[other].spec.spec != QsMediaTileSize.TILE_SPEC
-                                    },
-                                ),
-                            tileHapticsViewModelFactory = viewModel.tileHapticsViewModelFactory,
-                            // There should be no QuickQuickSettings when the details view is
-                            // enabled.
-                            detailsViewModel = null,
-                            isVisible = listening,
-                            enableRevealEffect = enableRevealEffect,
-                            rows = place.rows,
-                            height = height,
-                        )
+                        PerTileLook(placed.tile.spec) {
+                            Tile(
+                                tile = placed.tile,
+                                iconOnly = place.columns == 1,
+                                squishiness = { squishiness },
+                                coroutineScope = scope,
+                                bounceableInfo =
+                                    bounceables.bounceableInfo(
+                                        SizedTileImpl(placed.tile, place.columns),
+                                        index = index,
+                                        column = place.column,
+                                        columns = columns,
+                                        isFirstInRow = !placements.isBeside(index, index - 1),
+                                        isLastInRow = !placements.isBeside(index, index + 1),
+                                        // Icon tiles bounce their content instead of their
+                                        // container, and the player does not bounce.
+                                        bouncesContainer = { other ->
+                                            placements[other].columns > 1 &&
+                                                QsModules[tiles[other].spec.spec]?.draw == null
+                                        },
+                                    ),
+                                tileHapticsViewModelFactory = viewModel.tileHapticsViewModelFactory,
+                                // There should be no QuickQuickSettings when the details view is
+                                // enabled.
+                                detailsViewModel = null,
+                                isVisible = listening,
+                                enableRevealEffect = enableRevealEffect,
+                                rows = place.rows,
+                                height = height,
+                            )
+                        }
                     }
                 }
             }
@@ -235,10 +242,12 @@ fun remixPlayerInQqs(viewModel: QuickQuickSettingsViewModel): Boolean {
     if (LocalRemixQsPanel.current?.mediaInGrid != true) return false
     val tweaks = LocalQsTweaks.current
     val theme = LocalQsStyle.current
+    val free = remixFreePlacement()
     val shown by
-        remember(viewModel, tweaks, theme) {
+        remember(viewModel, tweaks, theme, free) {
             derivedStateOf {
-                viewModel.placedTiles(tweaks, theme, tweaks.remixColumns(theme, viewModel.columns)).any {
+                val columns = tweaks.remixColumns(theme, viewModel.columns)
+                viewModel.placedTiles(tweaks, theme, columns, free).any {
                     it.tile.spec.spec == QsMediaTileSize.TILE_SPEC
                 }
             }

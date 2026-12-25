@@ -18,10 +18,14 @@
 
 package com.android.systemui.qs.panels.ui.compose.infinitegrid
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidthIn
@@ -55,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
@@ -83,6 +88,8 @@ import com.android.systemui.res.R
  * @param scrollBehavior [TopAppBarScrollBehavior] to use for the top bar
  * @param collapsibleActions list of [EditTopBarActionViewModel] to display. If more than one action
  *   is passed, they will be grouped in a dropdown menu.
+ * @param dragging whether a tile is dragged, which makes the title the place to drop it to remove it
+ * @param removeArmed whether the dragged tile is over the bar
  * @param actions Additional actions to show regardless of [collapsibleActions]
  */
 @Composable
@@ -94,6 +101,8 @@ fun EditModeExpandableTopBar(
     modifier: Modifier = Modifier,
     scrollBehavior: TopAppBarScrollBehavior? = null,
     collapsibleActions: SnapshotStateList<EditTopBarActionViewModel>,
+    dragging: Boolean = false,
+    removeArmed: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     if (useSingleLineTopBar) {
@@ -112,7 +121,10 @@ fun EditModeExpandableTopBar(
     } else {
         TwoRowsTopAppBar(
             colors = editModeTopAppBarColors(),
-            title = { Title(MaterialTheme.typography.headlineMediumEmphasized) },
+            title = {
+                if (dragging) DropTarget(removeArmed)
+                else Title(MaterialTheme.typography.headlineMediumEmphasized)
+            },
             scrollBehavior = scrollBehavior,
             subtitle = subtitle,
             navigationIcon = { NavigationArrow(onStopEditing) },
@@ -122,6 +134,31 @@ fun EditModeExpandableTopBar(
             },
             modifier = modifier.padding(vertical = 8.dp),
             windowInsets = WindowInsets(0.dp),
+        )
+    }
+}
+
+/** While a tile is dragged the title gives way to where it can be dropped to remove it. */
+@Composable
+private fun DropTarget(armed: Boolean, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(20.dp)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .height(40.dp)
+                .clip(shape)
+                .background(if (armed) scheme.primary.copy(alpha = .35f) else Color.Transparent)
+                .border(1.5.dp, scheme.primary, shape),
+    ) {
+        Text(
+            text = stringResource(R.string.qs_custom_drop_remove),
+            style = MaterialTheme.typography.labelLarge,
+            color = scheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

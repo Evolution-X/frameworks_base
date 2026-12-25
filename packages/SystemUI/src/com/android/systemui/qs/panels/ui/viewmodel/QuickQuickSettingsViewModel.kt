@@ -33,15 +33,16 @@ import com.android.systemui.qs.panels.domain.interactor.QSPaginatedRowsInteracto
 import com.android.systemui.qs.panels.domain.interactor.QuickQuickSettingsRowInteractor
 import com.android.systemui.qs.panels.shared.model.BrightnessSliderPosition
 import com.android.systemui.qs.panels.shared.model.BrightnessSliderVisibility
-import com.android.systemui.qs.panels.shared.model.QsMediaPlace
-import com.android.systemui.qs.panels.shared.model.QsMediaTileSize
 import com.android.systemui.qs.panels.shared.model.QsStyle
 import com.android.systemui.qs.panels.shared.model.QsTweaks
 import com.android.systemui.qs.panels.shared.model.SizedTileImpl
 import com.android.systemui.qs.panels.shared.model.TilePlacement
 import com.android.systemui.qs.panels.shared.model.cellsOf
+import com.android.systemui.qs.panels.shared.model.isInGrid
 import com.android.systemui.qs.panels.shared.model.packTiles
+import com.android.systemui.qs.panels.shared.model.pageTiles
 import com.android.systemui.qs.panels.shared.model.paginateTiles
+import com.android.systemui.qs.panels.shared.model.placeTiles
 import com.android.systemui.qs.panels.shared.model.remixRowsPerPage
 import com.android.systemui.qs.panels.shared.model.splitInRowsSequence
 import com.android.systemui.qs.pipeline.domain.interactor.CurrentTilesInteractor
@@ -130,25 +131,40 @@ constructor(
 
     /**
      * The tiles in the first rows of the first Remix QS page, where QS puts them, so they stay in
-     * place while the panel expands. [columns] are the columns of the Remix grid.
+     * place while the panel expands. [columns] are the columns of the Remix grid. With [free] the
+     * tiles are in the cells they were put in.
      */
-    fun placedTiles(tweaks: QsTweaks, theme: QsStyle, columns: Int): List<PlacedTile> {
-        val mediaInGrid = tweaks.mediaPlaceIn(theme) == QsMediaPlace.GRID
-        val shown =
-            currentTiles.filter { mediaInGrid || it.spec.spec != QsMediaTileSize.TILE_SPEC }
+    fun placedTiles(
+        tweaks: QsTweaks,
+        theme: QsStyle,
+        columns: Int,
+        free: Boolean,
+    ): List<PlacedTile> {
+        val shown = currentTiles.filter { tweaks.isInGrid(it.spec, theme) }
         val cells =
             shown.map {
                 tweaks.cellsOf(it.spec.spec, theme, largeTiles.contains(it.spec), largeTilesSpan, columns)
             }
-        val page =
-            paginateTiles(cells, columns, tweaks.remixRowsPerPage(pageRows)).firstOrNull()
-                ?: return emptyList()
+        val places =
+            if (free) {
+                placeTiles(cells, shown.map { tweaks.tiles[it.spec.spec]?.slot }, columns)
+            } else {
+                null
+            }
+        val rowsPerPage = tweaks.remixRowsPerPage(pageRows)
+        val pages =
+            if (places != null) pageTiles(places, rowsPerPage)
+            else paginateTiles(cells, columns, rowsPerPage)
+        val page = pages.firstOrNull() ?: return emptyList()
         var pageCells = page.map { cells[it] }
         val first = pageCells.firstOrNull() ?: return emptyList()
         if (rows > 1 && page.size > 1 && first.columns >= columns && first.rows >= rows) {
             pageCells = listOf(first.copy(rows = 1)) + pageCells.drop(1)
         }
-        return packTiles(pageCells, columns).mapIndexedNotNull { index, place ->
+        val placed =
+            if (places != null) placeTiles(pageCells, page.map { places[it].slot }, columns)
+            else packTiles(pageCells, columns)
+        return placed.mapIndexedNotNull { index, place ->
             if (place.row >= rows) return@mapIndexedNotNull null
             val tile = shown[page[index]]
             val kept = place.rows.coerceAtMost(rows - place.row)
