@@ -53,6 +53,13 @@ constructor(
             source = repository.nothingPalette,
         )
 
+    val colorOsArtFill: Boolean by
+        hydrator.hydratedStateOf(
+            traceName = "colorOsArtFill",
+            initialValue = repository.colorOsArtFill.value,
+            source = repository.colorOsArtFill,
+        )
+
     fun columns(layout: AxQsGridLayout): Int {
         val saved =
             if (layout.section == AxQsGridSection.CONTROLS) config.controlColumns

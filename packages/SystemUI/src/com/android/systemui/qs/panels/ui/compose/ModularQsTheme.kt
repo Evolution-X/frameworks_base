@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -103,6 +104,10 @@ data class ModularQsLook(
     @DrawableRes val brightnessIcon: Int? = null,
     @DrawableRes val volumeIcon: Int? = null,
     @DrawableRes val volumeMutedIcon: Int? = null,
+    /** Whether tiles and sliders press, stretch and light up under the finger as on ColorOS. */
+    val cosTouch: Boolean = false,
+    /** Whether the media card is a plain surface with the album art in its corner. */
+    val mediaThumbnail: Boolean = false,
 ) {
     val pillShape: RoundedCornerShape =
         pillCorner?.let { RoundedCornerShape(it) } ?: RoundedCornerShape(percent = 50)
@@ -132,6 +137,7 @@ private val ColorOsLook =
         brightnessIcon = R.drawable.ic_coloros_brightness,
         volumeIcon = R.drawable.ic_coloros_volume,
         volumeMutedIcon = R.drawable.ic_coloros_volume_mute,
+        cosTouch = true,
     )
 
 private val MyUiLook =
@@ -225,6 +231,7 @@ fun Modifier.modularSurface(shape: Shape): Modifier {
 fun ModularQsTheme(
     style: ModularQsStyle,
     nothingPalette: NothingQsPalette,
+    colorOsArtFill: Boolean,
     content: @Composable () -> Unit,
 ) {
     val palette =
@@ -238,7 +245,8 @@ fun ModularQsTheme(
     val look =
         when (style) {
             ModularQsStyle.NOTHING_OS -> NothingLook
-            ModularQsStyle.COLOR_OS -> ColorOsLook
+            ModularQsStyle.COLOR_OS ->
+                remember(colorOsArtFill) { ColorOsLook.copy(mediaThumbnail = !colorOsArtFill) }
             ModularQsStyle.MY_UI -> MyUiLook
             ModularQsStyle.HARMONY -> HarmonyLook
             ModularQsStyle.ONE_UI -> OneUiLook

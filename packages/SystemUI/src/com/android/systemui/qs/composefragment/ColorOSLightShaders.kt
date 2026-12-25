@@ -5,7 +5,7 @@
 
 package com.android.systemui.qs.composefragment
 
-/** Shader pieces of [ColorOSEdgeSweep]. */
+/** Shader pieces of [ColorOSEdgeSweep] and [ColorOSCardLight]. */
 internal object ColorOSLightShaders {
     const val ROUNDED_BOX =
         """
@@ -70,6 +70,15 @@ internal object ColorOSLightShaders {
                 farBand = mix(farBand, pow(farBand, curve), curveMix);
             }
             return float2(near * nearBand, far * farBand);
+        }
+        """
+
+    const val SOFT_LIGHT =
+        """
+        float softLight(float a, float b) {
+            float low = b - (1.0 - 2.0 * a) * b * (1.0 - b);
+            float high = b + (2.0 * a - 1.0) * (sqrt(b) - b);
+            return mix(low, high, step(0.5, a));
         }
         """
 }

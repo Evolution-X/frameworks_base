@@ -24,6 +24,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,9 +40,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -53,9 +56,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
@@ -64,7 +71,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.Expandable as ExpandableContainer
 import com.android.compose.animation.rememberExpandableController
+import com.android.systemui.common.shared.model.Icon as IconModel
+import com.android.systemui.common.shared.model.asImageBitmap
 import com.android.systemui.common.ui.compose.PagerDots
+import com.android.systemui.cos.cosMediaLight
+import com.android.systemui.cos.cosStatusGlow
 import com.android.systemui.keyguard.shared.model.KeyguardState
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.media.remedia.domain.model.MediaSessionModel
@@ -77,6 +88,7 @@ import com.android.systemui.media.remedia.ui.viewmodel.MediaViewModel
 import com.android.systemui.qs.panels.shared.model.AxMediaSurface
 import com.android.systemui.qs.panels.shared.model.AxQsControl
 import com.android.systemui.qs.panels.shared.model.AxQsSpan
+import com.android.systemui.qs.panels.ui.compose.LocalModularQsLook
 import com.android.systemui.qs.panels.ui.compose.axQsControlShape
 import com.android.systemui.qs.panels.ui.compose.AxTileDefaults
 import com.android.systemui.qs.panels.ui.viewmodel.AxMediaViewModel
@@ -236,7 +248,10 @@ private fun AxMediaCard(
             else -> AxMediaLayout.Compact
         }
     val gutsVisible = allowGuts && session?.let(viewModel::isGutsVisible) == true
-    val artwork = session?.background?.takeIf { span.columns > 1 }
+    val look = LocalModularQsLook.current
+    // The card of ColorOS is glass, which the art only lights, and has the colors of the panel.
+    val thumbnail = look.mediaThumbnail && layout == AxMediaLayout.Compact
+    val artwork = session?.background?.takeIf { span.columns > 1 && !thumbnail }
     val tileBackground = AxTileDefaults.backgroundColor()
     val tileForeground = MaterialTheme.colorScheme.onSurface
     val colorScheme = session?.colorScheme
@@ -246,7 +261,7 @@ private fun AxMediaCard(
             targetValue =
                 when {
                     artwork != null && !gutsVisible -> Color.Transparent
-                    session != null -> mediaBackground
+                    session != null && !thumbnail -> mediaBackground
                     else -> tileBackground
                 },
             label = "AxMediaBackground",
@@ -254,7 +269,7 @@ private fun AxMediaCard(
     val primary by
         animateColorAsState(
             targetValue =
-                if (session != null) {
+                if (session != null && !thumbnail) {
                     colorScheme?.primary ?: MaterialTheme.colorScheme.primaryFixed
                 } else {
                     MaterialTheme.colorScheme.primary
@@ -264,7 +279,7 @@ private fun AxMediaCard(
     val onPrimary by
         animateColorAsState(
             targetValue =
-                if (session != null) {
+                if (session != null && !thumbnail) {
                     colorScheme?.onPrimary ?: MaterialTheme.colorScheme.onPrimaryFixed
                 } else {
                     MaterialTheme.colorScheme.onPrimary
@@ -273,7 +288,7 @@ private fun AxMediaCard(
         )
     val foreground by
         animateColorAsState(
-            targetValue = if (session != null) Color.White else tileForeground,
+            targetValue = if (session != null && !thumbnail) Color.White else tileForeground,
             label = "AxMediaForeground",
         )
     val animatedMediaBackground by
@@ -306,7 +321,24 @@ private fun AxMediaCard(
         defaultMinSize = false,
         useModifierBasedImplementation = true,
     ) { expandable ->
-        Box(Modifier.fillMaxSize()) {
+        val glow =
+            if (look.cosTouch) {
+                Modifier.cosStatusGlow(session?.let { it.title to it.subtitle }, look.cardCorner)
+            } else {
+                Modifier
+            }
+        val light =
+            if (thumbnail) {
+                val center = with(LocalDensity.current) { ThumbnailCenter.toPx() }
+                Modifier.cosMediaLight(
+                    artwork = (session?.background as? IconModel.Loaded)?.drawable,
+                    corner = look.cardCorner,
+                    artworkCenter = Offset(center, center),
+                )
+            } else {
+                Modifier
+            }
+        Box(Modifier.fillMaxSize().then(glow).then(light)) {
             Box(
                 Modifier.fillMaxSize().combinedClickable(
                     enabled = interactive && (session != null || lastMediaPackage != null),
@@ -389,6 +421,7 @@ private fun AxMediaCard(
                                         colors = colors,
                                         interactive = interactive,
                                         hasMultipleSessions = hasMultipleSessions,
+                                        thumbnail = thumbnail,
                                     )
                                 AxMediaLayout.Expanded ->
                                     ExpandedMediaContent(
@@ -512,6 +545,7 @@ private fun CompactMediaContent(
     colors: AxMediaColors,
     interactive: Boolean,
     hasMultipleSessions: Boolean = false,
+    thumbnail: Boolean = false,
 ) {
     val title = session?.title?.takeIf { it.isNotBlank() } ?: "No media playing"
     val subtitle = session?.subtitle.orEmpty()
@@ -542,11 +576,15 @@ private fun CompactMediaContent(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f).padding(end = 4.dp),
                 ) {
-                    MediaAppIcon(
-                        session = session,
-                        size = sizing.headerIconSize,
-                        tint = colors.primary,
-                    )
+                    if (thumbnail) {
+                        MediaThumbnail(session?.background, colors.foreground)
+                    } else {
+                        MediaAppIcon(
+                            session = session,
+                            size = sizing.headerIconSize,
+                            tint = colors.primary,
+                        )
+                    }
                 }
                 MediaOutputChip(
                     session = session,
@@ -802,3 +840,38 @@ private fun ExpandedMediaContent(
 }
 
 private val CompactMediaMaxHeight = 220.dp
+
+/** The album art in the corner of the card, or a note on a faint tile. */
+@Composable
+private fun MediaThumbnail(artwork: IconModel?, tint: Color) {
+    val bitmap = remember(artwork) { (artwork as? IconModel.Loaded)?.asImageBitmap() }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            Modifier.size(ThumbnailSize)
+                .clip(ThumbnailShape)
+                .background(tint.copy(alpha = 0.12f)),
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Icon(
+                painter = painterResource(R.drawable.ic_music_note),
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+    }
+}
+
+private val ThumbnailSize = 44.dp
+private val ThumbnailShape = RoundedCornerShape(10.dp)
+
+/** About the middle of the thumbnail, which the ripple of a new art comes from. */
+private val ThumbnailCenter = 36.dp

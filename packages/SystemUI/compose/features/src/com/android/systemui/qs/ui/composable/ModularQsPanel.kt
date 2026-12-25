@@ -227,7 +227,11 @@ private fun ModularQsLocals(
     content: @Composable () -> Unit,
 ) {
     QuickSettingsTheme {
-        ModularQsTheme(panel.axQsViewModel.style, nothingPalette) {
+        ModularQsTheme(
+            style = panel.axQsViewModel.style,
+            nothingPalette = nothingPalette,
+            colorOsArtFill = panel.axQsViewModel.colorOsArtFill,
+        ) {
             CompositionLocalProvider(
                 LocalRingerSliderViewModel provides panel.ringerSliderViewModel,
                 LocalConnectedBluetoothDevices provides panel.bluetoothDevicesInteractor.devices,

@@ -64,6 +64,13 @@ constructor(
             .distinctUntilChanged()
             .stateIn(applicationScope, SharingStarted.Eagerly, NothingQsPalette.FLAT)
 
+    /** Whether the album art fills the media card of ColorOS instead of its corner. */
+    val colorOsArtFill: StateFlow<Boolean> =
+        systemSetting(COLOROS_ART_FILL, 0)
+            .map { it != 0 }
+            .distinctUntilChanged()
+            .stateIn(applicationScope, SharingStarted.Eagerly, false)
+
     val config: StateFlow<ModularQsConfig> =
         combine(userRepository.selectedUserInfo, style) { user, style -> user.id to style }
             .distinctUntilChanged()
@@ -179,6 +186,7 @@ constructor(
         entries.sortedBy { it.key }.joinToString(",") { "${it.key}=${it.value}" }
 
     private companion object {
+        const val COLOROS_ART_FILL = "qs_coloros_media_art_fill"
         const val NONE = "none"
         const val CONTROLS = "controls"
         const val TILES = "tiles"

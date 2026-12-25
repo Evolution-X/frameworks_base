@@ -84,6 +84,9 @@ import com.android.mechanics.compose.modifier.verticalFadeContentReveal
 import com.android.mechanics.compose.modifier.verticalTactileSurfaceReveal
 import com.android.systemui.Flags
 import com.android.systemui.common.shared.model.Icon
+import com.android.systemui.cos.CosSpotLightMedium
+import com.android.systemui.cos.cosPress
+import com.android.systemui.cos.cosSpotLight
 import com.android.systemui.haptics.msdl.qs.TileHapticsViewModel
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.qs.flags.QsDetailedView
@@ -190,6 +193,15 @@ fun ContentScope.AxTile(
             contentRevealModifier = Modifier
         }
 
+        val ownInteractionSource = remember { MutableInteractionSource() }
+        val pressSource = interactionSource ?: ownInteractionSource
+        val touchModifier =
+            if (look.cosTouch) {
+                Modifier.cosPress(pressSource).cosSpotLight(tileShape, CosSpotLightMedium)
+            } else {
+                Modifier
+            }
+
         AxTileExpandable(
             color = { animatedColor },
             shape = tileShape,
@@ -199,8 +211,9 @@ fun ContentScope.AxTile(
                 modifier
                     .then(surfaceRevealModifier)
                     .fillMaxWidth()
+                    .then(touchModifier)
                     .modularSurface(tileShape)
-                    .thenIf(currentBounceableInfo != null) {
+                    .thenIf(currentBounceableInfo != null && !look.cosTouch) {
                         Modifier.bounceable(
                             currentBounceableInfo!!.bounceable,
                             currentBounceableInfo!!.previousTile,
@@ -232,7 +245,8 @@ fun ContentScope.AxTile(
                     currentBounceableInfo?.bounceable ?: BounceableTileViewModel()
                 }
             AxTileContainer(
-                interactionSource = interactionSource.takeIf { bounceContainer },
+                interactionSource =
+                    if (look.cosTouch) pressSource else interactionSource.takeIf { bounceContainer },
                 onClick = onClick@{
                     if (!isClickable) return@onClick
 

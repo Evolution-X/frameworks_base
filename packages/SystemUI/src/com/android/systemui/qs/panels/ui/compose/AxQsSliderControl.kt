@@ -110,6 +110,7 @@ import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
 import com.android.systemui.brightness.ui.viewmodel.Drag
 import com.android.systemui.common.ui.compose.Icon as SystemUiIcon
 import com.android.systemui.compose.modifiers.sysuiResTag
+import com.android.systemui.cos.cosStretch
 import com.android.systemui.haptics.slider.SeekableSliderTrackerConfig
 import com.android.systemui.haptics.slider.SliderHapticFeedbackConfig
 import com.android.systemui.haptics.slider.compose.ui.SliderHapticsViewModel
@@ -157,8 +158,10 @@ private fun AxQsSliderControl(
     // The other slider styles draw a track that is smaller than the control.
     val surfaceModifier =
         if (fillHeight) Modifier.modularSurface(LocalModularQsLook.current.pillShape) else Modifier
+    val touchModifier =
+        if (vertical && LocalModularQsLook.current.cosTouch) Modifier.cosStretch() else Modifier
     Box(
-        modifier = modifier.then(surfaceModifier).then(mirrorModifier),
+        modifier = modifier.then(touchModifier).then(surfaceModifier).then(mirrorModifier),
         contentAlignment = Alignment.Center,
     ) {
         val view = LocalView.current
