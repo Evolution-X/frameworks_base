@@ -25,15 +25,17 @@ import com.android.systemui.statusbar.policy.KeyguardStateController
 import com.android.systemui.tuner.TunerService
 import dagger.Lazy
 import javax.inject.Inject
+import kotlin.math.abs
 
 /**
  * Status bar brightness control (slide along the status bar to change brightness) for the scene
  * container.
  *
  * NotificationPanelViewController handles this gesture in the legacy shade. With the scene
- * container the status bar forwards its touches to the scene window instead, so the status bar
- * touch handler gives every event to [onTouchEvent] first and drops the ones it consumes. The
- * brightness math stays in [CentralSurfaces].
+ * container the status bar forwards its touches to the scene window instead, so the code that
+ * forwards them (StatusBarRoot, or the touch handler of the status bar view without
+ * StatusBarEventForwardingModernization) gives every event to [onTouchEvent] first and drops the
+ * ones it consumes. The brightness math stays in [CentralSurfaces].
  */
 @SysUISingleton
 class StatusBarBrightnessGesture
@@ -69,14 +71,10 @@ constructor(
         val action = event.actionMasked
         if (isEngaged) {
             surfaces.brightnessControl(event)
-            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                isEngaged = false
-                surfaces.onBrightnessChanged(true)
-                surfaces.cancelBrightnessControl()
-            }
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) finish()
             return true
         }
-        if (keyguardStateController.isShowing && !isEnabledOnLockscreen) {
+        if (!isAllowed()) {
             if (action == MotionEvent.ACTION_DOWN) surfaces.cancelBrightnessControl()
             return false
         }
@@ -89,6 +87,24 @@ constructor(
         }
         return false
     }
+
+    /**
+     * Whether a drag this far from its start may still become a brightness slide, so that the shade
+     * should wait with taking it.
+     */
+    fun mayBecomeSlide(dx: Float, dy: Float): Boolean =
+        SceneContainerFlag.isEnabled && isEnabled && isAllowed() && abs(dx) > abs(dy)
+
+    /** Ends the gesture and keeps the brightness it set. Safe to call when there is none. */
+    fun finish() {
+        if (!SceneContainerFlag.isEnabled || !isEnabled && !isEngaged) return
+        val surfaces = centralSurfaces.get()
+        if (isEngaged) surfaces.onBrightnessChanged(true)
+        isEngaged = false
+        surfaces.cancelBrightnessControl()
+    }
+
+    private fun isAllowed() = !keyguardStateController.isShowing || isEnabledOnLockscreen
 
     private companion object {
         const val STATUS_BAR_BRIGHTNESS_CONTROL =

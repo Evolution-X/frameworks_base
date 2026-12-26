@@ -120,6 +120,7 @@ import com.android.systemui.compose.modifiers.sysUiResTagContainer
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.display.dagger.DisplayAware
 import com.android.systemui.display.dagger.PerDisplaySingleton
+import com.android.systemui.evolution.scene.shade.StatusBarBrightnessGesture
 import com.android.systemui.headline.shared.StatusBarHeadline
 import com.android.systemui.headline.ui.composable.Headline
 import com.android.systemui.headline.ui.composable.drawWithHeadlineScrim
@@ -218,6 +219,7 @@ constructor(
     private val shadeWindowRootView: WindowRootView,
     private val axDynamicBarChipViewModel: AxDynamicBarChipViewModel,
     @DisplayAware private val statusBarWindowStateController: StatusBarWindowStateController,
+    private val brightnessGesture: StatusBarBrightnessGesture,
 ) {
     fun create(root: ViewGroup, andThen: (ViewGroup) -> Unit): ComposeView {
         val composeView = ComposeView(root.context)
@@ -265,6 +267,7 @@ constructor(
                                 statusBarWindowStateController = statusBarWindowStateController,
                                 onViewCreated = andThen,
                                 modifier = Modifier.sysUiResTagContainer(),
+                                brightnessGesture = brightnessGesture,
                             )
                         }
 
@@ -320,6 +323,7 @@ fun StatusBarRoot(
     statusBarWindowStateController: StatusBarWindowStateController,
     onViewCreated: (ViewGroup) -> Unit,
     modifier: Modifier = Modifier,
+    brightnessGesture: StatusBarBrightnessGesture? = null,
 ) {
     val displayId = parent.context.displayId
     val statusBarViewModel =
@@ -393,6 +397,7 @@ fun StatusBarRoot(
                     Modifier.forwardVerticalDragAndSwipeToShadeRootView(
                         shadeWindowRootView,
                         touchSlop,
+                        brightnessGesture,
                     ) { position, size ->
                         // This call is needed to make sure the shade is preemptively moved to the
                         // display that the user is currently interacting with.
@@ -1316,14 +1321,18 @@ private fun rememberViewWidthAsState(view: View): MutableIntState {
  *    (starting from ACTION_DOWN) to the provided [view].
  * 4. For the remainder of the gesture, it continues dispatching events directly to the [view] and
  *    consumes them, preventing any child composables from receiving them.
+ *
+ * Until it intercepts, [brightnessGesture] sees every event first. Once it takes over, its events
+ * are consumed and reach neither the [view] nor the children.
  */
 @VisibleForTesting
 fun Modifier.forwardVerticalDragAndSwipeToShadeRootView(
     view: View,
     touchSlop: Float,
+    brightnessGesture: StatusBarBrightnessGesture? = null,
     onDragStarted: (downPosition: Offset, size: IntSize) -> Unit,
 ): Modifier =
-    pointerInput(view) {
+    pointerInput(view, brightnessGesture) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
 
@@ -1335,14 +1344,21 @@ fun Modifier.forwardVerticalDragAndSwipeToShadeRootView(
                 val copy = MotionEvent.obtain(it)
                 cachedEvents.add(copy)
                 TouchLogger.logCachedTouch("StatusBarRoot", copy)
+                brightnessGesture?.onTouchEvent(it)
             }
 
             try {
                 // Loop to process events for the current gesture.
                 do {
-                    val pass =
-                        if (isIntercepting) PointerEventPass.Initial else PointerEventPass.Final
-                    val event = awaitPointerEvent(pass = pass)
+                    var event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                    if (!isIntercepting) {
+                        val isBrightness =
+                            event.motionEvent?.let { brightnessGesture?.onTouchEvent(it) }
+                        if (isBrightness == true) {
+                            event.changes.forEach { it.consume() }
+                        }
+                        event = awaitPointerEvent(pass = PointerEventPass.Final)
+                    }
                     val mainChange = event.changes.first()
 
                     if (isIntercepting) {
@@ -1351,7 +1367,12 @@ fun Modifier.forwardVerticalDragAndSwipeToShadeRootView(
                     } else if (!mainChange.isConsumed) {
                         // If not intercepting and the event was not consumed by a child, check if
                         // we should start.
-                        if (mainChange.exceedsTouchSlop(down.position, touchSlop)) {
+                        val drag = mainChange.position - down.position
+                        if (
+                            mainChange.exceedsTouchSlop(down.position, touchSlop) &&
+                                brightnessGesture?.mayBecomeSlide(drag.x, drag.y) != true
+                        ) {
+                            brightnessGesture?.finish()
                             isIntercepting = true
 
                             // The initial down was consumed, but we are now intercepting a drag.
@@ -1380,6 +1401,7 @@ fun Modifier.forwardVerticalDragAndSwipeToShadeRootView(
                     // multi-touch gestures.
                 } while (event.changes.any { it.pressed })
             } finally {
+                brightnessGesture?.finish()
                 // Ensure all cached events are recycled at the end of the gesture.
                 cachedEvents.forEach { it.recycle() }
             }
