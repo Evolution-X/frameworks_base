@@ -1231,7 +1231,12 @@ public class AudioManager {
     @UnsupportedAppUsage
     @RequiresPermission(android.Manifest.permission.MODIFY_AUDIO_ROUTING)
     public int setAppVolume(String packageName, float volume) {
-        return AudioSystem.setAppVolume(packageName, volume);
+        final IAudioService service = getService();
+        try {
+            return service.setAppVolume(packageName, volume);
+        } catch (RemoteException e) {
+            throw e.rethrowFromSystemServer();
+        }
     }
 
     /** @hide */
@@ -1239,7 +1244,12 @@ public class AudioManager {
     @UnsupportedAppUsage
     @RequiresPermission(android.Manifest.permission.MODIFY_AUDIO_ROUTING)
     public int setAppMute(String packageName, boolean mute) {
-        return AudioSystem.setAppMute(packageName, mute);
+        final IAudioService service = getService();
+        try {
+            return service.setAppMute(packageName, mute);
+        } catch (RemoteException e) {
+            throw e.rethrowFromSystemServer();
+        }
     }
 
     /** @hide */

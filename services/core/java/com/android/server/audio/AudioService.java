@@ -319,6 +319,9 @@ import com.android.server.pm.pkg.PackageState;
 import com.android.server.utils.EventLogger;
 import com.android.server.wm.ActivityTaskManagerInternal;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.io.FileDescriptor;
 import java.io.PrintWriter;
 import java.lang.annotation.Retention;
@@ -430,10 +433,31 @@ public class AudioService extends IAudioService.Stub
 
     /** Suffix used to persist mute states. */
     private static final String MUTE_SETTING_SUFFIX = "_mute";
+    private static final String APP_VOLUME_KEY_VOLUME = "v";
+    private static final String APP_VOLUME_KEY_MUTED = "m";
 
     final Context mContext;
     private final ContentResolver mContentResolver;
     private int mShowAppVolume;
+    private final Object mAppVolumesLock = new Object();
+    @GuardedBy("mAppVolumesLock")
+    private final ArrayMap<String, AppVolumeState> mAppVolumes = new ArrayMap<>();
+    @GuardedBy("mAppVolumesLock")
+    private int mAppVolumesUserId = UserHandle.USER_NULL;
+
+    private static final class AppVolumeState {
+        float volume;
+        boolean muted;
+
+        AppVolumeState(float volume, boolean muted) {
+            this.volume = volume;
+            this.muted = muted;
+        }
+
+        boolean isDefault() {
+            return Float.compare(volume, 1.0f) == 0 && !muted;
+        }
+    }
 
     private final int mDefaultMaxCallVolume;
     private final int mDefaultMaxMusicVolume;
@@ -581,6 +605,7 @@ public class AudioService extends IAudioService.Stub
     private static final int MSG_PERSIST_INPUT_GAIN_INDEX = 106;
 
     private static final int MSG_MAX_CHANGED = 107;
+    private static final int MSG_PERSIST_APP_VOLUMES = 108;
 
     // end of messages handled under wakelock
 
@@ -2496,6 +2521,9 @@ public class AudioService extends IAudioService.Stub
         // Restore audio balance
         updateMasterBalance(mContentResolver);
 
+        // Restore per-app volumes
+        applyAllAppVolumes();
+
         // Restore ringer mode
         setRingerModeInt(getRingerModeInternal(), false);
 
@@ -3761,6 +3789,8 @@ public class AudioService extends IAudioService.Stub
 
         mShowAppVolume = mSettings.getSystemIntForUser(cr,
                 Settings.System.SHOW_APP_VOLUME, 0, UserHandle.USER_CURRENT);
+
+        readAppVolumes(cr);
 
         // Each stream will read its own persisted settings
 
@@ -12417,6 +12447,10 @@ public class AudioService extends IAudioService.Stub
                     persistRingerMode(getRingerModeInternal());
                     break;
 
+                case MSG_PERSIST_APP_VOLUMES:
+                    persistAppVolumes(msg.arg1, (String) msg.obj);
+                    break;
+
                 case MSG_AUDIO_SERVER_DIED:
                     onAudioServerDied();
                     break;
@@ -12885,15 +12919,216 @@ public class AudioService extends IAudioService.Stub
         }
     }
 
+    @Override
+    @EnforcePermission(MODIFY_AUDIO_ROUTING)
+    public int setAppVolume(String packageName, float volume) {
+        super.setAppVolume_enforcePermission();
+        if (TextUtils.isEmpty(packageName) || !Float.isFinite(volume)) {
+            return AudioSystem.BAD_VALUE;
+        }
+        final float clampedVolume = Math.max(0.0f, Math.min(1.0f, volume));
+        final int status;
+        try (SafeCloseable ignored = ClearCallingIdentityContext.create()) {
+            status = AudioSystem.setAppVolume(packageName, clampedVolume);
+            if (status == AudioSystem.SUCCESS) {
+                updatePersistedAppVolume(packageName, clampedVolume, null);
+            }
+        }
+        return status;
+    }
+
+    @Override
+    @EnforcePermission(MODIFY_AUDIO_ROUTING)
+    public int setAppMute(String packageName, boolean mute) {
+        super.setAppMute_enforcePermission();
+        if (TextUtils.isEmpty(packageName)) {
+            return AudioSystem.BAD_VALUE;
+        }
+        final int status;
+        try (SafeCloseable ignored = ClearCallingIdentityContext.create()) {
+            status = AudioSystem.setAppMute(packageName, mute);
+            if (status == AudioSystem.SUCCESS) {
+                updatePersistedAppVolume(packageName, null, mute);
+            }
+        }
+        return status;
+    }
+
+    private void updatePersistedAppVolume(String packageName,
+            @Nullable Float volume, @Nullable Boolean mute) {
+        final int userId;
+        final String serialized;
+        synchronized (mAppVolumesLock) {
+            AppVolumeState state = mAppVolumes.get(packageName);
+            if (state == null) {
+                state = new AppVolumeState(1.0f, false);
+            }
+            if (volume != null) {
+                state.volume = volume;
+            }
+            if (mute != null) {
+                state.muted = mute;
+            }
+            if (state.isDefault()) {
+                mAppVolumes.remove(packageName);
+            } else {
+                mAppVolumes.put(packageName, state);
+            }
+            userId = mAppVolumesUserId != UserHandle.USER_NULL
+                    ? mAppVolumesUserId : getCurrentUserIdFromCache();
+            serialized = serializeAppVolumesLocked();
+        }
+        sendMsg(mAudioHandler, MSG_PERSIST_APP_VOLUMES, SENDMSG_REPLACE,
+                userId, 0, serialized, PERSIST_DELAY);
+    }
+
+    @GuardedBy("mAppVolumesLock")
+    private String serializeAppVolumesLocked() {
+        if (mAppVolumes.isEmpty()) {
+            return "";
+        }
+        final JSONObject root = new JSONObject();
+        for (int i = 0; i < mAppVolumes.size(); i++) {
+            final AppVolumeState state = mAppVolumes.valueAt(i);
+            if (state.isDefault()) {
+                continue;
+            }
+            final String packageName = mAppVolumes.keyAt(i);
+            try {
+                final JSONObject entry = new JSONObject();
+                entry.put(APP_VOLUME_KEY_VOLUME, state.volume);
+                entry.put(APP_VOLUME_KEY_MUTED, state.muted);
+                root.put(packageName, entry);
+            } catch (JSONException e) {
+                Slog.w(TAG, "Failed to serialize app volume for " + packageName, e);
+            }
+        }
+        return root.length() == 0 ? "" : root.toString();
+    }
+
+    private void persistAppVolumes(int userId, String serialized) {
+        mSettings.putSecureStringForUser(mContentResolver,
+                Settings.Secure.APP_VOLUMES, serialized, userId);
+    }
+
+    private void readAppVolumes(ContentResolver cr) {
+        final int userId = getCurrentUserIdFromCache();
+        final int prevUserId;
+        final String pendingSnapshot;
+        synchronized (mAppVolumesLock) {
+            prevUserId = mAppVolumesUserId;
+            if (prevUserId != UserHandle.USER_NULL && prevUserId != userId
+                    && mAudioHandler.hasMessages(MSG_PERSIST_APP_VOLUMES)) {
+                pendingSnapshot = serializeAppVolumesLocked();
+            } else {
+                pendingSnapshot = null;
+            }
+        }
+        if (pendingSnapshot != null) {
+            mAudioHandler.removeMessages(MSG_PERSIST_APP_VOLUMES);
+            mAudioHandler.post(() -> persistAppVolumes(prevUserId, pendingSnapshot));
+        }
+
+        final ArrayMap<String, AppVolumeState> loaded = new ArrayMap<>();
+        final String serialized = mSettings.getSecureStringForUser(
+                cr, Settings.Secure.APP_VOLUMES, userId);
+        if (!TextUtils.isEmpty(serialized)) {
+            try {
+                final JSONObject root = new JSONObject(serialized);
+                final Iterator<String> keys = root.keys();
+                while (keys.hasNext()) {
+                    final String packageName = keys.next();
+                    if (TextUtils.isEmpty(packageName)) {
+                        continue;
+                    }
+                    final JSONObject entry = root.optJSONObject(packageName);
+                    if (entry == null) {
+                        continue;
+                    }
+                    double rawVolume = entry.optDouble(APP_VOLUME_KEY_VOLUME, 1.0);
+                    if (!Double.isFinite(rawVolume)) {
+                        rawVolume = 1.0;
+                    }
+                    final float volume = Math.max(0.0f, Math.min(1.0f, (float) rawVolume));
+                    final boolean muted = entry.optBoolean(APP_VOLUME_KEY_MUTED, false);
+                    final AppVolumeState state = new AppVolumeState(volume, muted);
+                    if (!state.isDefault()) {
+                        loaded.put(packageName, state);
+                    }
+                }
+            } catch (JSONException e) {
+                Slog.w(TAG, "Failed to parse persisted app volumes", e);
+            }
+        }
+
+        final ArrayList<String> toReset = new ArrayList<>();
+        synchronized (mAppVolumesLock) {
+            for (int i = 0; i < mAppVolumes.size(); i++) {
+                final String pkg = mAppVolumes.keyAt(i);
+                if (!loaded.containsKey(pkg)) {
+                    toReset.add(pkg);
+                }
+            }
+            mAppVolumes.clear();
+            mAppVolumes.putAll(loaded);
+            mAppVolumesUserId = userId;
+        }
+
+        for (String pkg : toReset) {
+            AudioSystem.setAppVolume(pkg, 1.0f);
+            AudioSystem.setAppMute(pkg, false);
+        }
+        for (int i = 0; i < loaded.size(); i++) {
+            final String pkg = loaded.keyAt(i);
+            final AppVolumeState state = loaded.valueAt(i);
+            AudioSystem.setAppVolume(pkg, state.volume);
+            AudioSystem.setAppMute(pkg, state.muted);
+        }
+    }
+
+    private void applyAllAppVolumes() {
+        final ArrayMap<String, AppVolumeState> snapshot;
+        synchronized (mAppVolumesLock) {
+            if (mAppVolumes.isEmpty()) {
+                return;
+            }
+            snapshot = new ArrayMap<>(mAppVolumes.size());
+            for (int i = 0; i < mAppVolumes.size(); i++) {
+                final AppVolumeState state = mAppVolumes.valueAt(i);
+                snapshot.put(mAppVolumes.keyAt(i),
+                        new AppVolumeState(state.volume, state.muted));
+            }
+        }
+        for (int i = 0; i < snapshot.size(); i++) {
+            final String pkg = snapshot.keyAt(i);
+            final AppVolumeState state = snapshot.valueAt(i);
+            AudioSystem.setAppVolume(pkg, state.volume);
+            AudioSystem.setAppMute(pkg, state.muted);
+        }
+    }
+
     private void resetAppVolumes() {
+        final ArraySet<String> packagesToReset = new ArraySet<>();
+        final int userId;
+        synchronized (mAppVolumesLock) {
+            packagesToReset.addAll(mAppVolumes.keySet());
+            mAppVolumes.clear();
+            userId = mAppVolumesUserId != UserHandle.USER_NULL
+                    ? mAppVolumesUserId : getCurrentUserIdFromCache();
+        }
         ArrayList<AppVolume> volumes = new ArrayList<>();
         int status = AudioSystem.listAppVolumes(volumes);
         if (status == AudioSystem.SUCCESS) {
             for (AppVolume vol : volumes) {
-                AudioSystem.setAppVolume(vol.getPackageName(), 1.0f);
-                AudioSystem.setAppMute(vol.getPackageName(), false);
+                packagesToReset.add(vol.getPackageName());
             }
         }
+        for (String packageName : packagesToReset) {
+            AudioSystem.setAppVolume(packageName, 1.0f);
+            AudioSystem.setAppMute(packageName, false);
+        }
+        sendMsg(mAudioHandler, MSG_PERSIST_APP_VOLUMES, SENDMSG_REPLACE,
+                userId, 0, "", PERSIST_DELAY);
     }
 
     private void onMaxChangedMsg() {
