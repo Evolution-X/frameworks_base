@@ -84,8 +84,7 @@ public class Clock extends TextView implements
     private static final String SHOW_SECONDS = "show_seconds";
     private static final String VISIBILITY = "visibility";
 
-    public static final String STATUS_BAR_CLOCK_SECONDS =
-            "system:" + Settings.System.STATUS_BAR_CLOCK_SECONDS;
+    public static final String CLOCK_SECONDS = "clock_seconds";
     private static final String STATUS_BAR_AM_PM =
             "lineagesystem:" + LineageSettings.System.STATUS_BAR_AM_PM;
     public static final String STATUS_BAR_CLOCK_DATE_DISPLAY =
@@ -245,7 +244,7 @@ public class Clock extends TextView implements
             mBroadcastDispatcher.registerReceiverWithHandler(mIntentReceiver, filter,
                     Dependency.get(Dependency.TIME_TICK_HANDLER), UserHandle.ALL);
             Dependency.get(TunerService.class).addTunable(this,
-                    STATUS_BAR_CLOCK_SECONDS,
+                    CLOCK_SECONDS,
                     STATUS_BAR_AM_PM,
                     STATUS_BAR_CLOCK_DATE_DISPLAY,
                     STATUS_BAR_CLOCK_DATE_STYLE,
@@ -340,7 +339,7 @@ public class Clock extends TextView implements
     @Override
     public void onTuningChanged(String key, String newValue) {
         switch (key) {
-            case STATUS_BAR_CLOCK_SECONDS:
+            case CLOCK_SECONDS:
                 mShowSeconds =
                         TunerService.parseIntegerSwitch(newValue, false);
                 updateShowSeconds();

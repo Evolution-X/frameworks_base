@@ -105,11 +105,11 @@ class ScreenRecordingPreferenceRepository(
     }
 
     private fun setShowSeconds(isOn: Boolean) {
-        systemSettingsPutInt(Settings.System.STATUS_BAR_CLOCK_SECONDS, if (isOn) 1 else 0)
+        secureSettingsPutInt(Clock.CLOCK_SECONDS, if (isOn) 1 else 0)
     }
 
     private fun getShowSeconds(): Boolean {
-        return systemSettingsGetInt(Settings.System.STATUS_BAR_CLOCK_SECONDS) != 0
+        return secureSettingsGetInt(Clock.CLOCK_SECONDS) != 0
     }
 
     private companion object {
