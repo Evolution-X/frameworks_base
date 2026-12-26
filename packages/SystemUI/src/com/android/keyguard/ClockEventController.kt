@@ -398,7 +398,8 @@ constructor(
             }
 
             override fun onTimeChanged() {
-                if (ScrimUtils.get().isKeyguardShowing()) {
+                // The notification shade shows the small clock too.
+                if (SceneContainerFlag.isEnabled || ScrimUtils.get().isKeyguardShowing()) {
                     refreshTime()
                 }
             }
