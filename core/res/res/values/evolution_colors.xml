@@ -4,5 +4,33 @@
      SPDX-License-Identifier: Apache-2.0
 -->
 <resources>
-
+    <!-- MagicPortrait is built against an older release and reads the custom
+         colors by the IDs of that one. These sit on them, see
+         google-stable-ids.txt. -->
+    <color name="magic_portrait_customColorBrandA">@color/customColorBrandA</color>
+    <color name="magic_portrait_customColorBrandB">@color/customColorBrandB</color>
+    <color name="magic_portrait_customColorBrandC">@color/customColorBrandC</color>
+    <color name="magic_portrait_customColorBrandD">@color/customColorBrandD</color>
+    <color name="magic_portrait_customColorClockHour">@color/customColorClockHour</color>
+    <color name="magic_portrait_customColorClockMinute">@color/customColorClockMinute</color>
+    <color name="magic_portrait_customColorClockSecond">@color/customColorClockSecond</color>
+    <color name="magic_portrait_customColorOnShadeActive">@color/customColorOnShadeActive</color>
+    <color name="magic_portrait_customColorOnShadeActiveVariant">@color/customColorOnShadeActiveVariant</color>
+    <color name="magic_portrait_customColorOnShadeInactive">@color/customColorOnShadeInactive</color>
+    <color name="magic_portrait_customColorOnShadeInactiveVariant">@color/customColorOnShadeInactiveVariant</color>
+    <color name="magic_portrait_customColorOnThemeApp">@color/customColorOnThemeApp</color>
+    <color name="magic_portrait_customColorOverviewBackground">@color/customColorOverviewBackground</color>
+    <color name="magic_portrait_customColorShadeActive">@color/customColorShadeActive</color>
+    <color name="magic_portrait_customColorShadeDisabled">@color/customColorShadeDisabled</color>
+    <color name="magic_portrait_customColorShadeInactive">@color/customColorShadeInactive</color>
+    <color name="magic_portrait_customColorThemeApp">@color/customColorThemeApp</color>
+    <color name="magic_portrait_customColorThemeAppRing">@color/customColorThemeAppRing</color>
+    <color name="magic_portrait_customColorThemeNotif">@color/customColorThemeNotif</color>
+    <color name="magic_portrait_customColorUnderSurface">@color/customColorUnderSurface</color>
+    <color name="magic_portrait_customColorWeatherTemp">@color/customColorWeatherTemp</color>
+    <color name="magic_portrait_customColorWidgetBackground">@color/customColorWidgetBackground</color>
+    <color name="magic_portrait_customColorSurfaceEffect0">@color/customColorSurfaceEffect0</color>
+    <color name="magic_portrait_customColorSurfaceEffect1">@color/customColorSurfaceEffect1</color>
+    <color name="magic_portrait_customColorSurfaceEffect2">@color/customColorSurfaceEffect2</color>
+    <color name="magic_portrait_customColorSurfaceEffect3">@color/customColorSurfaceEffect3</color>
 </resources>
