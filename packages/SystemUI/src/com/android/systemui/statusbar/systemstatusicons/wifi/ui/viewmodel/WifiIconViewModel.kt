@@ -23,6 +23,7 @@ import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.lifecycle.HydratedActivatable
 import com.android.systemui.res.R
+import com.android.systemui.statusbar.pipeline.wifi.ui.model.VoWifiIcon
 import com.android.systemui.statusbar.pipeline.wifi.ui.model.WifiIcon
 import com.android.systemui.statusbar.pipeline.wifi.ui.viewmodel.WifiViewModel
 import com.android.systemui.statusbar.systemstatusicons.SystemStatusIconsInCompose
@@ -55,6 +56,15 @@ constructor(@Application private val context: Context, wifiViewModel: WifiViewMo
             traceName = "SystemStatus.wifiIcon",
             initialValue = WifiIcon.Hidden,
         )
+
+    private val voWifiState: VoWifiIcon by
+        wifiViewModel.voWifiIcon.hydratedStateOf(
+            traceName = "SystemStatus.wifiIcon.voWifiIcon",
+            initialValue = VoWifiIcon.Hidden,
+        )
+
+    override val voWifiIcon: Icon?
+        get() = (voWifiState as? VoWifiIcon.Visible)?.icon
 
     override val isActivityContainerVisible: Boolean by
         wifiViewModel.isActivityContainerVisible.hydratedStateOf(

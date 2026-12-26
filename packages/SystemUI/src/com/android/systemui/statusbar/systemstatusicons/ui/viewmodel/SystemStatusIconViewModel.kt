@@ -53,6 +53,8 @@ sealed interface SystemStatusIconViewModel {
          * a hydrated value.
          */
         val icon: Icon?
+        /** VoWiFi [Icon] to display alongside the wifi icon when VoWiFi is active. */
+        val voWifiIcon: Icon?
         /** True if we should always reserve space for the activity in/out indicators. */
         val isActivityContainerVisible: Boolean
         /** True if the activity in arrow should be visible. */

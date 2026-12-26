@@ -20,6 +20,7 @@ import android.graphics.drawable.BitmapDrawable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -28,7 +29,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.unit.dp
 import com.android.systemui.common.shared.model.Icon
+import com.android.systemui.res.R
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.ActivityIndicators
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.themedWifiIcon
 import com.android.systemui.statusbar.shared.ui.compose.StatusBarIcon
@@ -49,15 +52,26 @@ fun WifiIcon(viewModel: SystemStatusIconViewModel.Wifi, modifier: Modifier = Mod
                 )
             } ?: stock
         }
+    val voWifiIcon = viewModel.voWifiIcon
     Box(modifier = modifier) {
-        if (viewModel.isActivityContainerVisible) {
+        if (voWifiIcon != null || viewModel.isActivityContainerVisible) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column {
-                    ActivityIndicators(
-                        isActivityInVisible = viewModel.isActivityInVisible,
-                        isActivityOutVisible = viewModel.isActivityOutVisible,
-                        color = LocalContentColor.current,
+                if (voWifiIcon != null) {
+                    StatusBarIcon(
+                        icon = voWifiIcon,
+                        iconHeightDp =
+                            dimensionResource(R.dimen.status_bar_composable_icon_height),
+                        modifier = Modifier.padding(end = 3.dp),
                     )
+                }
+                if (viewModel.isActivityContainerVisible) {
+                    Column {
+                        ActivityIndicators(
+                            isActivityInVisible = viewModel.isActivityInVisible,
+                            isActivityOutVisible = viewModel.isActivityOutVisible,
+                            color = LocalContentColor.current,
+                        )
+                    }
                 }
                 StatusBarIcon(
                     icon = icon,
