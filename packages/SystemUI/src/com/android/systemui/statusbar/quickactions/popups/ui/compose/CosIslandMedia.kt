@@ -34,29 +34,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.palette.graphics.Palette
 import com.airbnb.lottie.LottieComposition
-import com.airbnb.lottie.LottieCompositionFactory
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieConstants
+import com.android.systemui.res.R
+import com.android.systemui.statusbar.quickactions.dynamicisland.media.ui.compose.CosMediaCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-
-internal object CosIslandMedia {
-    private var voiceprint: LottieComposition? = null
-
-    suspend fun voiceprint(context: android.content.Context): LottieComposition? =
-        voiceprint
-            ?: withContext(Dispatchers.IO) {
-                    runCatching {
-                            val json =
-                                context.assets.open("cos/media/voiceprintDark.json").bufferedReader().use {
-                                    it.readText()
-                                }
-                            LottieCompositionFactory.fromJsonStringSync(json, "cos_voiceprint").value
-                        }
-                        .getOrNull()
-                }
-                .also { voiceprint = it }
-}
 
 @Composable
 internal fun Modifier.cosAlbumShake(track: Any?): Modifier {
@@ -110,7 +93,9 @@ internal fun rememberCosArtTint(artwork: Drawable?): Color {
 internal fun CosVoicePrint(playing: Boolean, size: Dp) {
     val context = LocalContext.current
     var composition by remember { mutableStateOf<LottieComposition?>(null) }
-    LaunchedEffect(Unit) { composition = CosIslandMedia.voiceprint(context) }
+    LaunchedEffect(Unit) {
+        composition = CosMediaCard.lottie(context, R.raw.cos_media_voiceprint)
+    }
     val loaded = composition
     if (playing && loaded != null) {
         LottieAnimation(
