@@ -33,7 +33,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.HorizontalAlignmentLine
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.scene.ElementContentScope
 import com.android.compose.animation.scene.Key
@@ -55,6 +59,7 @@ import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeDisplayAware
 import javax.inject.Inject
 import javax.inject.Named
+import kotlin.math.min
 
 @SysUISingleton
 /** Provides a combined element for lockscreen ui elements at the bottom of the screen. */
@@ -76,6 +81,13 @@ constructor(
         @Composable
         override fun LockscreenScope<ElementContentScope>.LockscreenElement() {
             val viewModel = rememberViewModel("LockscreenLowerRegion") { viewModelFactory.create() }
+            val indicationMarginBottom = dimensionResource(R.dimen.keyguard_indication_margin_bottom)
+            val shortcutsMarginBottom = dimensionResource(R.dimen.keyguard_affordance_vertical_offset)
+            val shortcutsHeight = dimensionResource(R.dimen.keyguard_affordance_fixed_height)
+            // The indication area sits between the shortcuts. Devices with a low fingerprint sensor
+            // raise its bottom margin over the shortcuts instead, to keep it clear of the sensor.
+            val isIndicationAreaRaised =
+                indicationMarginBottom >= shortcutsMarginBottom + shortcutsHeight
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().padding(),
@@ -84,12 +96,46 @@ constructor(
 
                 Box(
                     Modifier.weight(1f)
-                        .wrapContentHeight(Alignment.CenterVertically, unbounded = true)
+                        .then(
+                            if (isIndicationAreaRaised) {
+                                Modifier.align(Alignment.Bottom)
+                                    .raise(by = indicationMarginBottom - shortcutsMarginBottom)
+                            } else {
+                                Modifier.wrapContentHeight(
+                                    Alignment.CenterVertically,
+                                    unbounded = true,
+                                )
+                            }
+                        )
                 ) {
                     LockscreenElement(IndicationArea)
                 }
 
                 ShortcutElement(Shortcuts.End, viewModel)
+            }
+        }
+
+        /**
+         * Places the content [by] above the bottom of the region without making the region taller,
+         * and reports its edges through [IndicationAreaAlignmentLines].
+         */
+        private fun Modifier.raise(by: Dp): Modifier = layout { measurable, constraints ->
+            val placeable =
+                measurable.measure(
+                    constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
+                )
+            val bottom = -by.roundToPx()
+            val top = bottom - placeable.height
+            layout(
+                width = placeable.width,
+                height = 0,
+                alignmentLines =
+                    mapOf(
+                        IndicationAreaAlignmentLines.RaisedTop to top,
+                        IndicationAreaAlignmentLines.RaisedBottom to bottom,
+                    ),
+            ) {
+                placeable.place(0, top)
             }
         }
 
@@ -155,4 +201,15 @@ constructor(
             )
         }
     }
+}
+
+/**
+ * The edges of the indication area. Only provided when it is raised over the shortcuts.
+ *
+ * Only rely on the distance between them. Their positions are not updated when just the height of
+ * the shortcuts changes.
+ */
+object IndicationAreaAlignmentLines {
+    val RaisedTop = HorizontalAlignmentLine(merger = { old, new -> min(old, new) })
+    val RaisedBottom = HorizontalAlignmentLine(merger = { old, new -> min(old, new) })
 }
