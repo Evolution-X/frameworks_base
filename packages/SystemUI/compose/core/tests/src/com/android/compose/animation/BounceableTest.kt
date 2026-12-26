@@ -112,6 +112,23 @@ class BounceableTest {
     }
 
     @Test
+    fun bounceable_emptyWhileNeighborBounces() {
+        // The first and third one take away space from the second one, which has none.
+        val bounceables = listOf(bounceable(5.dp), bounceable(0.dp), bounceable(5.dp))
+        var orientation by mutableStateOf(Orientation.Horizontal)
+
+        rule.setContent {
+            repeat(bounceables.size) { i ->
+                Box(Modifier.size(0.dp).bounceable(bounceables, i, orientation = orientation))
+            }
+        }
+
+        rule.onNodeWithTag(bounceableTag(1)).assertSizeIsEqualTo(0.dp, 0.dp)
+        orientation = Orientation.Vertical
+        rule.onNodeWithTag(bounceableTag(1)).assertSizeIsEqualTo(0.dp, 0.dp)
+    }
+
+    @Test
     fun bounceable_vertical() {
         var bounceables by mutableStateOf(List(4) { bounceable(0.dp) })
 
