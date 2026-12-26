@@ -240,7 +240,9 @@ private fun MeasureScope.measure(
     when (orientation) {
         Orientation.Horizontal -> {
             val idleWidth = idleSize.width
-            val animatedWidth = (idleWidth + sizePrevious + sizeNext).roundToInt()
+            // The idle size can be 0 for a moment, for instance when the display rotates
+            val animatedWidth =
+                (idleWidth + sizePrevious + sizeNext).roundToInt().coerceAtLeast(0)
             val animatedConstraints =
                 constraints.copy(minWidth = animatedWidth, maxWidth = animatedWidth)
 
@@ -257,7 +259,8 @@ private fun MeasureScope.measure(
 
         Orientation.Vertical -> {
             val idleHeight = idleSize.height
-            val animatedHeight = (idleHeight + sizePrevious + sizeNext).roundToInt()
+            val animatedHeight =
+                (idleHeight + sizePrevious + sizeNext).roundToInt().coerceAtLeast(0)
             val animatedConstraints =
                 constraints.copy(minHeight = animatedHeight, maxHeight = animatedHeight)
 
