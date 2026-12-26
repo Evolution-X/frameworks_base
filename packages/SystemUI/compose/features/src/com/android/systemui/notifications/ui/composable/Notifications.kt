@@ -63,6 +63,8 @@ import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -90,7 +92,6 @@ import com.android.compose.nestedscroll.OnStopScope
 import com.android.compose.nestedscroll.PriorityNestedScrollConnection
 import com.android.compose.nestedscroll.ScrollController
 import com.android.compose.snapshot.ObserveReads
-import com.android.compose.theme.LocalAndroidColorScheme
 import com.android.internal.jank.Cuj.CUJ_NOTIFICATION_SHADE_ROW_EXPAND
 import com.android.internal.jank.Cuj.CUJ_NOTIFICATION_SHADE_SCROLL_FLING
 import com.android.internal.jank.InteractionJankMonitor
@@ -107,6 +108,7 @@ import com.android.systemui.scene.session.ui.composable.SaveableSession
 import com.android.systemui.scene.session.ui.composable.sessionCoroutineScope
 import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.shade.rememberShadeBlur
+import com.android.systemui.shade.ui.ShadeColors
 import com.android.systemui.statusbar.notification.shared.NsslTouchDispatchFix
 import com.android.systemui.statusbar.notification.shared.ScrollShadeOnBottomNotifExpand
 import com.android.systemui.statusbar.notification.stack.shared.model.AccessibilityScrollEvent
@@ -651,7 +653,16 @@ fun ContentScope.NestedScrollingNotificationPanel(
                     shadeGlassOn -> shadeNotificationTint()
                     // No seam in the glass of the ColorOS shade.
                     colorOsShade && shadeBlur -> Color.Transparent
-                    else -> LocalAndroidColorScheme.current.surfaceEffect0
+                    else -> {
+                        // Read the configuration to follow theme changes.
+                        LocalConfiguration.current
+                        Color(
+                            ShadeColors.combinedNotificationBackground(
+                                LocalContext.current,
+                                shadeBlur,
+                            )
+                        )
+                    }
                 }
             val scrimCornerRadius = dimensionResource(R.dimen.notification_scrim_corner_radius)
             Box(
