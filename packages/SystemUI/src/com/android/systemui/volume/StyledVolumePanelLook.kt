@@ -44,7 +44,7 @@ import lineageos.providers.LineageSettings
 class StyledVolumePanelLooks @Inject constructor() : VolumePanelLooks {
     override fun current(context: Context): VolumePanelLook? =
         VolumePanelStyle.current(context)
-            .takeIf { it != VolumePanelStyle.DEFAULT && !it.isCompose }
+            .takeIf { it != VolumePanelStyle.DEFAULT && !it.isCompose && !it.isPlasma }
             ?.let { StyledVolumePanelLook(it) }
 }
 

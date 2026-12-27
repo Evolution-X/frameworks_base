@@ -16,8 +16,10 @@
 
 package com.android.systemui.volume.dialog.ui.viewmodel
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.IntentFilter
+import android.view.accessibility.AccessibilityManager
 import com.android.internal.logging.UiEventLogger
 import com.android.systemui.axion.volume.AxionVolumeDialogLauncher
 import com.android.systemui.broadcast.BroadcastDispatcher
@@ -39,6 +41,7 @@ import com.android.systemui.volume.dialog.shared.VolumeDialogLogger
 import com.android.systemui.volume.dialog.shared.model.CsdWarningConfigModel
 import com.android.systemui.volume.dialog.shared.model.VolumeDialogVisibilityModel
 import com.android.systemui.volume.dialog.ui.VolumeDialogUiEvent
+import com.android.systemui.volume.plasma.PlasmaVolumeDialogLauncher
 import javax.inject.Inject
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
@@ -59,6 +62,7 @@ constructor(
     private val dialogCsdWarningInteractor: VolumeDialogCsdWarningInteractor,
     private val volumeDialogFactory: VolumeDialog.Factory,
     private val axionVolumeDialogLauncher: AxionVolumeDialogLauncher,
+    private val plasmaVolumeDialogLauncher: PlasmaVolumeDialogLauncher,
     private val logger: VolumeDialogLogger,
     val csdWarningConfigModel: CsdWarningConfigModel,
     private val uiEventLogger: UiEventLogger,
@@ -84,7 +88,7 @@ constructor(
                         toVolumeDialogUiEvent()?.let(uiEventLogger::log)
                         logger.onShow(reason)
                         registerDismissReceiver()
-                        showDialog()
+                        showDialog(lockTaskModeState)
                     }
                     if (this is VolumeDialogVisibilityModel.Dismissed) {
                         toVolumeDialogUiEvent()?.let(uiEventLogger::log)
@@ -115,12 +119,20 @@ constructor(
         dialogCsdWarningInteractor.onCsdWarningDismissed()
     }
 
-    private suspend fun showDialog() {
-        if (VolumePanelStyle.current(context).isCompose) {
-            axionVolumeDialogLauncher.show()
-        } else {
-            showStockDialog()
+    private suspend fun showDialog(lockTaskModeState: Int) {
+        val style = VolumePanelStyle.current(context)
+        when {
+            style.isPlasma && !shouldFallbackToStock(lockTaskModeState) ->
+                plasmaVolumeDialogLauncher.show()
+            style.isCompose -> axionVolumeDialogLauncher.show()
+            else -> showStockDialog()
         }
+    }
+
+    private fun shouldFallbackToStock(lockTaskModeState: Int): Boolean {
+        if (lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE) return true
+        val a11y = context.getSystemService(AccessibilityManager::class.java)
+        return a11y?.isTouchExplorationEnabled == true
     }
 
     private suspend fun showStockDialog(): Unit = suspendCoroutine { continuation ->
