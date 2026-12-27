@@ -4331,10 +4331,6 @@ public abstract class AbsListView extends AdapterView<ListAdapter> implements Te
                                         }
                                         child.setPressed(false);
                                         setPressed(false);
-                                        if (!mDataChanged && !mIsDetaching
-                                                && isAttachedToWindow()) {
-                                            performClick.run();
-                                        }
                                     }
                                 };
                                 postDelayed(mTouchModeReset,
