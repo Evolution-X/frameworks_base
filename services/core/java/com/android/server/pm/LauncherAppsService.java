@@ -1030,6 +1030,26 @@ public class LauncherAppsService extends SystemService {
             return List.of(applicationInfo);
         }
 
+        /**
+         * Returns whether the caller gets the packages of {@link AxSandboxService#isPackageHidden}.
+         * They look like any other app on the default launcher and, like in the package manager,
+         * they are not hidden from the system. No other app may know them.
+         */
+        private boolean canSeeHiddenPackages(int callingUid) {
+            if (callingUid == Process.SYSTEM_UID) {
+                return true;
+            }
+            final long ident = injectClearCallingIdentity();
+            try {
+                final AndroidPackage caller = mPackageManagerInternal.getPackage(callingUid);
+                return caller != null && mRoleManager.getRoleHoldersAsUser(RoleManager.ROLE_HOME,
+                        UserHandle.getUserHandleForUid(callingUid))
+                                .contains(caller.getPackageName());
+            } finally {
+                injectRestoreCallingIdentity(ident);
+            }
+        }
+
         @VisibleForTesting(visibility = VisibleForTesting.Visibility.PRIVATE)
         List<LauncherActivityInfoInternal> queryIntentLauncherActivities(
                 Intent intent, int callingUid, UserHandle user) {
@@ -1057,7 +1077,9 @@ public class LauncherAppsService extends SystemService {
             List<String> launcherHiddenPkgs = Collections.emptyList();
             if (!isCallerSandboxApp) {
                 try {
-                    hiddenPkgs = AxSandboxService.get().getHiddenPackages(user.getIdentifier());
+                    if (!canSeeHiddenPackages(callingUid)) {
+                        hiddenPkgs = AxSandboxService.get().getHiddenPackages(user.getIdentifier());
+                    }
                     launcherHiddenPkgs = AxSandboxService.get().getHiddenFromLauncherPackages(user.getIdentifier());
                 } catch (Exception e) {
                     Slog.e(TAG, "Failed to retrieve hidden package lists from AxSandboxService", e);
@@ -2413,6 +2435,13 @@ public class LauncherAppsService extends SystemService {
          */
         private boolean isPackageVisibleToListener(String packageName, BroadcastCookie cookie,
                 UserHandle user) {
+            final AxSandboxService sandbox = AxSandboxService.get();
+            if (sandbox != null && sandbox.isPackageHidden(packageName, user.getIdentifier())
+                    && !packageName.equals(cookie.packageName)
+                    && !AxSandboxService.BLACKLISTED_PACKAGES.contains(cookie.packageName)
+                    && !canSeeHiddenPackages(cookie.callingUid)) {
+                return false;
+            }
             // Do not filter the uninstalled package access since it might break callbacks such as
             // shortcut changes and unavailable packages events.
             return !mPackageManagerInternal.filterAppAccess(packageName, cookie.callingUid,
