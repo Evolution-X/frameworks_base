@@ -2888,6 +2888,8 @@ public class DisplayDeviceConfig {
         // transitions so we assign them to the same values here.
         mBrightnessRampFastDecrease = mBrightnessRampFastIncrease;
         mBrightnessRampSlowDecrease = mBrightnessRampSlowIncrease;
+        mBrightnessRampIncreaseMaxMillis = mContext.getResources().getInteger(
+                R.integer.config_brightness_ramp_increase_max_millis);
     }
 
     private void loadAutoBrightnessConfigsFromConfigXml() {
