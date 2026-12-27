@@ -25,6 +25,10 @@
     <!-- Charging info current divider, if needed -->
     <integer name="config_currentInfoDivider" translatable="false">1000</integer>
 
+    <!-- Voltage multiplier for series packs whose gauge reports one cell; not charger ratings. -->
+    <!-- Keep 1 for gauges that already report the whole pack voltage. -->
+    <integer name="config_chargingCellCount" translatable="false">1</integer>
+
     <!-- Update battery info every second when device is charging -->
     <bool name="config_alternateFastchargeInfoUpdate">false</bool>
 
