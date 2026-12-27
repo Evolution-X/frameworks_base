@@ -170,17 +170,25 @@ constructor(
      * Battery current from the fuel gauge, in micro-amps, or null when the device does not report
      * one. The sign convention differs between kernels, so only the magnitude is used.
      */
-    private fun liveCurrentMicroAmps(): Flow<Int?> = flow {
+    private fun liveCurrentMicroAmps(): Flow<Float?> = flow {
         val batteryManager = context.getSystemService(BatteryManager::class.java)
+        // Match the keyguard's conversion for gauges that report milliamps.
+        val currentDivider =
+            context.resources.getInteger(R.integer.config_currentInfoDivider).coerceAtLeast(1)
+        val scaleToMicroAmps = MICRO_PER_MILLI / currentDivider
         while (true) {
             val current =
                 batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
-            emit(current?.takeIf { it != Int.MIN_VALUE && it != 0 }?.let { abs(it) })
+            emit(
+                current
+                    ?.takeIf { it != Int.MIN_VALUE && it != 0 }
+                    ?.let { abs(it.toFloat()) * scaleToMicroAmps }
+            )
             delay(CURRENT_POLL_INTERVAL_MS)
         }
     }
 
-    private fun Intent.toChargingDetails(currentMicroAmps: Int?): List<ChargingDetail> {
+    private fun Intent.toChargingDetails(currentMicroAmps: Float?): List<ChargingDetail> {
         val status = BatteryStatus(this)
         if (!status.isPluggedIn()) return emptyList()
 
