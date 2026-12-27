@@ -150,7 +150,9 @@ private fun ConnectivityRow(tile: TileViewModel, modifier: Modifier = Modifier) 
     val colors =
         if (isActive) ModularQsColors.accented(tile.spec.spec, base, isSmall = false) else base
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val iconSize = minOf(LocalModularQsLook.current.pillIconContainer, maxHeight - 8.dp)
+        val iconSize =
+            minOf(LocalModularQsLook.current.pillIconContainer, maxHeight - 8.dp)
+                .coerceAtLeast(0.dp)
         Row(
             modifier =
                 Modifier.fillMaxSize()
@@ -212,7 +214,7 @@ internal fun <T> ModularTilesCard(
 ) {
     val look = LocalModularQsLook.current
     BoxWithConstraints(modifier.fillMaxSize().modularCard(look.cardShape)) {
-        val size = minOf(look.cardTileSize, maxHeight - CardPadding * 2)
+        val size = minOf(look.cardTileSize, maxHeight - CardPadding * 2).coerceAtLeast(0.dp)
         val columns = look.cardTileColumns
         val rows =
             ((maxHeight - CardPadding * 2 - DotsHeight + CardGap) / (size + CardGap))

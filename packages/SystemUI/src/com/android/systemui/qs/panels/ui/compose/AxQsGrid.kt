@@ -163,8 +163,9 @@ fun <T> AxQsGrid(
 
 data class AxQsGridCell(val position: AxQsGridPosition, val bounds: Rect)
 
+/** The width of a cell, 0 when the gaps alone don't fit [gridWidth]. */
 fun axQsGridCellWidth(gridWidth: Dp, columns: Int, spacing: Dp): Dp =
-    (gridWidth - spacing * (columns - 1)) / columns
+    ((gridWidth - spacing * (columns - 1)) / columns).coerceAtLeast(0.dp)
 
 private data class AxQsPlacement<T>(val item: AxQsGridItem<T>, val column: Int, val row: Int)
 
