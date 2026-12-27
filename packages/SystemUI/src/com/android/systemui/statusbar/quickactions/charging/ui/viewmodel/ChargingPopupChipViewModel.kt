@@ -197,12 +197,15 @@ constructor(
         // voltage and the power derived from it look measured.
         val reportsVoltage = getIntExtra(BatteryManager.EXTRA_MAX_CHARGING_VOLTAGE, -1) > 0
         val batteryMilliVolts = getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1)
+        val cellCount =
+            context.resources.getInteger(R.integer.config_chargingCellCount).coerceAtLeast(1)
         return buildList {
             // What the battery is taking in, as the fuel gauge measures it. This is what battery
             // monitor apps show, and it is usually well below what the charger is rated for.
             if (currentMicroAmps != null) {
                 if (batteryMilliVolts > 0) {
-                    val watts = currentMicroAmps / MICRO_PER_UNIT * (batteryMilliVolts / 1000f)
+                    val watts =
+                        currentMicroAmps / MICRO_PER_UNIT * (batteryMilliVolts * cellCount / 1000f)
                     add(
                         ChargingDetail(
                             label = context.getString(R.string.dynamic_island_charging_power),
