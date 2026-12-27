@@ -241,6 +241,7 @@ public class LauncherAppsService extends SystemService {
 
         private final PackageRemovedListener mPackageRemovedListener =
                 new PackageRemovedListener();
+        private final HiddenPackageListener mHiddenPackageListener = new HiddenPackageListener();
         @VisibleForTesting(visibility = VisibleForTesting.Visibility.PRIVATE)
         final MyPackageMonitor mPackageMonitor = new MyPackageMonitor();
 
@@ -485,6 +486,10 @@ public class LauncherAppsService extends SystemService {
                 filter.addDataScheme("package");
                 mContext.registerReceiverAsUser(mPackageRemovedListener, UserHandle.ALL, filter,
                         /* broadcastPermission= */ null, mCallbackHandler);
+                final IntentFilter changedFilter = new IntentFilter(Intent.ACTION_PACKAGE_CHANGED);
+                changedFilter.addDataScheme("package");
+                mContext.registerReceiverAsUser(mHiddenPackageListener, UserHandle.ALL,
+                        changedFilter, /* broadcastPermission= */ null, mCallbackHandler);
                 final long identity = Binder.clearCallingIdentity();
                 try {
                     mPackageMonitor.register(mContext, UserHandle.ALL, mCallbackHandler);
@@ -502,6 +507,7 @@ public class LauncherAppsService extends SystemService {
             Slog.d(TAG, "Stopped watching for package broadcasts");
             if (mIsWatchingPackageBroadcasts) {
                 mContext.unregisterReceiver(mPackageRemovedListener);
+                mContext.unregisterReceiver(mHiddenPackageListener);
                 mPackageMonitor.unregister();
                 mIsWatchingPackageBroadcasts = false;
             }
@@ -837,6 +843,9 @@ public class LauncherAppsService extends SystemService {
 
             if (component == null || component.getPackageName() == null) {
                 // should not happen
+                return null;
+            }
+            if (isHiddenFromLauncher(component.getPackageName(), user)) {
                 return null;
             }
 
@@ -1190,10 +1199,36 @@ public class LauncherAppsService extends SystemService {
             }
         }
 
+        /**
+         * Returns whether the user has hidden the package from the launcher, for the queries about
+         * a single package to agree with {@link #queryIntentLauncherActivities}. This is not for
+         * {@link AxSandboxService#isPackageHidden}, whose apps stay on the launcher.
+         */
+        private boolean isHiddenFromLauncher(String packageName, UserHandle user) {
+            final AxSandboxService sandbox = AxSandboxService.get();
+            if (sandbox == null
+                    || !sandbox.isPackageHiddenFromLauncher(packageName, user.getIdentifier())) {
+                return false;
+            }
+            if (isArchivingEnabled() && isPackageArchived(packageName, user)) {
+                // Archived apps are always listed.
+                return false;
+            }
+            final int callingPid = injectBinderCallingPid();
+            if (callingPid == Process.myPid()) {
+                return false;
+            }
+            return !AxSandboxService.SANDBOX_PACKAGE.equals(
+                    mActivityManagerInternal.getPackageNameByPid(callingPid));
+        }
+
         @Override
         public boolean isPackageEnabled(String callingPackage, String packageName, UserHandle user)
                 throws RemoteException {
             if (!canAccessProfile(user.getIdentifier(), "Cannot check package")) {
+                return false;
+            }
+            if (isHiddenFromLauncher(packageName, user)) {
                 return false;
             }
 
@@ -1666,6 +1701,9 @@ public class LauncherAppsService extends SystemService {
                 String callingPackage, ComponentName component, UserHandle user)
                 throws RemoteException {
             if (!canAccessProfile(user.getIdentifier(), "Cannot check component")) {
+                return false;
+            }
+            if (component != null && isHiddenFromLauncher(component.getPackageName(), user)) {
                 return false;
             }
             if (isArchivingEnabled() && component != null && component.getPackageName() != null) {
@@ -2656,6 +2694,28 @@ public class LauncherAppsService extends SystemService {
             }
         }
 
+        /**
+         * Listens to the broadcast that AxSandboxService sends when it hides a package or shows it
+         * again. {@link PackageMonitor} only hears about changes from the package manager.
+         */
+        private class HiddenPackageListener extends BroadcastReceiver {
+
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                // Only the package manager adds this extra, and the monitor handles its changes.
+                if (intent.hasExtra(Intent.EXTRA_CHANGED_COMPONENT_NAME)) {
+                    return;
+                }
+                final int userId = intent.getIntExtra(Intent.EXTRA_USER_HANDLE,
+                        UserHandle.USER_NULL);
+                final Uri uri = intent.getData();
+                final String packageName = uri != null ? uri.getSchemeSpecificPart() : null;
+                if (userId != UserHandle.USER_NULL && packageName != null) {
+                    mPackageMonitor.onPackageChanged(packageName, UserHandle.of(userId));
+                }
+            }
+        }
+
         private class PackageRemovedListener extends BroadcastReceiver {
 
             @Override
@@ -2776,7 +2836,10 @@ public class LauncherAppsService extends SystemService {
             }
 
             private void onPackageChanged(String packageName) {
-                UserHandle user = new UserHandle(getChangingUserId());
+                onPackageChanged(packageName, new UserHandle(getChangingUserId()));
+            }
+
+            void onPackageChanged(String packageName, UserHandle user) {
                 final int n = mListeners.beginBroadcast();
                 try {
                     for (int i = 0; i < n; i++) {
