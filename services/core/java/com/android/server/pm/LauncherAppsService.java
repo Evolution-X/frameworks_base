@@ -1078,9 +1078,8 @@ public class LauncherAppsService extends SystemService {
             final int numResolveInfos = apps.size();
             List<LauncherActivityInfoInternal> results = new ArrayList<>();
 
-            String callingPackage = mActivityManagerInternal.getPackageNameByPid(Binder.getCallingPid());
-            boolean isCallerSandboxApp = callingPackage != null
-                && callingPackage.contains(AxSandboxService.SANDBOX_PACKAGE);
+            String callingPackage = mActivityManagerInternal.getPackageNameByPid(callingPid);
+            boolean isCallerSandboxApp = AxSandboxService.SANDBOX_PACKAGE.equals(callingPackage);
 
             List<String> hiddenPkgs = Collections.emptyList();
             List<String> launcherHiddenPkgs = Collections.emptyList();
