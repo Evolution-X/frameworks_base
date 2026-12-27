@@ -167,15 +167,17 @@ constructor(
     }
 
     /**
-     * Battery current from the fuel gauge, in micro-amps, or null when the device does not report
-     * one. The sign convention differs between kernels, so only the magnitude is used.
+     * Scaled battery current in micro-amps, or null when the fuel gauge does not report one.
+     * The sign convention differs between kernels, so only the magnitude is used.
      */
     private fun liveCurrentMicroAmps(): Flow<Float?> = flow {
         val batteryManager = context.getSystemService(BatteryManager::class.java)
         // Match the keyguard's conversion for gauges that report milliamps.
         val currentDivider =
             context.resources.getInteger(R.integer.config_currentInfoDivider).coerceAtLeast(1)
-        val scaleToMicroAmps = MICRO_PER_MILLI / currentDivider
+        val currentMultiplier =
+            context.resources.getInteger(R.integer.config_chargingCurrentMultiplier).coerceAtLeast(1)
+        val scaleToMicroAmps = MICRO_PER_MILLI / currentDivider * currentMultiplier
         while (true) {
             val current =
                 batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
@@ -197,15 +199,14 @@ constructor(
         // voltage and the power derived from it look measured.
         val reportsVoltage = getIntExtra(BatteryManager.EXTRA_MAX_CHARGING_VOLTAGE, -1) > 0
         val batteryMilliVolts = getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1)
-        val cellCount =
+        val voltageMultiplier =
             context.resources.getInteger(R.integer.config_chargingCellCount).coerceAtLeast(1)
         return buildList {
-            // What the battery is taking in, as the fuel gauge measures it. This is what battery
-            // monitor apps show, and it is usually well below what the charger is rated for.
+            // Live battery-side readings with the device's fuel-gauge scaling applied.
             if (currentMicroAmps != null) {
                 if (batteryMilliVolts > 0) {
-                    val watts =
-                        currentMicroAmps / MICRO_PER_UNIT * (batteryMilliVolts * cellCount / 1000f)
+                    val batteryVolts = batteryMilliVolts / 1000f * voltageMultiplier
+                    val watts = currentMicroAmps / MICRO_PER_UNIT * batteryVolts
                     add(
                         ChargingDetail(
                             label = context.getString(R.string.dynamic_island_charging_power),
