@@ -33,7 +33,9 @@ enum class VolumePanelStyle(val value: Int) {
 
     NOTHING_OS(5),
 
-    MOTOROLA(6);
+    MOTOROLA(6),
+
+    PLASMA(7);
 
     val isCard: Boolean
         get() = this == ONE_UI || this == MYUI
@@ -41,6 +43,10 @@ enum class VolumePanelStyle(val value: Int) {
     /** Whether the style is a panel of its own made in Compose, not a look of the stock one. */
     val isCompose: Boolean
         get() = this == NOTHING_OS || this == MOTOROLA
+
+    /** Whether the style is rendered by the edge-flowing plasma volume overlay. */
+    val isPlasma: Boolean
+        get() = this == PLASMA
 
     companion object {
         const val SETTING_NAME = "volume_panel_style"
