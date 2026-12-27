@@ -796,6 +796,10 @@ public class AutomaticBrightnessController {
         if (mAmbientLightRingBuffer.size() == 0) {
             // switch to using the steady-state sample rate after grabbing the initial light sample
             adjustLightSensorRate(mNormalLightSensorRate);
+            // The lux kept from the last session only guards against a sudden drop.
+            if (lux >= mAmbientBrighteningThreshold) {
+                mAmbientLuxValid = false;
+            }
         }
         applyLightSensorMeasurement(time, lux);
         updateAmbientLux(time);
