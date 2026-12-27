@@ -1179,6 +1179,10 @@ public class LauncherAppsService extends SystemService {
             if (!canAccessProfile(user.getIdentifier(), "Cannot get shortcuts")) {
                 return null;
             }
+            if (isShortcutBlocked(callingPackage, injectBinderCallingUid(), packageName,
+                    user.getIdentifier())) {
+                return null;
+            }
 
             Intent[] intents = mShortcutServiceInternal.createShortcutIntents(
                     getCallingUserId(), callingPackage, packageName, shortcutId,
@@ -1600,6 +1604,19 @@ public class LauncherAppsService extends SystemService {
                     sourceBounds, startActivityOptions, targetUserId);
         }
 
+        /**
+         * Returns whether the package is hidden and the caller may not start it. ActivityStarter
+         * has the same check, but there a shortcut is started by the package that published it.
+         */
+        private boolean isShortcutBlocked(String callingPackage, int callingUid,
+                String packageName, int userId) {
+            final AxSandboxService sandbox = AxSandboxService.get();
+            return sandbox != null && sandbox.isPackageHidden(packageName, userId)
+                    && callingUid != Process.SYSTEM_UID
+                    && !packageName.equals(callingPackage)
+                    && !AxSandboxService.BLACKLISTED_PACKAGES.contains(callingPackage);
+        }
+
         private boolean startShortcutInner(@Nullable IBinder callingActivityToken,
                 int callerUid, int callerPid, int callingUserId,
                 String callingPackage, String packageName, String featureId, String shortcutId,
@@ -1613,6 +1630,9 @@ public class LauncherAppsService extends SystemService {
             if (!mShortcutServiceInternal.isPinnedByCaller(callingUserId,
                     callingPackage, packageName, shortcutId, targetUserId)) {
                 ensureShortcutPermission(callerUid, callerPid, callingPackage);
+            }
+            if (isShortcutBlocked(callingPackage, callerUid, packageName, targetUserId)) {
+                return false;
             }
 
             Intent[] intents = mShortcutServiceInternal.createShortcutIntents(
