@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Display
 import android.view.View
+import androidx.annotation.BoolRes
 import com.android.systemui.res.R
 
 /**
@@ -21,10 +22,19 @@ import com.android.systemui.res.R
  * camera-aligned overlays (Dynamic Island), and edge-anchored views stay in place.
  * Ticking pauses automatically while the display is off or in Doze/AOD.
  */
-class StatusBarBurnInProtection(context: Context) {
+class StatusBarBurnInProtection
+private constructor(context: Context, @BoolRes enabledRes: Int, private val contentIds: IntArray) {
+
+    constructor(
+        context: Context
+    ) : this(
+        context,
+        R.bool.config_statusBarBurnInProtection,
+        intArrayOf(R.id.status_bar_contents, R.id.clock_center, R.id.notification_lights_out),
+    )
 
     private val resources = context.resources
-    private val enabled = resources.getBoolean(R.bool.config_statusBarBurnInProtection)
+    private val enabled = resources.getBoolean(enabledRes)
     private val intervalMs =
         resources.getInteger(R.integer.config_statusBarBurnInProtectionInterval) * 1000L
     private val xWave: IntArray
@@ -97,18 +107,13 @@ class StatusBarBurnInProtection(context: Context) {
             }
         }
 
-    /** Starts shifting status bar content views inside [root] while attached and screen is on. */
+    /** Starts shifting the content views inside [root] while attached and screen is on. */
     fun attach(root: View) {
         if (!enabled || (xWave.size <= 1 && yWave.size <= 1) || intervalMs <= 0L) return
         if (root.context.displayId != Display.DEFAULT_DISPLAY) return
         detach()
 
-        val contentViews =
-            listOfNotNull(
-                root.findViewById(R.id.status_bar_contents),
-                root.findViewById(R.id.clock_center),
-                root.findViewById(R.id.notification_lights_out),
-            )
+        val contentViews = contentIds.toList().mapNotNull { root.findViewById<View>(it) }
         if (contentViews.isEmpty()) return
 
         host = root
@@ -179,12 +184,21 @@ class StatusBarBurnInProtection(context: Context) {
         applyOffset(0f, 0f)
     }
 
-    private companion object {
+    companion object {
+        /** Creates an instance that shifts the navigation bar content instead. */
+        @JvmStatic
+        fun forNavigationBar(context: Context) =
+            StatusBarBurnInProtection(
+                context,
+                R.bool.config_navigationBarBurnInProtection,
+                intArrayOf(R.id.navigation_inflater),
+            )
+
         /**
          * Triangle wave starting at 0 over [-max, max] with 1px steps and [extraHold] extra
          * ticks at +max so X and Y wave lengths can be made coprime.
          */
-        fun buildAxisWave(max: Int, extraHold: Int): IntArray {
+        private fun buildAxisWave(max: Int, extraHold: Int): IntArray {
             if (max <= 0) return intArrayOf(0)
             val wave = ArrayList<Int>(4 * max + extraHold)
             for (v in 0 until max) wave += v
@@ -194,7 +208,7 @@ class StatusBarBurnInProtection(context: Context) {
             return wave.toIntArray()
         }
 
-        fun gcd(a: Int, b: Int): Int {
+        private fun gcd(a: Int, b: Int): Int {
             var x = a
             var y = b
             while (y != 0) {
