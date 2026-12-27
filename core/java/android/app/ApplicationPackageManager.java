@@ -928,6 +928,10 @@ public class ApplicationPackageManager extends PackageManager {
     private static final ArraySet<String> TENSOR_CODENAMES = new ArraySet<>();
     private static final boolean IS_TENSOR_DEVICE;
 
+    private static final String MAGIC_PORTRAIT_PKG = "com.google.android.apps.magicportrait";
+    // Makes MagicPortrait run its models on the CPU, it has no other effect there
+    private static final String FEATURE_GOOGLE_DESKTOP = "com.google.desktop.gms";
+
     static {
         Collections.addAll(FEATURES_PIXEL,
                 "com.google.android.apps.photos.PIXEL_2019_PRELOAD",
@@ -1007,6 +1011,13 @@ public class ApplicationPackageManager extends PackageManager {
     @RavenwoodRedirect
     public boolean hasSystemFeature(String name, int version) {
         final String pkg = ActivityThread.currentPackageName();
+
+        // MagicPortrait frees its models after loading them for the GPU. When the GPU can't run
+        // them it falls back to the CPU, which reads the freed models and crashes.
+        if (FEATURE_GOOGLE_DESKTOP.equals(name) && MAGIC_PORTRAIT_PKG.equals(pkg)
+                && !"Google".equalsIgnoreCase(SystemProperties.get("ro.soc.manufacturer"))) {
+            return true;
+        }
 
         if (name != null && pkg != null && PRIV_PKGS.contains(pkg)) {
             final boolean photosSpoof = !Process.isIsolated()
