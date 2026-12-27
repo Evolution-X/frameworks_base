@@ -263,6 +263,7 @@ public class KeyguardIndicationController {
 
     private int mCurrentDivider;
     private int mChargingCellCount;
+    private int mChargingCurrentMultiplier;
 
     private boolean mHasDashCharger;
     private boolean mHasWarpCharger;
@@ -491,6 +492,8 @@ public class KeyguardIndicationController {
 
         mCurrentDivider = mContext.getResources().getInteger(R.integer.config_currentInfoDivider);
         mChargingCellCount = mContext.getResources().getInteger(R.integer.config_chargingCellCount);
+        mChargingCurrentMultiplier = Math.max(1, mContext.getResources()
+                .getInteger(R.integer.config_chargingCurrentMultiplier));
 
         mAlternateFastchargeInfoUpdate =
                     mContext.getResources().getBoolean(R.bool.config_alternateFastchargeInfoUpdate);
@@ -1620,9 +1623,9 @@ public class KeyguardIndicationController {
             return;
         }
 
-        // Normalize the device's raw current units to uA before calculating power.
-        mChargingCurrent = Math.abs((float) rawCurrent) * (1000f / mCurrentDivider);
-        // This multiplier is 1 unless the gauge reports one cell of a series pack.
+        // Convert the gauge current to uA, then apply the device's current multiplier.
+        mChargingCurrent = Math.abs((float) rawCurrent) * (1000f / mCurrentDivider)
+                * mChargingCurrentMultiplier;
         mChargingVoltage = voltageMillivolts * 1000f * Math.max(mChargingCellCount, 1);
         mChargingWattage = mChargingCurrent * mChargingVoltage / 1_000_000f;
     }
