@@ -75,8 +75,10 @@ class SmartPixelOverlay @Inject constructor(
         params.title = "SmartPixelFilter"
         params.layoutInDisplayCutoutMode =
             LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        // ViewRootImpl maps this display decoration flag to SurfaceControl.SKIP_SCREENSHOT.
         params.privateFlags = params.privateFlags or
-            LayoutParams.PRIVATE_FLAG_TRUSTED_OVERLAY
+            LayoutParams.PRIVATE_FLAG_TRUSTED_OVERLAY or
+            LayoutParams.PRIVATE_FLAG_IS_ROUNDED_CORNERS_OVERLAY
 
         windowManager.addView(view, params)
         controller.init()
