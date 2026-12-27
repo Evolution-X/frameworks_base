@@ -2424,6 +2424,10 @@ public class LauncherAppsService extends SystemService {
             if (appIdAllowList == null || appId < Process.FIRST_APPLICATION_UID) {
                 return true;
             }
+            // The allow list only has regular app ids, also for apps in the PCC sandbox.
+            if (Process.isPrivateComputeCoreUid(appId)) {
+                appId = Process.getAppUidForPrivateComputeCoreUid(appId);
+            }
             return Arrays.binarySearch(appIdAllowList, appId) > -1;
         }
 
