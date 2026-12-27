@@ -450,6 +450,9 @@ object DeviceEntryIconViewBinder {
                                 // and without a fully opaque blur surface, it's not fading
                                 // out blur correctly transitioning to for example bouncer.
                                 setXfermode(null)
+                                // The layout listener only runs when the size changes. If the view
+                                // already has its size, the blur would stay a square.
+                                setCornerRadius(min(bgView.width, bgView.height) / 2f)
                                 setVisible(false, false)
                             }
                         bgView.addOnLayoutChangeListener(layoutChangeListener)
