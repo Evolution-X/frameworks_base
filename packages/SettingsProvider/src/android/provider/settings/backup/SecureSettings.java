@@ -193,6 +193,7 @@ public class SecureSettings {
         Settings.Secure.ZEN_DURATION,
         Settings.Secure.CHARGING_SOUNDS_ENABLED,
         Settings.Secure.CHARGING_VIBRATION_ENABLED,
+        Settings.Secure.CHARGING_DISCONNECT_FEEDBACK_ENABLED,
         Settings.Secure.ACCESSIBILITY_NON_INTERACTIVE_UI_TIMEOUT_MS,
         Settings.Secure.ACCESSIBILITY_INTERACTIVE_UI_TIMEOUT_MS,
         Settings.Secure.UI_NIGHT_MODE,
