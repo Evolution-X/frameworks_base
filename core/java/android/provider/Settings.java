@@ -10774,6 +10774,14 @@ public final class Settings {
         public static final String CHARGING_VIBRATION_ENABLED = "charging_vibration_enabled";
 
         /**
+         * Whether to also play charging feedback when the power source is disconnected.
+         * @hide
+         */
+        @Readable
+        public static final String CHARGING_DISCONNECT_FEEDBACK_ENABLED =
+                "charging_disconnect_feedback_enabled";
+
+        /**
          * If 0, turning on dnd manually will last indefinitely.
          * Else if non-negative, turning on dnd manually will last for this many minutes.
          * Else (if negative), turning on dnd manually will surface a dialog that prompts

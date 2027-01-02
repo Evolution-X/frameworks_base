@@ -1353,7 +1353,11 @@ public class Notifier {
     }
 
     private void showChargingStopped(@UserIdInt int userId, boolean wireless) {
-        playChargingStartedFeedback(userId, wireless);
+        final boolean enabled = Settings.Secure.getIntForUser(mContext.getContentResolver(),
+                Settings.Secure.CHARGING_DISCONNECT_FEEDBACK_ENABLED, 1, userId) != 0;
+        if (enabled) {
+            playChargingStartedFeedback(userId, wireless);
+        }
         mSuspendBlocker.release();
     }
 
